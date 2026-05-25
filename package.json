@@ -1,0 +1,26 @@
+{
+  "name": "pixelagent-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @pixelagent/shared && npm run build -w pixelagent && npm run build -w @pixelagent/mcp && npm run build -w @pixelagent/cli",
+    "dev": "npm run dev -w @pixelagent/demo",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test -w @pixelagent/mcp",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "clean": "rm -rf packages/*/dist node_modules",
+    "pack:check": "node scripts/pack-check.mjs",
+    "publish:check-scope": "node scripts/npm-scope-check.mjs",
+    "publish:beta": "npm run pack:check && npm publish --access public --tag beta -w @pixelagent/shared && npm publish --access public --tag beta -w @pixelagent/mcp && npm publish --access public --tag beta -w @pixelagent/cli && npm publish --access public --tag beta -w pixelagent",
+    "publish:stable": "npm run pack:check && npm publish --access public -w @pixelagent/shared && npm publish --access public -w @pixelagent/mcp && npm publish --access public -w @pixelagent/cli && npm publish --access public -w pixelagent"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "playwright": "^1.60.0"
+  }
+}
