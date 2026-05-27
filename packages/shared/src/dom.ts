@@ -1,14 +1,22 @@
-import type { AnnotationEntry } from './types.js';
+import type { AnnotationEntry, TargetScope } from './types.js';
 
 const RELEVANT_STYLE_PROPS = [
+  'font-family',
   'font-size',
   'font-weight',
+  'font-style',
+  'line-height',
+  'text-align',
+  'text-decoration',
   'color',
   'background-color',
   'padding',
   'margin',
   'width',
   'height',
+  'border-width',
+  'border-style',
+  'border-color',
   'border-radius',
   'opacity',
   'display',
@@ -71,6 +79,53 @@ export function getCssSelector(element: Element, options: CssSelectorOptions = {
   return parts.join(' > ');
 }
 
+/**
+ * Short selector matching every DOM instance that shares the element's tag + semantic classes.
+ * Used for all-instances preview count and querySelectorAll (e.g. all `a.site-nav-link` in nav).
+ */
+export function getAllInstancesSelector(element: Element): string {
+  if (element.id) {
+    return `#${escapeCssIdent(element.id)}`;
+  }
+
+  const testId = element.getAttribute('data-testid');
+  if (testId) {
+    return `[data-testid="${escapeCssIdent(testId)}"]`;
+  }
+
+  const tag = element.tagName.toLowerCase();
+  const semanticClasses = Array.from(element.classList).filter(
+    (c) => !INTERNAL_CLASS_RE.test(c) && !isUtilityClass(c)
+  );
+
+  if (semanticClasses.length > 0) {
+    return (
+      tag + semanticClasses.slice(0, 4).map((c) => `.${escapeCssIdent(c)}`).join('')
+    );
+  }
+
+  return getCssSelector(element, { disambiguate: false });
+}
+
+/** How many elements on the page match {@link getAllInstancesSelector}. */
+export function countElementInstances(element: Element): number {
+  if (typeof document === 'undefined') return 1;
+  const selector = getAllInstancesSelector(element);
+  try {
+    return document.querySelectorAll(selector).length;
+  } catch {
+    return 1;
+  }
+}
+
+/** Selector stored in Apply payload and used for scope-aware matching. */
+export function getScopeSelector(element: Element, scope: TargetScope): string {
+  if (scope === 'this-instance') {
+    return getCssSelector(element, { disambiguate: true });
+  }
+  return getAllInstancesSelector(element);
+}
+
 const TAILWIND_CLASS_RE =
   /\b(flex|grid|inline|block|hidden|p-|px-|py-|pt-|pr-|pb-|pl-|m-|mx-|my-|mt-|mr-|mb-|ml-|text-|bg-|rounded|w-|h-|gap-|opacity-|border-|items-|justify-|font-|leading-|max-w-|min-h-)/;
 
@@ -99,7 +154,9 @@ const ROOT_WRAPPER_NAMES = new Set([
 ]);
 
 function isRootWrapperName(name: string): boolean {
-  return ROOT_WRAPPER_NAMES.has(name) || /^Next/.test(name);
+  // /^__/ catches framework internals like __next_root_layout_boundary__
+  // that Next.js inserts above user components in the fiber tree.
+  return ROOT_WRAPPER_NAMES.has(name) || /^Next/.test(name) || /^__/.test(name);
 }
 
 const TEXT_PREVIEW_TAGS = new Set([
@@ -156,6 +213,13 @@ function resolveFiberTypeName(type: unknown): string | null {
   return null;
 }
 
+// Production bundlers (Terser, SWC) mangle component function names down to
+// 1–2 characters (`S`, `e`, `Ab`). Those reveal nothing to a designer, so we
+// skip them and let getElementDisplayLabel fall through to tag + text/class.
+function isLikelyMinifiedName(name: string): boolean {
+  return name.length <= 2;
+}
+
 /** Nearest React component name for design-mode-style labels. */
 export function getNearestReactComponentName(element: Element): string | null {
   const fiberKey = Object.keys(element).find(
@@ -168,7 +232,7 @@ export function getNearestReactComponentName(element: Element): string | null {
 
   while (fiber) {
     const name = resolveFiberTypeName(fiber.type);
-    if (name && !isRootWrapperName(name)) return name;
+    if (name && !isRootWrapperName(name) && !isLikelyMinifiedName(name)) return name;
     fiber = fiber.return;
   }
 
@@ -483,11 +547,74 @@ export function normalizeSourcePath(fileName: string): string {
   return normalized;
 }
 
+/**
+ * Attribute injected by `pixelagentSourcePlugin` (dev-only Vite plugin) on every
+ * JSX opening element. Value format: `"relative/path.tsx:lineNumber"`.
+ *
+ * Reading this attribute is the primary source-resolution path on React 19+
+ * (which removed fiber `_debugSource`). The fiber path remains as a fallback
+ * for React 18 setups without the plugin.
+ */
+export const PIXELAGENT_SOURCE_ATTR = 'data-pa-src';
+
+function readDomSourceAttr(element: Element): {
+  sourceFile: string | null;
+  lineNumber: number | null;
+} {
+  // Walk up from the clicked element — the nearest ancestor with the attr wins.
+  // JSX text/whitespace nodes have no attr; their parent JSXOpeningElement does.
+  let cursor: Element | null = element;
+  while (cursor) {
+    const raw = cursor.getAttribute?.(PIXELAGENT_SOURCE_ATTR);
+    if (raw) {
+      const colon = raw.lastIndexOf(':');
+      if (colon > 0) {
+        const file = raw.slice(0, colon);
+        const lineRaw = raw.slice(colon + 1);
+        const line = Number.parseInt(lineRaw, 10);
+        if (file && Number.isFinite(line) && line > 0) {
+          return { sourceFile: normalizeSourcePath(file), lineNumber: line };
+        }
+      }
+    }
+    cursor = cursor.parentElement;
+  }
+  return { sourceFile: null, lineNumber: null };
+}
+
+function readFiberComponentName(element: Element): string | null {
+  const fiberKey = Object.keys(element).find(
+    (key) => key.startsWith('__reactFiber$') || key.startsWith('__reactInternalInstance$')
+  );
+  if (!fiberKey) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let fiber: any = (element as unknown as Record<string, unknown>)[fiberKey];
+  while (fiber) {
+    if (typeof fiber.type === 'function' && fiber.type.name) return fiber.type.name;
+    // React 19 keeps `_debugOwner` even though `_debugSource` is gone.
+    if (fiber._debugOwner?.type?.name) return fiber._debugOwner.type.name;
+    fiber = fiber.return;
+  }
+  return null;
+}
+
 export function readReactSource(element: Element): {
   sourceFile: string | null;
   lineNumber: number | null;
   componentName: string | null;
 } {
+  // 1) Primary path — data-pa-src attribute injected by pixelagentSourcePlugin.
+  //    Works on React 18 and React 19, independent of fiber internals.
+  const domSource = readDomSourceAttr(element);
+  if (domSource.sourceFile) {
+    return {
+      sourceFile: domSource.sourceFile,
+      lineNumber: domSource.lineNumber,
+      componentName: readFiberComponentName(element),
+    };
+  }
+
+  // 2) Legacy fallback — React 18 fiber `_debugSource` (removed in React 19).
   const fiberKey = Object.keys(element).find(
     (key) => key.startsWith('__reactFiber$') || key.startsWith('__reactInternalInstance$')
   );
@@ -511,7 +638,12 @@ export function readReactSource(element: Element): {
     fiber = fiber.return;
   }
 
-  return { sourceFile: null, lineNumber: null, componentName: null };
+  // 3) No source resolved — still surface component name for agent context.
+  return {
+    sourceFile: null,
+    lineNumber: null,
+    componentName: readFiberComponentName(element),
+  };
 }
 
 export function detectStylingSystem(element: Element): import('./types.js').StylingSystem {

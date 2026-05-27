@@ -1,6 +1,6 @@
 {
   "name": "@pixelagent/shared",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "description": "Shared types and DOM utilities for PixelAgent",
   "license": "MIT",
   "publishConfig": {
@@ -8,12 +8,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pixelagent/pixelagent.git",
+    "url": "git+https://github.com/BryanOoh/pixelAgent.git",
     "directory": "packages/shared"
   },
-  "homepage": "https://github.com/pixelagent/pixelagent#readme",
+  "homepage": "https://github.com/BryanOoh/pixelAgent#readme",
   "bugs": {
-    "url": "https://github.com/pixelagent/pixelagent/issues"
+    "url": "https://github.com/BryanOoh/pixelAgent/issues"
   },
   "keywords": ["pixelagent", "dom", "design-tools", "react"],
   "type": "module",

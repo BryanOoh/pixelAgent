@@ -8,6 +8,8 @@ Point at running code — not a screenshot. Your AI agent writes the exact diff.
 
 Pre-release `0.1.0` — packages build and test locally. See `CHANGELOG.md`.
 
+**Annotate** (click → note → copy) is the primary early-access path; Edit + MCP Apply are secondary beta surfaces.
+
 ### Publish checklist
 
 ```bash
@@ -34,9 +36,21 @@ npm run dev
 # Run tests
 npm test
 
+# Annotate golden path (unit + Playwright on demo)
+npm run test:e2e:annotate
+
 # Configure MCP (optional)
 npx pixelagent setup
 ```
+
+### Annotate in 30 seconds
+
+1. Open the demo → click **Annotate** on the floating toolbar.
+2. Click any page element → type a **Note** → **Add**.
+3. Session opens on the right; click toolbar **Copy** or session **Copy all** (same markdown).
+4. Paste into your agent chat.
+
+No verbosity or viewport toggles — context is included automatically.
 
 In your app:
 
@@ -58,13 +72,6 @@ export default function Layout({ children }) {
 
 ```
 pixelAgent/
-├── CLAUDE.local.md        # Personal overrides (gitignored)
-├── .claude/
-│   ├── settings.json
-│   ├── commands/          # /project:review, fix-issue, deploy
-│   ├── rules/             # code-style, testing, api-conventions
-│   ├── skills/            # security-review, deploy
-│   └── agents/            # code-reviewer, security-auditor
 └── packages/
     ├── shared/            # @pixelagent/shared — types & DOM utilities
     ├── pixelagent/        # React component
@@ -80,9 +87,6 @@ pixelAgent/
 | `pixelagent` | React component — Shadow DOM toolbar, annotate + edit panel |
 | `@pixelagent/mcp` | Local MCP server — apply diffs, resolve elements, read design tokens |
 | CLI | `npx pixelagent setup` — configure MCP for Claude Code / Cursor |
-
-## Docs
-
 
 ## License
 
