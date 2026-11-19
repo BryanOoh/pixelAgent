@@ -45,9 +45,34 @@ interface CachedSnapshot {
   scale: number;
 }
 
+/**
+ * Map a surface's viewport rect to the source crop origin (in device pixels)
+ * within the document-origin snapshot. The snapshot from
+ * `domToCanvas(document.body)` starts at the document top-left, but
+ * `getBoundingClientRect()` is viewport-relative, so the page scroll offset
+ * must be added back. Pure + exported so the scroll correction is covered by a
+ * regression test without a canvas-capable DOM.
+ */
+export function snapshotCropOrigin(
+  rect: { left: number; top: number },
+  scroll: { x: number; y: number },
+  scale: number
+): { sx: number; sy: number } {
+  return {
+    sx: Math.round((rect.left + scroll.x) * scale),
+    sy: Math.round((rect.top + scroll.y) * scale),
+  };
+}
+
 const fullSnapshotByHost = new WeakMap<HTMLElement, CachedSnapshot>();
-// Track in-flight capture promises so concurrent calls collapse to one snapshot.
+// In-flight snapshot per host. Invalidation does NOT drop it: a burst of
+// invalidations (scroll events, attribute mutations) waits on the running
+// snapshot and then starts ONE trailing snapshot, instead of starting a
+// 100–500 ms full-page capture each and stacking them on the main thread.
 const pendingByHost = new WeakMap<HTMLElement, Promise<HTMLCanvasElement | null>>();
+// Bumped on invalidate; a snapshot started before the bump is returned to its
+// caller but not cached, so the next call re-captures.
+const generationByHost = new WeakMap<HTMLElement, number>();
 
 /**
  * Drop the cached host snapshot. Call when the underlying page may have
@@ -56,7 +81,7 @@ const pendingByHost = new WeakMap<HTMLElement, Promise<HTMLCanvasElement | null>
  */
 export function invalidateCaptureCache(host: HTMLElement = document.body): void {
   fullSnapshotByHost.delete(host);
-  pendingByHost.delete(host);
+  generationByHost.set(host, (generationByHost.get(host) ?? 0) + 1);
 }
 
 async function captureFullHost(
@@ -64,33 +89,40 @@ async function captureFullHost(
   scale: number,
   excludeSurface: HTMLElement
 ): Promise<HTMLCanvasElement | null> {
-  const cached = fullSnapshotByHost.get(host);
-  if (cached && cached.scale === scale) return cached.full;
-
-  let inflight = pendingByHost.get(host);
-  if (!inflight) {
-    inflight = (async () => {
-      try {
-        const canvas = await domToCanvas(host, {
-          scale,
-          backgroundColor: null,
-          filter: (node) => {
-            if (node === excludeSurface) return false;
-            if (node instanceof Element && excludeSurface.contains(node)) return false;
-            return true;
-          },
-        });
-        fullSnapshotByHost.set(host, { full: canvas, scale });
-        return canvas;
-      } catch {
-        return null;
-      } finally {
-        pendingByHost.delete(host);
-      }
-    })();
-    pendingByHost.set(host, inflight);
+  for (;;) {
+    const cached = fullSnapshotByHost.get(host);
+    if (cached && cached.scale === scale) return cached.full;
+    const inflight = pendingByHost.get(host);
+    if (!inflight) break;
+    // Re-check after it settles: reuse it if nothing invalidated it meanwhile,
+    // otherwise the first waiter through starts the one trailing snapshot.
+    if ((await inflight) === null) return null;
   }
-  return inflight;
+
+  const generation = generationByHost.get(host) ?? 0;
+  const run = (async () => {
+    try {
+      const canvas = await domToCanvas(host, {
+        scale,
+        backgroundColor: null,
+        filter: (node) => {
+          if (node === excludeSurface) return false;
+          if (node instanceof Element && excludeSurface.contains(node)) return false;
+          return true;
+        },
+      });
+      if (generationByHost.get(host) === generation) {
+        fullSnapshotByHost.set(host, { full: canvas, scale });
+      }
+      return canvas;
+    } catch {
+      return null;
+    } finally {
+      pendingByHost.delete(host);
+    }
+  })();
+  pendingByHost.set(host, run);
+  return run;
 }
 
 /**
@@ -115,6 +147,20 @@ export async function captureBehind(
   const width = Math.max(1, Math.round(rect.width));
   const height = Math.max(1, Math.round(rect.height));
 
+  // The full snapshot is captured from document.body, so its (0,0) is the
+  // document origin — NOT the viewport. getBoundingClientRect() is
+  // viewport-relative, so we must add the scroll offset to crop the region
+  // actually behind the (position:fixed) surface. Without this, a scrolled
+  // page refracts stale content from the top of the document (e.g. the nav
+  // bar) instead of whatever sits under the panel, which reads as the
+  // refraction "breaking" the moment the user scrolls to the element they're
+  // editing.
+  const { sx, sy } = snapshotCropOrigin(
+    rect,
+    { x: window.scrollX || 0, y: window.scrollY || 0 },
+    scale
+  );
+
   // Crop to the surface's CURRENT visual region — when called repeatedly
   // during a drag this samples a different region of the same cached full
   // canvas each frame, giving Chromium-parity live refraction without
@@ -135,8 +181,8 @@ export async function captureBehind(
   ctx.filter = 'blur(4px) saturate(1.3)';
   ctx.drawImage(
     full,
-    Math.round(rect.left * scale),
-    Math.round(rect.top * scale),
+    sx,
+    sy,
     Math.round(width * scale),
     Math.round(height * scale),
     0,

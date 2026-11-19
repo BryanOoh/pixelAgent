@@ -25,6 +25,20 @@ interface GlassSurfaceProps {
 
 let filterCounter = 0;
 
+/**
+ * True when a record's attribute value actually changed. Re-adding a class
+ * that is already there still queues a record — sites do it on every
+ * pointermove (e.g. a custom cursor's `classList.add`) — and treating that as
+ * a theme change re-snapshotted the whole page per mouse move in the WebGL path.
+ */
+export function attributeChanged(records: MutationRecord[]): boolean {
+  return records.some(
+    (r) =>
+      r.attributeName !== null &&
+      r.oldValue !== (r.target as Element).getAttribute(r.attributeName)
+  );
+}
+
 export function GlassSurface({
   shape = 'rect',
   cornerRadius,
@@ -271,9 +285,12 @@ export function GlassSurface({
       void invalidate();
     };
     window.addEventListener('resize', onResize);
-    const themeObserver = new MutationObserver(() => void invalidate());
+    const themeObserver = new MutationObserver((records) => {
+      if (attributeChanged(records)) void invalidate();
+    });
     themeObserver.observe(document.documentElement, {
       attributes: true,
+      attributeOldValue: true,
       attributeFilter: ['data-theme', 'class'],
     });
     return () => {
