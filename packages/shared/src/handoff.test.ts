@@ -65,6 +65,12 @@ it('omits the commit when unknown and says so for a missing source', () => {
   expect(md).toContain('1. `button.hero-cta` — source unknown');
 });
 
+it('keeps a notes-only handoff free of empty gaps', () => {
+  const md = formatHandoff({ ...base, edits: [] });
+  expect(md).toContain('commit a1b2c3d\n\n## Notes\n\n### 1. `h1`');
+  expect(md).not.toContain('\n\n\n');
+});
+
 it('reads the tag of the element that owns the source attribute', () => {
   document.body.innerHTML =
     '<button data-pa-src="a.tsx:3"><span id="in">x</span></button><em id="bare">y</em>';

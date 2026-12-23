@@ -11,9 +11,9 @@ export function formatHandoff(handoff: Handoff): string {
     `# PixelAgent handoff — ${plural(edits.length, 'edit')}, ${plural(annotations.length, 'note')}`,
     '',
     `${url} · ${viewport.width}×${viewport.height}${commit ? ` · commit ${commit}` : ''}`,
-    '',
   ];
 
+  if (edits.length > 0) lines.push('');
   edits.forEach((edit, i) => {
     const state = edit.state === 'normal' ? '' : ` (${edit.state})`;
     const source = edit.sourceFile
