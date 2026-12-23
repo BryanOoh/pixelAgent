@@ -195,12 +195,18 @@ export function useReorder(
     [bump]
   );
 
-  const onItemPointerDown = useCallback(
-    (e: PointerEvent) => {
-      if (e.button !== 0 || !host) return;
+  const placeRef = useRef(place);
+  placeRef.current = place;
+
+  useEffect(() => {
+    if (!host) return;
+    const onDown = (e: globalThis.PointerEvent) => {
+      if (e.button !== 0) return;
       const reorder = reorderFor(host, startItemReorder);
       const position = hitItem(reorder, e.clientX, e.clientY);
       if (position === null) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
       itemDragRef.current = {
         pointerId: e.pointerId,
         reorder,
@@ -208,28 +214,34 @@ export function useReorder(
         recorded: false,
       };
       setIsDragging(true);
-      e.currentTarget.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    },
-    [host, reorderFor]
-  );
-
-  const onItemPointerMove = useCallback(
-    (e: PointerEvent) => {
+      host.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: globalThis.PointerEvent) => {
       const drag = itemDragRef.current;
       if (drag?.pointerId !== e.pointerId) return;
       const position = hitItem(drag.reorder, e.clientX, e.clientY);
       if (position === null) return;
-      if (place(drag.reorder, drag.childIndex, position, !drag.recorded)) drag.recorded = true;
-    },
-    [place]
-  );
-
-  const onItemPointerUp = useCallback((e: PointerEvent) => {
-    if (itemDragRef.current?.pointerId !== e.pointerId) return;
-    itemDragRef.current = null;
-    setIsDragging(false);
-  }, []);
+      if (placeRef.current(drag.reorder, drag.childIndex, position, !drag.recorded)) {
+        drag.recorded = true;
+      }
+    };
+    const onUp = (e: globalThis.PointerEvent) => {
+      if (itemDragRef.current?.pointerId !== e.pointerId) return;
+      itemDragRef.current = null;
+      setIsDragging(false);
+    };
+    host.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    return () => {
+      host.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      itemDragRef.current = null;
+    };
+  }, [host, reorderFor]);
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -271,14 +283,6 @@ export function useReorder(
     /** The ancestor a drag moves, while the handle is hovered or dragged and it is not the selection itself. */
     movingAncestor:
       (isDragging || isHandleHovered) && target !== selectedElement ? target : null,
-    /** True when the selection draws its own items and they are dragged on the element itself. */
-    hasItems: host !== null,
-    itemSurfaceProps: {
-      onPointerDown: onItemPointerDown,
-      onPointerMove: onItemPointerMove,
-      onPointerUp: onItemPointerUp,
-      onPointerCancel: onItemPointerUp,
-    },
     isDragging,
     layoutVersion,
     pending,

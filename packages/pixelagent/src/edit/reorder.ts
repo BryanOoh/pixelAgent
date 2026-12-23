@@ -94,8 +94,8 @@ function readItems(host: Element): string[] | null {
 }
 
 /** The nearest of `selected` and its ancestors that names at least two self-drawn items. */
-export function itemsHost(selected: Element): Element | null {
-  const host = selected.closest(`[${ITEMS_ATTR}]`);
+export function itemsHost(selected: Element): HTMLElement | null {
+  const host = selected.closest<HTMLElement>(`[${ITEMS_ATTR}]`);
   return host && !host.closest(PA_OWN_SELECTOR) && readItems(host) ? host : null;
 }
 

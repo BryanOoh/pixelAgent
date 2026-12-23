@@ -97,18 +97,6 @@
   outline-offset: 1px;
 }
 
-.pa-reorder-surface {
-  position: absolute;
-  inset: 0;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: grab;
-}
-
-.pa-reorder-surface--dragging {
-  cursor: grabbing;
-}
-
 .pa-reorder-target .pa-highlight {
   background: none;
 }
