@@ -73,7 +73,7 @@
   z-index: 1;
   border-radius: inherit;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 28%),
+    linear-gradient(180deg, var(--pa-glass-sheen) 0%, rgba(255, 255, 255, 0) 28%),
     linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 22%),
     var(--pa-glass-surface-fill);
   pointer-events: none;

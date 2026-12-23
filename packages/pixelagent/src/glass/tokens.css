@@ -8,6 +8,8 @@
   --pa-glass-tint-accent: rgba(99, 102, 241, 0.32);
 
   --pa-glass-border: rgba(255, 255, 255, 0.28);
+  /* Top-edge sheen on the tint layer */
+  --pa-glass-sheen: rgba(255, 255, 255, 0.1);
 
   /* Meniscus rim — multi-layer inset shadow that fakes glass thickness */
   --pa-glass-rim:
@@ -101,16 +103,20 @@
   }
 }
 
-/* Bright host — smoky dim gray glass (reference: dark tinted panel, white type) */
+/* Bright host — smoky dark glass (reference: dark tinted panel, white type).
+ * The fill is sized against the worst backdrop, a pure white page: it resolves
+ * to about rgb(83, 83, 86), which keeps primary text above 7:1 and secondary
+ * text above 4.5:1. A lighter fill reads as glassier but drops labels to 2:1. */
 .pa-root[data-pa-chrome='dim'],
 .pa-root--toolbar-portal[data-pa-chrome='dim'] {
   --pa-glass-blur: 16px;
   --pa-glass-saturate: 125%;
   --pa-glass-opacity: 0.88;
-  --pa-glass-tint: rgba(92, 92, 96, 0.68);
+  --pa-glass-tint: rgba(40, 40, 44, 0.8);
   --pa-glass-tint-accent: rgba(100, 100, 104, 0.74);
-  --pa-glass-surface-fill: rgba(96, 96, 100, 0.64);
+  --pa-glass-surface-fill: rgba(40, 40, 44, 0.8);
   --pa-glass-border: rgba(255, 255, 255, 0.2);
+  --pa-glass-sheen: rgba(255, 255, 255, 0.03);
   --pa-glass-rim:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 0 0 1px rgba(255, 255, 255, 0.05),
@@ -124,8 +130,8 @@
   --pa-glass-specular:
     radial-gradient(
       ellipse 68% 48% at 22% 10%,
-      rgba(255, 255, 255, 0.3) 0%,
-      rgba(255, 255, 255, 0.1) 40%,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.03) 40%,
       transparent 72%
     );
   --pa-glass-underglow: none;
@@ -141,9 +147,9 @@
   --pa-toolbar-divider-color: rgba(255, 255, 255, 0.14);
 
   --pa-text: rgba(255, 255, 255, 0.94);
-  --pa-text-secondary: rgba(255, 255, 255, 0.58);
+  --pa-text-secondary: rgba(255, 255, 255, 0.78);
   --pa-accent: #a5b4fc;
-  --pa-accent-bright: #c7d2fe;
+  --pa-accent-bright: #dbe2ff;
   --pa-success: #6ee7b7;
 
   --pa-field-bg: rgba(255, 255, 255, 0.06);
