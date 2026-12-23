@@ -31,23 +31,6 @@ export const REFRACTION_GAIN_ENHANCED = 1.3;
  * the interior, so the fringe only shows inside the bevel. */
 export const DISPERSION = 0.35;
 
-/**
- * Adaptive tint: how much of `--pa-glass-scrim` is laid over a backdrop pixel
- * of relative luminance L, as clamp(TINT_SLOPE * L + TINT_OFFSET, 0, 1). A
- * dark backdrop gets none and stays clear; from mid-grey up it gets all of
- * it. Sized so the tinted result never ends up brighter than a white backdrop
- * under the full tint, which is the case the text contrast is tuned for.
- */
-export const TINT_SLOPE = 8;
-export const TINT_OFFSET = -0.2;
-
-/** A CSS colour as written in a custom property, as premultiplication-free 0-1 RGBA. */
-export function parseTint(value: string): [number, number, number, number] {
-  const parts = value.match(/[\d.]+/g)?.map(Number);
-  if (!parts || parts.length < 3 || !/^\s*rgba?\(/i.test(value)) return [0, 0, 0, 0];
-  return [parts[0] / 255, parts[1] / 255, parts[2] / 255, parts[3] ?? 1];
-}
-
 export function generateLiquidGlassMap(
   width: number,
   height: number,

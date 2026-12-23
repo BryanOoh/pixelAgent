@@ -121,21 +121,6 @@
   filter: blur(5px);
 }
 
-/* Where the backdrop is refracted (SVG lens or WebGL canvas) the tint is
-   adaptive and laid by the filter or shader, so the uniform backing steps
-   aside. It stays as the fallback until then and wherever neither runs. */
-.pa-glass-surface[data-pa-lens] > .pa-glass-surface-bg::before,
-.pa-glass-surface-refraction[data-pa-ready='1'] ~ .pa-glass-surface-bg::before {
-  display: none;
-}
-
-.pa-glass-surface-lens {
-  position: absolute;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
   .pa-glass-surface {
     backdrop-filter: none;

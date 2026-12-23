@@ -12,12 +12,11 @@
   --pa-glass-lit: #4dbdff;
   --pa-glass-lit-tail: #6b75ff;
   /* Top-edge sheen on the tint layer */
-  --pa-glass-sheen: rgba(255, 255, 255, 0.05);
-  /* Dark tint that protects text from a bright backdrop. Where the backdrop
-   * is refracted it is laid adaptively, only over bright pixels (TINT_SLOPE in
-   * displacementMap.ts); elsewhere it is a uniform backing feathered out
-   * before the rim. Sized for text over pure white: about rgb(51, 51, 55). */
-  --pa-glass-scrim: rgba(18, 18, 22, 0.86);
+  --pa-glass-sheen: rgba(255, 255, 255, 0.1);
+  /* Dark backing under the content area, feathered out before the rim so the
+   * edge still refracts. Sized for text over a pure white element behind the
+   * glass: it resolves to about rgb(65, 65, 69) there. */
+  --pa-glass-scrim: rgba(18, 18, 22, 0.8);
 
   /* Inner rim: a highlight tucked into the top-left edge, and faint cool and
      warm reflections along the bottom and left. */
@@ -36,8 +35,8 @@
   --pa-glass-specular:
     radial-gradient(
       ellipse 65% 45% at 22% 14%,
-      rgba(255, 255, 255, 0.1) 0%,
-      rgba(255, 255, 255, 0.02) 38%,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.04) 38%,
       transparent 72%
     );
 
