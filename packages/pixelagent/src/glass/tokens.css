@@ -41,9 +41,9 @@
     );
 
   --pa-glass-radius-bar: 999px;
-  --pa-glass-radius-panel: 20px;
-  --pa-glass-radius-popover: 16px;
-  --pa-glass-radius-control: 10px;
+  --pa-glass-radius-panel: 14px;
+  --pa-glass-radius-popover: 12px;
+  --pa-glass-radius-control: 8px;
 
   --pa-glass-group-gap: 10px;
 
@@ -78,7 +78,7 @@
   --pa-field-border: rgba(255, 255, 255, 0.12);
   --pa-field-border-hover: rgba(255, 255, 255, 0.2);
   --pa-field-border-focus: rgba(255, 255, 255, 0.32);
-  --pa-field-radius: 8px;
+  --pa-field-radius: 6px;
 }
 
 @media (prefers-reduced-transparency: reduce) {

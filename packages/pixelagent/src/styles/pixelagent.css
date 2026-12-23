@@ -643,7 +643,7 @@
 .pa-segmented {
   display: flex;
   width: 100%;
-  border-radius: 10px;
+  border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.28);
   overflow: hidden;
@@ -741,7 +741,7 @@
   gap: 8px;
   width: 100%;
   padding: 6px;
-  border-radius: 10px;
+  border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(0, 0, 0, 0.22);
   cursor: pointer;
@@ -764,7 +764,7 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
 }
@@ -797,7 +797,7 @@
   z-index: calc(var(--pa-z) + 50);
   box-sizing: border-box;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: var(--pa-glass-radius-popover);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(18, 18, 20, 0.94);
   backdrop-filter: blur(20px) saturate(140%);
@@ -837,7 +837,7 @@
   position: relative;
   width: 100%;
   height: 148px;
-  border-radius: 10px;
+  border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
   cursor: crosshair;
@@ -924,7 +924,7 @@
   font-family: var(--pa-font-mono);
   font-size: 12px;
   padding: 8px 10px !important;
-  border-radius: 8px;
+  border-radius: var(--pa-field-radius);
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   background: rgba(0, 0, 0, 0.35) !important;
   color: rgba(255, 255, 255, 0.9) !important;
@@ -979,7 +979,7 @@
   flex-direction: column;
   padding: 8px;
   gap: 8px;
-  border-radius: 14px;
+  border-radius: var(--pa-glass-radius-popover);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(18, 18, 20, 0.94);
   backdrop-filter: blur(20px) saturate(140%);
@@ -1042,7 +1042,7 @@
   width: 100%;
   font-size: 13px;
   padding: 8px 10px 8px 30px !important;
-  border-radius: 8px;
+  border-radius: var(--pa-field-radius);
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   background: rgba(0, 0, 0, 0.35) !important;
   color: rgba(255, 255, 255, 0.9) !important;
