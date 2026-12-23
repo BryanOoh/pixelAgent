@@ -126,5 +126,11 @@ export function getDefaultOpenSections(
   textKind: TextEditKind,
   values: Record<string, string>
 ): Set<EditSectionId> {
-  return getDefaultOpenSectionsForTag(element.tagName, textKind, values);
+  const open = getDefaultOpenSectionsForTag(element.tagName, textKind, values);
+  // Inside a heading the first thing people adjust is type, not copy. Match by
+  // ancestor too: headings often wrap their text in spans.
+  if (open.has('typography') && element.closest('h1,h2,h3,h4,h5,h6')) {
+    return new Set<EditSectionId>(['typography', ...open]);
+  }
+  return open;
 }

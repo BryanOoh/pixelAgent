@@ -1,5 +1,6 @@
+/** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
-import { getDefaultOpenSectionsForTag } from './editSectionDefaults.js';
+import { getDefaultOpenSections, getDefaultOpenSectionsForTag } from './editSectionDefaults.js';
 
 describe('getDefaultOpenSectionsForTag', () => {
   it('opens content + typography for editable text', () => {
@@ -43,5 +44,19 @@ describe('getDefaultOpenSectionsForTag', () => {
       'border-width': '2px',
     });
     expect(sections.size).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('getDefaultOpenSections', () => {
+  it('puts typography first for text inside a heading, content first elsewhere', () => {
+    const heading = document.createElement('h1');
+    const span = heading.appendChild(document.createElement('span'));
+    const paragraph = document.createElement('p');
+
+    expect([...getDefaultOpenSections(span, 'textContent', {})]).toEqual(['typography', 'content']);
+    expect([...getDefaultOpenSections(paragraph, 'textContent', {})]).toEqual([
+      'content',
+      'typography',
+    ]);
   });
 });
