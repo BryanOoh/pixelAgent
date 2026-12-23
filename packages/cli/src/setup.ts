@@ -39,6 +39,19 @@ When you receive a PixelAgent Apply payload or annotation markdown:
 - Format: \`selector | context | "note"\`
 - Use selector + source hint to find the exact element
 - Never regenerate entire files — write surgical patches only
+
+## Turning a handoff into a pull request
+- Do this only when the developer asks for a pull request. Applying a handoff is never a reason to open one
+- Never open a pull request for a handoff whose edits all failed
+- Branch from the handoff's \`commit\` when the developer's checkout is at that commit (\`git rev-parse HEAD\` matches it); otherwise branch from the current branch
+- The pull request holds only what \`apply_handoff\` changed: no formatting, no refactors, no unrelated fixes, no edits of your own to make a failed edit land
+- Make one commit
+- Get the body from the \`handoff_pr_body\` MCP tool, passing the same handoff json object and the \`results\` array \`apply_handoff\` returned, both unchanged. Use the returned markdown as the pull request body exactly as it is
+- Show the developer the diff and the body, then wait for their go-ahead before pushing or opening the pull request
+- PixelAgent has no git or GitHub tools; use your own
+
+## Project rules
+Before applying any PixelAgent payload or handoff, read \`DESIGN.md\` at the project root if it exists, then \`.pixelagent/rules.md\` if it exists. They hold the project's own rules, for example "always use our design tokens". When a rule conflicts with a literal value in the payload, stop and ask the developer which one wins. Never silently change the value, and never silently ignore the rule.
 `;
 
 async function readJsonFile<T>(path: string): Promise<T | null> {

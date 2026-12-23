@@ -107,6 +107,19 @@ pixelagentSourcePlugin({
 2. They paste the handoff wherever the team already talks (issue, PR comment, chat).
 3. The developer gives it to their agent. The agent compares the handoff's commit with the checkout, then calls the `apply_handoff` MCP tool. It checks every target line first, and edits to one source file are all-or-nothing: if one fails, the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.
 
+#### From handoff to pull request
+
+PixelAgent itself never commits, pushes or opens a pull request, and the reviewer never opens one. When the developer asks for a PR, their agent uses its own git tools and follows the skill prompt that `npx pixelagent setup` writes:
+
+- One branch, one commit, holding only what `apply_handoff` changed.
+- The PR body comes from the `handoff_pr_body` MCP tool. It is built from the handoff and the apply results: how many edits applied, each applied edit by source file with its before and after values, each edit that was not applied with its error, and the reviewer's notes. The tool reads and writes no files.
+- The agent shows the developer the diff and the body and waits for a go-ahead before it pushes.
+- No PR for a handoff whose edits all failed.
+
+#### Project rules
+
+Before applying a payload or a handoff, the agent is told to read `DESIGN.md` at the project root and then `.pixelagent/rules.md`, if they exist. Write them as plain instructions ("always use our spacing tokens"); there is no format. If a rule conflicts with a value in the handoff, the agent is told to stop and ask the developer instead of changing the value.
+
 Limits:
 
 - Vite only. There is no Next.js source plugin yet.
