@@ -42,12 +42,14 @@ export function ElementOverlay({
 
     const update = () => {
       setHighlights(
-        Array.from(targets.entries()).map(([el, isSelected]) => ({
-          rect: el.getBoundingClientRect(),
-          label: getElementDisplayLabel(el),
-          isSelected,
-          isPrimary: primary !== null && el === primary,
-        }))
+        Array.from(targets.entries())
+          .filter(([el]) => el.isConnected)
+          .map(([el, isSelected]) => ({
+            rect: el.getBoundingClientRect(),
+            label: getElementDisplayLabel(el),
+            isSelected,
+            isPrimary: primary !== null && el === primary,
+          }))
       );
     };
 
