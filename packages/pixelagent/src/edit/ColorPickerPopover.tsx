@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type MouseEvent as Rea
 import { createPortal } from 'react-dom';
 import type { Hsv, Rgb } from './colorModel.js';
 import {
+  colorLabel,
   formatHexInput,
   hsvFromCss,
   hsvToRgb,
@@ -251,6 +252,7 @@ export function ColorPickerPopover({ label, value, onChange, labelAction }: Colo
         ref={triggerRef}
         type="button"
         className="pa-color-field-trigger"
+        title={value}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? listboxId : undefined}
@@ -263,7 +265,7 @@ export function ColorPickerPopover({ label, value, onChange, labelAction }: Colo
         <input
           className="pa-input pa-color-field-hex"
           type="text"
-          value={value}
+          value={colorLabel(value)}
           readOnly
           tabIndex={-1}
           aria-hidden="true"

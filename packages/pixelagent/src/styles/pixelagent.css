@@ -333,6 +333,8 @@
 }
 
 .pa-edit-rail-btn.pa-glass-btn {
+  /* Thin strokes at the secondary text alpha wash out on bright pages. */
+  color: var(--pa-text);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -340,6 +342,11 @@
   width: 30px;
   height: 30px;
   padding: 0;
+}
+
+/* Ghost hover outranks the active tint; keep the open section marked. */
+.pa-edit-rail-btn.pa-glass-btn--active:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.55);
 }
 
 .pa-edit-rail-divider {

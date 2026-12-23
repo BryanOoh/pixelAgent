@@ -123,6 +123,19 @@ export function hsvFromCss(value: string): Hsv {
   return rgb ? rgbToHsv(rgb) : { h: 0, s: 0, v: 45 };
 }
 
+/**
+ * Short label for a color field: hex, plus the alpha as a percentage when the
+ * color is translucent (`#000000 0%`). `parseCssColor` drops alpha, so a bare
+ * hex for `rgba(0, 0, 0, 0)` would read as solid black.
+ */
+export function colorLabel(value: string): string {
+  const rgb = parseCssColor(value);
+  if (!rgb) return value;
+  const hex = rgbToHex(rgb).toUpperCase();
+  const alpha = value.match(/^\s*rgba\([^)]*,\s*([\d.]+)\s*\)/i);
+  return alpha ? `${hex} ${Math.round(parseFloat(alpha[1]) * 100)}%` : hex;
+}
+
 /** @deprecated use parseCssColor + rgbToHex */
 export function colorToHexInput(value: string): string | null {
   const rgb = parseCssColor(value);
