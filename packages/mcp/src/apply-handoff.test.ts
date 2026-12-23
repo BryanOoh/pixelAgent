@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { HandoffEdit } from '@pixelagent/shared';
+import type { Handoff, HandoffEdit } from '@pixelagent/shared';
 import { applyHandoff } from './apply-handoff.js';
 
 const CARD = `import { useState } from 'react';
@@ -168,4 +168,37 @@ it('rejects values that could write code, and files that are not JSX', async () 
   expect(results.map((r) => r.ok)).toEqual([false, false, false]);
   expect(results.every((r) => !r.ok && r.error.startsWith('INVALID_EDIT'))).toBe(true);
   expect(await readFile(cardPath(), 'utf-8')).toBe(CARD);
+});
+
+it('applies the edits and leaves reorders to the agent', async () => {
+  const handoff: Handoff = {
+    kind: 'pixelagent-handoff',
+    schemaVersion: 1,
+    url: 'https://preview.example.com/',
+    viewport: { width: 1440, height: 900 },
+    createdAt: 1,
+    edits: [edit(6, 'button')],
+    reorders: [
+      {
+        parentSelector: 'section',
+        tagName: 'section',
+        sourceFile: 'src/Card.tsx',
+        lineNumber: 5,
+        sharedSource: false,
+        items: [
+          { index: 0, newIndex: 1, label: 'Save', sourceFile: 'src/Card.tsx', lineNumber: 6 },
+          { index: 1, newIndex: 0, label: 'More', sourceFile: 'src/Card.tsx', lineNumber: 7 },
+          { index: 2, newIndex: 2, label: 'Go', sourceFile: 'src/Card.tsx', lineNumber: 8 },
+        ],
+      },
+    ],
+    annotations: [],
+  };
+
+  const { results } = await applyHandoff(root, handoff);
+
+  expect(results.map((r) => r.ok)).toEqual([true]);
+  const out = await readFile(cardPath(), 'utf-8');
+  expect(out.indexOf('Save')).toBeLessThan(out.indexOf('More'));
+  expect(out).toContain("color: 'red'");
 });
