@@ -46,6 +46,7 @@ const STYLE_PROP_KEYS = [
 interface HistoryFrame {
   inline: InlineStyleSnapshot[];
   text: TextSnapshot[];
+  pending: Map<Element, Map<ElementState, StyleChange[]>>;
 }
 
 export interface EditPreviewApi {
@@ -92,8 +93,9 @@ export function useEditPreview(
     return {
       inline: captureInlineStyles(elements, [...STYLE_PROP_KEYS]),
       text: kind !== 'none' ? elements.map((el) => captureTextSnapshot(el, kind)) : [],
+      pending: pendingByElement,
     };
-  }, [textKind]);
+  }, [textKind, pendingByElement]);
 
   const pushUndo = useCallback(() => {
     undoStackRef.current.push(captureFrame());
@@ -357,6 +359,7 @@ export function useEditPreview(
     if (!frame) return;
     restoreInlineStyles(frame.inline);
     for (const snap of frame.text) restoreTextSnapshot(snap);
+    setPendingByElement(frame.pending);
     setCanUndo(undoStackRef.current.length > 0);
 
     if (selectedElement) {

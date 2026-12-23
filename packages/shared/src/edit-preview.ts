@@ -130,6 +130,7 @@ export interface TextSnapshot {
   element: HTMLElement;
   kind: 'textContent' | 'value';
   value: string;
+  nodes: ChildNode[];
 }
 
 export function captureTextSnapshot(
@@ -137,9 +138,9 @@ export function captureTextSnapshot(
   kind: 'textContent' | 'value'
 ): TextSnapshot {
   if (kind === 'value' && (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
-    return { element, kind, value: element.value };
+    return { element, kind, value: element.value, nodes: [] };
   }
-  return { element, kind, value: element.textContent ?? '' };
+  return { element, kind, value: element.textContent ?? '', nodes: Array.from(element.childNodes) };
 }
 
 export function restoreTextSnapshot(snapshot: TextSnapshot): void {
@@ -152,5 +153,5 @@ export function restoreTextSnapshot(snapshot: TextSnapshot): void {
     }
     return;
   }
-  snapshot.element.textContent = snapshot.value;
+  snapshot.element.replaceChildren(...snapshot.nodes);
 }

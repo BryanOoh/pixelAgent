@@ -167,3 +167,42 @@ describe('useEditPreview — text', () => {
     expect(b.textContent).toBe('Two');
   });
 });
+
+describe('useEditPreview — undo', () => {
+  it('drops the pending changes it reverts', () => {
+    const el = document.createElement('button');
+    document.body.append(el);
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateProperties({ gap: '8px', 'border-radius': '8px' }));
+    expect(result.current.totalPendingCount).toBe(3);
+
+    act(() => result.current.undo());
+    expect(result.current.pendingChanges).toEqual([
+      expect.objectContaining({ property: 'font-size', newValue: '22px' }),
+    ]);
+
+    act(() => result.current.undo());
+    expect(result.current.totalPendingCount).toBe(0);
+    expect(el.style.fontSize).toBe('');
+  });
+
+  it('keeps inline child elements when undoing a style or text edit', () => {
+    const el = document.createElement('button');
+    el.innerHTML = 'Read docs<span aria-hidden="true">›</span>';
+    document.body.append(el);
+    const arrow = el.querySelector('span');
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.undo());
+    expect(el.querySelector('span')).toBe(arrow);
+
+    act(() => result.current.updateText('Docs'));
+    expect(el.textContent).toBe('Docs');
+    act(() => result.current.undo());
+    expect(el.querySelector('span')).toBe(arrow);
+    expect(el.textContent).toBe('Read docs›');
+  });
+});
