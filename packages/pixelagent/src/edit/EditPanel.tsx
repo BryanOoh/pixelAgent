@@ -243,6 +243,12 @@ export function EditPanel({
                 <span /><span /><span /><span /><span /><span />
               </span>
             </button>
+          ) : reorder.hasItems ? (
+            <div
+              className={`pa-reorder-surface ${reorder.isDragging ? 'pa-reorder-surface--dragging' : ''}`}
+              title="Drag an item to reorder"
+              {...reorder.itemSurfaceProps}
+            />
           ) : null
         }
       />

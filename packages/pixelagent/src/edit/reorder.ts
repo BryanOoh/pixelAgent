@@ -5,6 +5,16 @@ import { PA_OWN_SELECTOR } from '../annotate/pickElement';
 const REORDERABLE_DISPLAYS = new Set(['flex', 'inline-flex', 'grid', 'inline-grid']);
 const LABEL_MAX = 40;
 
+/**
+ * A component that draws its items itself (canvas, WebGL) puts their names on
+ * its root element as a JSON array in this attribute, in source order.
+ */
+export const ITEMS_ATTR = 'data-pa-items';
+/** Asks an items host which drawn position is under a point; the host sets `detail.index`. */
+export const HIT_EVENT = 'pixelagent:hit';
+/** Tells an items host to draw `detail.order`: source indexes in the order to show them. */
+export const REORDER_EVENT = 'pixelagent:reorder';
+
 export interface PendingReorder {
   parent: Element;
   /** The parent's children in the order they showed before the first drag. */
@@ -13,6 +23,8 @@ export interface PendingReorder {
   previous: string[];
   /** `order[position]` is the index in `children` of the item now shown there. */
   order: number[];
+  /** Item names when `parent` is an items host that draws them itself; `children` is then empty. */
+  labels?: string[];
 }
 
 export function moveItem(order: number[], from: number, to: number): number[] {
@@ -72,6 +84,36 @@ export function reorderTarget(selected: Element): HTMLElement | null {
   return null;
 }
 
+function readItems(host: Element): string[] | null {
+  try {
+    const labels: unknown = JSON.parse(host.getAttribute(ITEMS_ATTR) ?? '');
+    return Array.isArray(labels) && labels.length >= 2 ? labels.map(String) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The nearest of `selected` and its ancestors that names at least two self-drawn items. */
+export function itemsHost(selected: Element): Element | null {
+  const host = selected.closest(`[${ITEMS_ATTR}]`);
+  return host && !host.closest(PA_OWN_SELECTOR) && readItems(host) ? host : null;
+}
+
+/** The drawn position under a viewport point, or null when the host reports none. */
+export function hitItem(reorder: PendingReorder, x: number, y: number): number | null {
+  const detail: { x: number; y: number; index: unknown } = { x, y, index: null };
+  reorder.parent.dispatchEvent(new CustomEvent(HIT_EVENT, { detail }));
+  const { index } = detail;
+  return typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < reorder.order.length
+    ? index
+    : null;
+}
+
+export function startItemReorder(host: Element): PendingReorder {
+  const labels = readItems(host) ?? [];
+  return { parent: host, children: [], previous: [], order: labels.map((_, index) => index), labels };
+}
+
 export function startReorder(parent: Element): PendingReorder {
   const children = siblingsOf(parent)
     .map((element, index) => ({
@@ -91,6 +133,9 @@ export function startReorder(parent: Element): PendingReorder {
 
 /** True when the page re-rendered the row with different elements since the drag. */
 export function isStale(reorder: PendingReorder): boolean {
+  if (reorder.labels) {
+    return JSON.stringify(readItems(reorder.parent)) !== JSON.stringify(reorder.labels);
+  }
   const now = siblingsOf(reorder.parent);
   return (
     now.length !== reorder.children.length ||
@@ -98,13 +143,19 @@ export function isStale(reorder: PendingReorder): boolean {
   );
 }
 
+function drawOrder(host: Element, order: number[]): void {
+  host.dispatchEvent(new CustomEvent(REORDER_EVENT, { detail: { order } }));
+}
+
 export function applyOrder(reorder: PendingReorder): void {
+  if (reorder.labels) return drawOrder(reorder.parent, reorder.order);
   reorder.order.forEach((childIndex, position) => {
     reorder.children[childIndex].style.order = String(position);
   });
 }
 
 export function restoreOrder(reorder: PendingReorder): void {
+  if (reorder.labels) return drawOrder(reorder.parent, reorder.labels.map((_, index) => index));
   reorder.children.forEach((child, index) => {
     child.style.order = reorder.previous[index];
     if (child.getAttribute('style') === '') child.removeAttribute('style');
@@ -130,16 +181,16 @@ export function itemLabel(element: Element): string {
 
 export function describeReorder(reorder: PendingReorder): HandoffReorder {
   const parentSource = readReactSource(reorder.parent);
-  const items = reorder.children.map((child, index) => {
-    const source = readReactSource(child);
-    return {
-      index,
-      newIndex: reorder.order.indexOf(index),
-      label: itemLabel(child),
-      sourceFile: source.sourceFile,
-      lineNumber: source.lineNumber,
-    };
-  });
+  const sources = reorder.labels
+    ? reorder.labels.map((label) => ({ label: label.slice(0, LABEL_MAX), source: parentSource }))
+    : reorder.children.map((child) => ({ label: itemLabel(child), source: readReactSource(child) }));
+  const items = sources.map(({ label, source }, index) => ({
+    index,
+    newIndex: reorder.order.indexOf(index),
+    label,
+    sourceFile: source.sourceFile,
+    lineNumber: source.lineNumber,
+  }));
   return {
     parentSelector: getCssSelector(reorder.parent),
     tagName: getSourceTagName(reorder.parent),

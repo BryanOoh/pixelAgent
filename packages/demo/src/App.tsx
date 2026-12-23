@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PixelAgent } from 'pixelagent';
+import { CanvasStrip } from './CanvasStrip';
 import './app.css';
 
 const INSTALL_CMD = 'npx pixelagent setup';
@@ -245,6 +246,8 @@ export function App() {
               <p>Send one bundle with every change and note.</p>
             </article>
           </div>
+
+          <CanvasStrip />
         </section>
       </main>
 

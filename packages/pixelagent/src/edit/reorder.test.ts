@@ -5,12 +5,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   applyOrder,
   describeReorder,
+  hitItem,
   isIdentity,
   itemLabel,
+  itemsHost,
   moveItem,
   nearestSlot,
   reorderTarget,
   restoreOrder,
+  startItemReorder,
   startReorder,
 } from './reorder';
 import { useEditPreview } from './useEditPreview';
@@ -130,6 +133,40 @@ it('describes a reorder with both indexes and flags one shared source line', () 
   );
   expect(describeReorder(startReorder(handWritten)).sharedSource).toBe(false);
   expect(describeReorder(startReorder(row('<li>A</li><li>B</li>'))).sharedSource).toBe(false);
+});
+
+it('reorders items a component draws itself by asking it what is under the pointer', () => {
+  document.body.innerHTML = `<div data-pa-items='["a.jpg","b.jpg","c.jpg"]' data-pa-src="src/Ring.tsx:9"><canvas></canvas></div><div data-pa-items='["only"]'></div>`;
+  const [host, single] = Array.from(document.body.children);
+  const drawn: number[][] = [];
+  host.addEventListener('pixelagent:hit', (e) => {
+    const detail = (e as CustomEvent).detail;
+    detail.index = Math.floor(detail.x / 100);
+  });
+  host.addEventListener('pixelagent:reorder', (e) => drawn.push((e as CustomEvent).detail.order));
+
+  expect(itemsHost(host.firstElementChild!)).toBe(host);
+  expect(itemsHost(single)).toBeNull();
+
+  const reorder = startItemReorder(host);
+  expect(hitItem(reorder, 250, 0)).toBe(2);
+  expect(hitItem(reorder, 950, 0)).toBeNull();
+
+  reorder.order = moveItem(reorder.order, 2, 0);
+  applyOrder(reorder);
+  restoreOrder(reorder);
+  expect(drawn).toEqual([
+    [2, 0, 1],
+    [0, 1, 2],
+  ]);
+
+  const described = describeReorder(reorder);
+  expect(described.sharedSource).toBe(true);
+  expect(described.items.map((item) => [item.label, item.newIndex, item.lineNumber])).toEqual([
+    ['a.jpg', 1, 9],
+    ['b.jpg', 2, 9],
+    ['c.jpg', 0, 9],
+  ]);
 });
 
 it('undoes a reorder one step at a time through the edit undo stack', () => {

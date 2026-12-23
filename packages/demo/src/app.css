@@ -675,3 +675,9 @@ body {
   color: var(--color-text-disabled);
   background: var(--color-surface-overlay);
 }
+
+.site-strip canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
