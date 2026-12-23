@@ -71,6 +71,54 @@ it('keeps a notes-only handoff free of empty gaps', () => {
   expect(md).not.toContain('\n\n\n');
 });
 
+it('lists a reorder in its new order between the edits and the notes', () => {
+  const item = (index: number, newIndex: number, label: string) => ({
+    index,
+    newIndex,
+    label,
+    sourceFile: 'src/Gallery.tsx',
+    lineNumber: 12,
+  });
+  const withReorder: Handoff = {
+    ...base,
+    reorders: [
+      {
+        parentSelector: 'ul.photos',
+        tagName: 'ul',
+        sourceFile: 'src/Gallery.tsx',
+        lineNumber: 10,
+        sharedSource: true,
+        items: [item(0, 1, 'Harbor'), item(1, 2, 'Ridge'), item(2, 0, 'Lake')],
+      },
+    ],
+  };
+  const md = formatHandoff(withReorder);
+  expect(md.startsWith('# PixelAgent handoff — 2 edits, 1 reorder, 1 note\n')).toBe(true);
+  expect(md).toContain(
+    '   - opacity: 1 → 0.8\n\n' +
+      'Reorder `ul.photos` — src/Gallery.tsx:10\n' +
+      '   1. Lake (was 3)\n' +
+      '   2. Harbor (was 1)\n' +
+      '   3. Ridge (was 2)\n' +
+      '   Every item comes from one source line (src/Gallery.tsx:12), so the order is probably set by data.\n\n' +
+      '## Notes'
+  );
+  expect(extractJson(md)).toEqual(withReorder);
+
+  const handWritten = formatHandoff({
+    ...withReorder,
+    edits: [],
+    annotations: [],
+    reorders: [
+      { ...withReorder.reorders![0], sharedSource: false, items: [item(0, 1, 'A'), item(1, 0, 'B'), item(2, 2, 'C')] },
+    ],
+  });
+  expect(handWritten).toContain('# PixelAgent handoff — 0 edits, 1 reorder, 0 notes');
+  expect(handWritten).toContain('   3. C\n\n```json');
+  expect(handWritten).not.toContain('probably set by data');
+  expect(handWritten).not.toContain('\n\n\n');
+});
+
 it('reads the tag of the element that owns the source attribute', () => {
   document.body.innerHTML =
     '<button data-pa-src="a.tsx:3"><span id="in">x</span></button><em id="bare">y</em>';
