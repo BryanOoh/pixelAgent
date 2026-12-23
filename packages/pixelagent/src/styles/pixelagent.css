@@ -586,7 +586,7 @@
 .pa-edit-section-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   padding: 0 2px 12px;
 }
 
@@ -604,32 +604,6 @@
   flex-direction: column;
 }
 
-.pa-edit-field-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pa-edit-field-grid {
-  display: grid;
-  gap: 10px;
-}
-
-.pa-edit-field-grid--2 {
-  grid-template-columns: 1fr 1fr;
-}
-
-.pa-edit-mini-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.pa-edit-mini-field .pa-select {
-  font-size: 12px;
-  padding: 7px 8px;
-}
-
 .pa-edit-inline-hint {
   font-size: 10px;
   line-height: 1.45;
@@ -644,8 +618,8 @@
 }
 
 .pa-edit-split-fields .pa-prop-row {
-  grid-template-columns: 1fr;
-  gap: 4px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
 }
 
 /* Segmented control bar (Figma / AI Studio style) */
@@ -733,21 +707,13 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
-.pa-edit-size-row .pa-prop-row {
-  grid-template-columns: 1fr;
-  gap: 4px;
-}
-
-.pa-edit-size-row .pa-prop-scrub-value {
-  width: 100%;
-}
-
 /* ── Color field + picker popover ── */
 
 .pa-color-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
 }
 
 .pa-color-field-trigger {
@@ -755,9 +721,9 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(0, 0, 0, 0.22);
@@ -778,8 +744,8 @@
 }
 
 .pa-color-field-swatch {
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -791,7 +757,10 @@
   min-width: 0;
   pointer-events: none;
   font-family: var(--pa-font-mono);
-  font-size: 12px;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Portaled to body — needs .pa-root for --pa-z (see ColorPickerPopover) */
@@ -1139,10 +1108,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 5px;
 }
 
-.pa-color-field-label-row .pa-edit-field-label {
+.pa-color-field-label-row .pa-edit-field-label,
+.pa-prop-row .pa-edit-field-label {
   margin-bottom: 0;
 }
 
