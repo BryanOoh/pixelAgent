@@ -535,12 +535,42 @@
 .pa-edit-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
-.pa-edit-meta code,
+.pa-edit-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pa-edit-meta-row--spread {
+  justify-content: space-between;
+}
+
+.pa-edit-meta-tag,
+.pa-edit-meta-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--pa-glass-control-hover);
+  font-size: 11px;
+}
+
+.pa-edit-meta-tag {
+  font-family: var(--pa-font-mono);
+  color: var(--pa-text);
+}
+
+.pa-edit-meta-badge {
+  color: var(--pa-text-secondary);
+}
+
 .pa-edit-meta-label {
+  min-width: 0;
+  font-family: var(--pa-font-mono);
   font-size: 12px;
   font-weight: 500;
   color: var(--pa-accent-bright);
@@ -550,8 +580,25 @@
 }
 
 .pa-edit-source {
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
   color: var(--pa-text-secondary);
+}
+
+.pa-edit-source code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-edit-source-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .pa-edit-source--warn {

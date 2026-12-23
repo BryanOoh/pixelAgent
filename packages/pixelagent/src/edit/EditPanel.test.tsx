@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
-import { EditPanel } from './EditPanel';
+import { EditPanel, labelWithoutTag } from './EditPanel';
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -65,4 +65,12 @@ it('exits on Escape from the empty state', () => {
   expect(getByText('Pick an element')).toBeTruthy();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(onDeactivate).toHaveBeenCalledOnce();
+});
+
+it('drops the tag from an element label, since the tag has its own chip', () => {
+  expect(labelWithoutTag('span', 'span.site-hero-title')).toBe('.site-hero-title');
+  expect(labelWithoutTag('button', 'button · Get started')).toBe('Get started');
+  expect(labelWithoutTag('div', 'div')).toBe('');
+  expect(labelWithoutTag('button', '#save')).toBe('#save');
+  expect(labelWithoutTag('span', 'HeroTitle')).toBe('HeroTitle');
 });

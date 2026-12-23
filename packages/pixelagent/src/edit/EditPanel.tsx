@@ -19,6 +19,7 @@ import {
   IconApply,
   IconBorder,
   IconContent,
+  IconFile,
   IconFill,
   IconLayout,
   IconPointer,
@@ -46,6 +47,14 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
 ];
 
 const FLYOUT_WIDTH = 272;
+
+/** The element label minus its leading tag, which the header shows as a chip. */
+export function labelWithoutTag(tag: string, label: string): string {
+  if (label === tag) return '';
+  if (label.startsWith(`${tag}.`)) return label.slice(tag.length);
+  if (label.startsWith(`${tag} · `)) return label.slice(tag.length + 3);
+  return label;
+}
 
 interface EditPanelProps {
   selectedElement: Element | null;
@@ -200,6 +209,10 @@ export function EditPanel({
 
   const source = selectedElement ? readReactSource(selectedElement) : null;
   const stylingSystem = selectedElement ? detectStylingSystem(selectedElement) : null;
+  const tagName = selectedElement?.tagName.toLowerCase() ?? '';
+  const elementName = selectedElement
+    ? labelWithoutTag(tagName, getElementDisplayLabel(selectedElement))
+    : '';
   const instanceCount = selectedElement ? countElementInstances(selectedElement) : 0;
   const scopeSelector = selectedElement
     ? getScopeSelector(selectedElement, 'all-instances')
@@ -352,23 +365,29 @@ export function EditPanel({
               ) : (
                 <>
                   <div className="pa-edit-meta">
-                    <code
-                      className="pa-edit-meta-label"
+                    <div
+                      className="pa-edit-meta-row"
                       title={`This instance: ${getCssSelector(selectedElement)}\nAll instances: ${scopeSelector}`}
                     >
-                      {getElementDisplayLabel(selectedElement)}
-                    </code>
+                      <code className="pa-edit-meta-tag">{tagName}</code>
+                      {elementName ? <code className="pa-edit-meta-label">{elementName}</code> : null}
+                    </div>
                     {(source?.sourceFile || stylingSystem) && (
-                      <span className="pa-edit-source">
+                      <div className="pa-edit-meta-row pa-edit-meta-row--spread">
                         {source?.sourceFile && (
-                          <>
-                            {source.sourceFile}
-                            {source.lineNumber ? `:${source.lineNumber}` : ''}
-                          </>
+                          <span
+                            className="pa-edit-source"
+                            title={`${source.sourceFile}${source.lineNumber ? `:${source.lineNumber}` : ''}`}
+                          >
+                            <IconFile className="pa-edit-source-icon" />
+                            <code>
+                              {source.sourceFile.split('/').pop()}
+                              {source.lineNumber ? `:${source.lineNumber}` : ''}
+                            </code>
+                          </span>
                         )}
-                        {source?.sourceFile && stylingSystem ? ' · ' : ''}
-                        {stylingSystem ?? ''}
-                      </span>
+                        {stylingSystem && <span className="pa-edit-meta-badge">{stylingSystem}</span>}
+                      </div>
                     )}
                   </div>
 

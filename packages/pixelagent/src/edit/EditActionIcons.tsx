@@ -105,3 +105,7 @@ export function IconApply(props: IconProps) {
 export function IconPointer(props: IconProps) {
   return <StrokeIcon {...props} d="M3.25 2.75l9.5 4.1-4.1 1.3-1.3 4.1z" />;
 }
+
+export function IconFile(props: IconProps) {
+  return <StrokeIcon {...props} d="M4 2.25h5l3 3v8.5H4zM9 2.25v3h3" />;
+}
