@@ -41,8 +41,8 @@
     );
 
   --pa-glass-radius-bar: 999px;
-  --pa-glass-radius-panel: 14px;
-  --pa-glass-radius-popover: 12px;
+  --pa-glass-radius-panel: 12px;
+  --pa-glass-radius-popover: 10px;
   --pa-glass-radius-control: 8px;
 
   --pa-glass-group-gap: 10px;

@@ -60,7 +60,7 @@ export function GlassSurface({
   style,
   children,
 }: GlassSurfaceProps) {
-  const radius = cornerRadius ?? (shape === 'capsule' ? 9999 : 14);
+  const radius = cornerRadius ?? (shape === 'capsule' ? 9999 : 12);
   const refractionGain =
     intensity === 'enhanced' ? REFRACTION_GAIN_ENHANCED : REFRACTION_GAIN_DEFAULT;
   const surfaceRef = useRef<HTMLDivElement>(null);

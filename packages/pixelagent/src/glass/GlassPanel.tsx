@@ -19,7 +19,7 @@ export function GlassPanel({
   style,
   children,
 }: GlassPanelProps) {
-  const radius = variant === 'popover' ? 12 : 14;
+  const radius = variant === 'popover' ? 10 : 12;
 
   return (
     <GlassSurface
