@@ -29,7 +29,7 @@ export const REFRACTION_GAIN_ENHANCED = 1.3;
 /** Chromatic dispersion — red is pulled this fraction further than green and
  * blue this fraction less, in both the SVG and WebGL paths. Displacement is 0 in
  * the interior, so the fringe only shows inside the bevel. */
-export const DISPERSION = 0.35;
+export const DISPERSION = 0.6;
 
 export function generateLiquidGlassMap(
   width: number,
