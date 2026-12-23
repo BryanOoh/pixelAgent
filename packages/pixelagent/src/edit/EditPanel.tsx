@@ -218,7 +218,7 @@ export function EditPanel({
   return (
     <>
       <ElementOverlay
-        element={targetScope === 'all-instances' ? null : hoveredElement}
+        element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
         selected={selectedElement}
         multiSelected={scopeMatchedElements}
         primarySelected={selectedElement}
