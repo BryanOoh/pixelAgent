@@ -654,15 +654,18 @@
   margin: 0;
 }
 
+/* Two fields on one row. The first label takes the same 72px column as
+   single-field rows so its input starts on the shared control edge. */
 .pa-edit-split-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 10px;
+  grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
 }
 
 .pa-edit-split-fields .pa-prop-row {
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
+  display: contents;
 }
 
 /* Segmented control bar (Figma / AI Studio style) */
