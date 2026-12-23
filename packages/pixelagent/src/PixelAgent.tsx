@@ -13,11 +13,13 @@ import {
   detectStylingSystem,
   formatAllAnnotations,
   formatAnnotation,
+  formatHandoff,
   countElementInstances,
   getScopeSelector,
   getElementsInArea,
   readReactSource,
 } from '@pixelagent/shared';
+import { buildHandoff } from './edit/buildHandoff';
 import { EditPanel } from './edit/EditPanel';
 import { submitApply } from './edit/submitApply';
 import { AnnotationPopover } from './annotate/AnnotationPopover';
@@ -77,6 +79,16 @@ export interface PixelAgentProps {
    * are ignored.
    */
   runtimeStateStyles?: boolean;
+  /**
+   * Handoff mode, for preview deployments reviewed by people without the
+   * repo. Apply becomes "Copy handoff": every pending edit plus the
+   * annotation session is copied as one bundle for the developer's agent
+   * (`apply_handoff`), and the edits stay on the page. Scope defaults to
+   * all instances. `applyEndpoint`, `onApply` and `runtimeStateStyles` are
+   * ignored. A handoff copied from annotate mode carries notes only: pending
+   * edits live in the Edit panel, which is closed there.
+   */
+  handoff?: boolean;
 }
 
 const AUTO_APPLY_PATH = '/__pixelagent/apply';
@@ -178,6 +190,7 @@ export function PixelAgent({
   applyEndpoint,
   onApply,
   runtimeStateStyles,
+  handoff,
 }: PixelAgentProps = {}) {
   const pixelAgentUi = usePixelAgentUi({ ui, hostTheme, onHostThemeChange });
   const [autoEndpoint, setAutoEndpoint] = useState<string | null>(null);
@@ -185,7 +198,7 @@ export function PixelAgent({
   // Auto-probe the Vite plugin endpoint. The plugin returns 405 for non-POST,
   // which uniquely confirms the middleware is mounted. 404 / network error → skip.
   useEffect(() => {
-    if (applyEndpoint || onApply) return;
+    if (applyEndpoint || onApply || handoff) return;
     let cancelled = false;
     fetch(AUTO_APPLY_PATH, { method: 'GET' })
       .then((res) => {
@@ -197,7 +210,7 @@ export function PixelAgent({
     return () => {
       cancelled = true;
     };
-  }, [applyEndpoint, onApply]);
+  }, [applyEndpoint, onApply, handoff]);
   const [active, setActive] = useState(false);
   const [mode, setMode] = useState<PixelAgentMode>('idle');
   const [captureMode, setCaptureMode] = useState<AnnotateCaptureMode>('element');
@@ -218,7 +231,9 @@ export function PixelAgent({
 
   const sessionVisible =
     active && mode === 'annotate' && annotations.length > 0 && !sessionDismissed;
-  const [targetScope, setTargetScope] = useState<TargetScope>('this-instance');
+  const [targetScope, setTargetScope] = useState<TargetScope>(
+    handoff ? 'all-instances' : 'this-instance'
+  );
   const [elementState, setElementState] = useState<ElementState>('normal');
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
@@ -342,11 +357,11 @@ export function PixelAgent({
   );
 
   useEffect(() => {
-    if (!selectedElement || targetScope !== 'all-instances') return;
+    if (handoff || !selectedElement || targetScope !== 'all-instances') return;
     if (countElementInstances(selectedElement) <= 1) {
       setTargetScope('this-instance');
     }
-  }, [selectedElement, targetScope]);
+  }, [selectedElement, targetScope, handoff]);
 
   useEffect(() => {
     if (!active) return;
@@ -397,12 +412,32 @@ export function PixelAgent({
     setSelectedElement(null);
   }, []);
 
+  const copyHandoff = useCallback(
+    async (
+      pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
+      from?: 'toolbar' | 'session'
+    ) => {
+      const bundle = buildHandoff(pendingByElement, annotations, targetScope);
+      if (!bundle) return;
+      await copyText(
+        formatHandoff(bundle),
+        'Handoff copied',
+        from ? { copyAllFrom: from } : undefined
+      );
+    },
+    [annotations, targetScope, copyText]
+  );
+
   const copyAllAnnotations = useCallback(
     async (from: 'toolbar' | 'session') => {
+      if (handoff) {
+        await copyHandoff(new Map(), from);
+        return;
+      }
       const markdown = formatAllAnnotations(annotations);
       await copyText(markdown, 'Copied all!', { copyAllFrom: from });
     },
-    [annotations, copyText]
+    [annotations, copyText, handoff, copyHandoff]
   );
 
   const copyOneAnnotation = useCallback(
@@ -425,6 +460,11 @@ export function PixelAgent({
         }
       }
       if (entries.length === 0) return { applied: false };
+
+      if (handoff) {
+        await copyHandoff(pendingByElement);
+        return { applied: false };
+      }
 
       if (runtimeStateStyles) {
         // Demo mode: commit non-normal edits via a managed <style> tag and
@@ -483,7 +523,16 @@ export function PixelAgent({
 
       return { applied: allApplied };
     },
-    [targetScope, applyEndpoint, autoEndpoint, onApply, runtimeStateStyles, showCopyStatus]
+    [
+      targetScope,
+      applyEndpoint,
+      autoEndpoint,
+      onApply,
+      runtimeStateStyles,
+      showCopyStatus,
+      handoff,
+      copyHandoff,
+    ]
   );
 
   const activateMode = (nextMode: PixelAgentMode) => {
@@ -583,6 +632,7 @@ export function PixelAgent({
           onApply={handleApply}
           applyStatus={mode === 'edit' ? copyStatus : null}
           isToolbarTarget={isPixelAgentElement}
+          handoff={handoff}
         />
       )}
 

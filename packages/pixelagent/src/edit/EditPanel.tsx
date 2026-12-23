@@ -60,6 +60,7 @@ interface EditPanelProps {
   applyStatus: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
+  handoff?: boolean;
 }
 
 export function EditPanel({
@@ -75,6 +76,7 @@ export function EditPanel({
   applyStatus,
   isToolbarTarget,
   onPreviewApi,
+  handoff,
 }: EditPanelProps) {
   const {
     values,
@@ -291,11 +293,17 @@ export function EditPanel({
             <GlassButton
               variant="glass-primary"
               className="pa-edit-rail-btn"
-              aria-label={`Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
+              aria-label={
+                handoff
+                  ? `Copy handoff (${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''})`
+                  : `Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`
+              }
               onClick={handleApply}
               disabled={totalPendingCount === 0}
               title={
-                source?.sourceFile
+                handoff
+                  ? 'Copy handoff'
+                  : source?.sourceFile
                   ? 'Apply'
                   : 'No source file — Apply copies selector + changes to clipboard'
               }

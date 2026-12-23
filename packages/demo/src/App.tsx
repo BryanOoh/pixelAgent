@@ -215,6 +215,7 @@ export function App() {
         hostTheme={theme}
         onHostThemeChange={setTheme}
         ui={{ chromeMode: 'auto' }}
+        handoff={import.meta.env.VITE_PIXELAGENT_HANDOFF === '1'}
       />
     </div>
   );
