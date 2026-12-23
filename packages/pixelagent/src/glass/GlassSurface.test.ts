@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
+import { parseTint } from './displacementMap';
 import { attributeChanged } from './GlassSurface';
 
 async function recordsFor(mutate: (el: HTMLElement) => void): Promise<MutationRecord[]> {
@@ -27,5 +28,13 @@ describe('attributeChanged', () => {
   it('reports a real class or data-theme change', async () => {
     expect(attributeChanged(await recordsFor((el) => el.classList.remove('dark')))).toBe(true);
     expect(attributeChanged(await recordsFor((el) => el.setAttribute('data-theme', 'light')))).toBe(true);
+  });
+});
+
+describe('parseTint', () => {
+  it('reads the scrim colour and turns transparent into no tint', () => {
+    expect(parseTint(' rgba(51, 102, 255, 0.8)')).toEqual([0.2, 0.4, 1, 0.8]);
+    expect(parseTint('rgb(255, 0, 0)')).toEqual([1, 0, 0, 1]);
+    expect(parseTint('transparent')).toEqual([0, 0, 0, 0]);
   });
 });

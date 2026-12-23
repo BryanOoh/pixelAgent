@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
 import { generateLiquidGlassMap, type DisplacementMap } from './displacementMap';
 import {
@@ -9,8 +8,11 @@ import {
 } from './backdropSupport';
 import {
   DISPERSION,
+  parseTint,
   REFRACTION_GAIN_DEFAULT,
   REFRACTION_GAIN_ENHANCED,
+  TINT_OFFSET,
+  TINT_SLOPE,
 } from './displacementMap';
 
 export type GlassShape = 'capsule' | 'rect';
@@ -28,6 +30,8 @@ interface GlassSurfaceProps {
 }
 
 let filterCounter = 0;
+
+const TINT_WHERE = `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${TINT_SLOPE * 0.2126} ${TINT_SLOPE * 0.7152} ${TINT_SLOPE * 0.0722} 0 ${TINT_OFFSET}`;
 
 // Each channel is displaced on its own (red furthest, blue least), masked to
 // that channel, then screen-blended back — disjoint channels make screen an add.
@@ -192,6 +196,7 @@ export function GlassSurface({
         displacementMap: map,
         width: cap.width,
         height: cap.height,
+        tint: parseTint(getComputedStyle(surface).getPropertyValue('--pa-glass-scrim')),
         canvas,
       });
       if (cancelled) return;
@@ -317,87 +322,73 @@ export function GlassSurface({
     };
   }, [usesWebglFallback]);
 
-  const filterPortal =
-    map && usesWebglFallback === false && typeof document !== 'undefined'
-      ? createPortal(
-          <svg
-            aria-hidden
-            width="0"
-            height="0"
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              width: 0,
-              height: 0,
-              overflow: 'hidden',
-              pointerEvents: 'none',
-            }}
-          >
-            <defs>
-              <filter
-                id={filterId}
-                filterUnits="userSpaceOnUse"
-                colorInterpolationFilters="sRGB"
-                x="0"
-                y="0"
-                width={map.width}
-                height={map.height}
-              >
-                <feImage
-                  href={map.href}
-                  xlinkHref={map.href}
-                  width={map.width}
-                  height={map.height}
-                  preserveAspectRatio="none"
-                  result="map"
-                />
-                {DISPERSION_CHANNELS.flatMap(({ channel, spread, matrix }) => [
-                  <feDisplacementMap
-                    key={`${channel}-displace`}
-                    in="SourceGraphic"
-                    in2="map"
-                    scale={map.scale * (1 + spread)}
-                    xChannelSelector="R"
-                    yChannelSelector="G"
-                  />,
-                  <feColorMatrix key={channel} type="matrix" values={matrix} result={channel} />,
-                ])}
-                <feBlend in="r" in2="g" mode="screen" result="rg" />
-                <feBlend in="rg" in2="b" mode="screen" />
-              </filter>
-            </defs>
-          </svg>,
-          document.body
-        )
-      : null;
+  const lensActive = map !== null && usesWebglFallback === false;
 
   return (
-    <>
-      {filterPortal}
-      <div
-        ref={surfaceRef}
-        className={`pa-glass-surface pa-glass-surface--${shape} pa-glass-surface--${tint} ${className}`.trim()}
-        style={{
-          borderRadius: shape === 'capsule' ? '999px' : `${radius}px`,
-          ...frostBackdropStyle(
-            map && usesWebglFallback === false ? filterId : null,
-            intensity
-          ),
-          ...style,
-        }}
-      >
-        {usesWebglFallback ? (
-          <canvas
-            ref={webglCanvasRef}
-            className="pa-glass-surface-refraction"
-            aria-hidden="true"
-          />
-        ) : null}
-        <div className="pa-glass-surface-bg" aria-hidden="true" />
-        <div className="pa-glass-surface-shine" aria-hidden="true" />
-        <div className="pa-glass-surface-content">{children}</div>
-      </div>
-    </>
+    <div
+      ref={surfaceRef}
+      className={`pa-glass-surface pa-glass-surface--${shape} pa-glass-surface--${tint} ${className}`.trim()}
+      data-pa-lens={lensActive ? '' : undefined}
+      style={{
+        borderRadius: shape === 'capsule' ? '999px' : `${radius}px`,
+        ...frostBackdropStyle(lensActive ? filterId : null, intensity),
+        ...style,
+      }}
+    >
+      {lensActive ? (
+        // Lives inside the surface, not in a body portal, so the tint's
+        // flood-color can read --pa-glass-scrim from the chrome it sits in.
+        <svg aria-hidden className="pa-glass-surface-lens" width="0" height="0">
+          <defs>
+            <filter
+              id={filterId}
+              filterUnits="userSpaceOnUse"
+              colorInterpolationFilters="sRGB"
+              x="0"
+              y="0"
+              width={map.width}
+              height={map.height}
+            >
+              <feImage
+                href={map.href}
+                xlinkHref={map.href}
+                width={map.width}
+                height={map.height}
+                preserveAspectRatio="none"
+                result="map"
+              />
+              {DISPERSION_CHANNELS.flatMap(({ channel, spread, matrix }) => [
+                <feDisplacementMap
+                  key={`${channel}-displace`}
+                  in="SourceGraphic"
+                  in2="map"
+                  scale={map.scale * (1 + spread)}
+                  xChannelSelector="R"
+                  yChannelSelector="G"
+                />,
+                <feColorMatrix key={channel} type="matrix" values={matrix} result={channel} />,
+              ])}
+              <feBlend in="r" in2="g" mode="screen" result="rg" />
+              <feBlend in="rg" in2="b" mode="screen" result="bent" />
+              {/* Adaptive tint: alpha follows the backdrop's luminance, so the
+                  scrim lands only where the page behind would wash out text. */}
+              <feColorMatrix in="bent" type="matrix" values={TINT_WHERE} result="where" />
+              <feFlood style={{ floodColor: 'var(--pa-glass-scrim)' }} result="scrim" />
+              <feComposite in="scrim" in2="where" operator="in" result="tint" />
+              <feMerge>
+                <feMergeNode in="bent" />
+                <feMergeNode in="tint" />
+              </feMerge>
+            </filter>
+          </defs>
+        </svg>
+      ) : null}
+      {usesWebglFallback ? (
+        <canvas ref={webglCanvasRef} className="pa-glass-surface-refraction" aria-hidden="true" />
+      ) : null}
+      <div className="pa-glass-surface-bg" aria-hidden="true" />
+      <div className="pa-glass-surface-shine" aria-hidden="true" />
+      <div className="pa-glass-surface-content">{children}</div>
+    </div>
   );
 }

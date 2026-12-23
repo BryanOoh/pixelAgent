@@ -15,7 +15,7 @@
  * Caller owns DOM placement and lifetime of the returned canvas.
  */
 
-import { DISPERSION, type DisplacementMap } from './displacementMap';
+import { DISPERSION, TINT_OFFSET, TINT_SLOPE, type DisplacementMap } from './displacementMap';
 
 const VERT_SHADER = `#version 300 es
 in vec2 a_position;
@@ -34,6 +34,8 @@ uniform sampler2D u_displacement;
 uniform vec2 u_resolution;
 uniform float u_scale;
 uniform float u_dispersion;
+uniform vec4 u_tint;
+uniform vec2 u_tintCurve;
 out vec4 fragColor;
 
 // Frost: 7x7 binomial kernel with taps 3px apart (sigma about 3.7px, close to
@@ -67,7 +69,12 @@ void main() {
   vec4 mid = frosted(v_uv + offsetUv);
   float red = frosted(v_uv + offsetUv * (1.0 + u_dispersion)).r;
   float blue = frosted(v_uv + offsetUv * (1.0 - u_dispersion)).b;
-  fragColor = vec4(red, mid.g, blue, mid.a);
+  vec3 bent = vec3(red, mid.g, blue);
+  // Adaptive tint: cover the backdrop only where it is bright enough to wash
+  // out the text on top (see TINT_SLOPE in displacementMap.ts).
+  float luma = dot(bent, vec3(0.2126, 0.7152, 0.0722));
+  float cover = clamp(u_tintCurve.x * luma + u_tintCurve.y, 0.0, 1.0) * u_tint.a;
+  fragColor = vec4(mix(bent, u_tint.rgb, cover), mid.a);
 }`;
 
 export type BackgroundSource = TexImageSource;
@@ -80,6 +87,8 @@ export interface DisplacementRenderInputs {
   /** Output canvas dimensions in CSS pixels; matches the glass surface size. */
   width: number;
   height: number;
+  /** `--pa-glass-scrim` as 0-1 RGBA; alpha 0 turns the adaptive tint off. */
+  tint: [number, number, number, number];
   /** Optional: reuse an existing canvas (avoids GC churn under ResizeObserver). */
   canvas?: HTMLCanvasElement;
 }
@@ -94,6 +103,7 @@ interface GlState {
   displacementTex: WebGLTexture;
   uResolution: WebGLUniformLocation;
   uScale: WebGLUniformLocation;
+  uTint: WebGLUniformLocation;
   displacementHref: string | null;
   displacementImage: HTMLImageElement | null;
 }
@@ -182,10 +192,12 @@ function initState(canvas: HTMLCanvasElement): GlState | null {
   gl.uniform1i(gl.getUniformLocation(program, 'u_background'), 0);
   gl.uniform1i(gl.getUniformLocation(program, 'u_displacement'), 1);
   gl.uniform1f(gl.getUniformLocation(program, 'u_dispersion'), DISPERSION);
+  gl.uniform2f(gl.getUniformLocation(program, 'u_tintCurve'), TINT_SLOPE, TINT_OFFSET);
 
   const uResolution = gl.getUniformLocation(program, 'u_resolution');
   const uScale = gl.getUniformLocation(program, 'u_scale');
-  if (!uResolution || !uScale) {
+  const uTint = gl.getUniformLocation(program, 'u_tint');
+  if (!uResolution || !uScale || !uTint) {
     throw new Error('WebGL2: required uniforms not found in linked program');
   }
 
@@ -197,6 +209,7 @@ function initState(canvas: HTMLCanvasElement): GlState | null {
     displacementTex,
     uResolution,
     uScale,
+    uTint,
     displacementHref: null,
     displacementImage: null,
   };
@@ -272,6 +285,7 @@ export async function renderDisplaced(
   gl.useProgram(program);
   gl.uniform2f(state.uResolution, canvas.width, canvas.height);
   gl.uniform1f(state.uScale, inputs.displacementMap.scale);
+  gl.uniform4f(state.uTint, ...inputs.tint);
   gl.bindVertexArray(vao);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.bindVertexArray(null);
