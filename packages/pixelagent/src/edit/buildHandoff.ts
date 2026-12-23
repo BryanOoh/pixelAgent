@@ -46,7 +46,7 @@ export function buildHandoff(
   return {
     kind: 'pixelagent-handoff',
     schemaVersion: 1,
-    url: location.href,
+    url: location.origin + location.pathname,
     viewport: { width: window.innerWidth, height: window.innerHeight },
     ...(commit ? { commit } : {}),
     createdAt: Date.now(),

@@ -58,7 +58,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: 'apply_handoff',
       description:
-        'Apply every edit in a PixelAgent handoff. Checks each target line first; a file with any failing edit is not written.',
+        'Apply every edit in a PixelAgent handoff. Checks each target line first. Edits to one source file are all-or-nothing: if one fails the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.',
       inputSchema: {
         type: 'object',
         properties: {

@@ -50,3 +50,10 @@ it('returns null with nothing pending and no notes, and leaves commit off withou
   expect(buildHandoff(new Map(), [], 'all-instances')).toBeNull();
   expect('commit' in buildHandoff(new Map(), [note], 'all-instances')!).toBe(false);
 });
+
+it('leaves the query string and hash out of the url', () => {
+  history.replaceState(null, '', '/pricing?_share=secret#top');
+  expect(buildHandoff(new Map(), [note], 'all-instances')!.url).toBe(
+    `${location.origin}/pricing`
+  );
+});

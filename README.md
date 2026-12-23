@@ -105,7 +105,7 @@ pixelagentSourcePlugin({
 
 1. The reviewer clicks **Edit**, changes any number of elements, then clicks **Copy handoff**. The edits stay on the page.
 2. They paste the handoff wherever the team already talks (issue, PR comment, chat).
-3. The developer gives it to their agent. The agent compares the handoff's commit with the checkout, then calls the `apply_handoff` MCP tool, which checks every target line before it writes a file.
+3. The developer gives it to their agent. The agent compares the handoff's commit with the checkout, then calls the `apply_handoff` MCP tool. It checks every target line first, and edits to one source file are all-or-nothing: if one fails, the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.
 
 Limits:
 
@@ -113,6 +113,8 @@ Limits:
 - `build: true` ships relative source paths in the bundle. Anyone who can open the preview can read them.
 - A handoff copied in Annotate mode carries notes only. Pending edits live in the Edit panel; copy from there to include both.
 - Without `commit`, the agent is told to stop and ask before patching.
+- A handoff is text from someone else. `apply_handoff` rejects style values that could write code and files that are not `.tsx`/`.jsx`, but a text edit replaces matching text anywhere in the file. Read the diff before you commit.
+- A line that opens two elements (`<li><a>`) can only be edited through its first element; edits to the second are refused.
 
 ## Quick start (from source)
 

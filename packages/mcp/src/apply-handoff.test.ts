@@ -88,3 +88,84 @@ it('refuses a source file outside the project', async () => {
   });
   expect(results[0].ok).toBe(false);
 });
+
+const PAGE = `export function Page() {
+  return (
+    <section>
+      <h2>Title</h2>
+      <button>Save</button>
+      <p>
+        Hello world
+        foo bar
+      </p>
+      <span className={cn('x')}>Tag</span>
+      <li><a href="/x">More</a></li>
+    </section>
+  );
+}
+`;
+const pagePath = () => join(root, 'src/Page.tsx');
+const pageEdit = (line: number, tagName: string, over: Partial<HandoffEdit> = {}) =>
+  edit(line, tagName, { sourceFile: 'src/Page.tsx', ...over });
+
+it('styles the right element after a text edit below it changed the line count', async () => {
+  await writeFile(pagePath(), PAGE, 'utf-8');
+  const { results } = await applyHandoff(root, {
+    edits: [
+      pageEdit(6, 'p', {
+        changes: [{ property: 'textContent', oldValue: 'Hello world foo bar', newValue: 'Hi' }],
+      }),
+      pageEdit(5, 'button'),
+    ],
+  });
+  expect(results.map((r) => r.ok)).toEqual([true, true]);
+  const out = await readFile(pagePath(), 'utf-8');
+  expect(out).toContain(`<button style={{ color: 'red' }}>Save</button>`);
+  expect(out).toContain('<h2>Title</h2>');
+});
+
+it('restores the file when an edit that passed the line check patches nothing', async () => {
+  await writeFile(pagePath(), PAGE, 'utf-8');
+  const { results } = await applyHandoff(root, {
+    edits: [
+      pageEdit(11, 'li'),
+      pageEdit(10, 'span', { stylingSystem: 'tailwind', targetScope: 'all-instances' }),
+    ],
+  });
+  expect(results.map((r) => r.ok)).toEqual([false, false]);
+  expect(await readFile(pagePath(), 'utf-8')).toBe(PAGE);
+});
+
+it('treats two spellings of one path as one file', async () => {
+  const { results } = await applyHandoff(root, {
+    edits: [
+      edit(6, 'button', { state: 'hover' }),
+      edit(7, 'a', { state: 'hover', sourceFile: './src/Card.tsx' }),
+    ],
+  });
+  expect(results.map((r) => r.ok)).toEqual([true, true]);
+  expect(await readFile(cardPath(), 'utf-8')).toMatch(/<a [^>]*className="pa-[^"]+"/);
+});
+
+it('refuses a line whose first element is not the one edited', async () => {
+  await writeFile(pagePath(), PAGE, 'utf-8');
+  const { results } = await applyHandoff(root, { edits: [pageEdit(11, 'a')] });
+  expect((results[0] as { error: string }).error).toContain('PATCH_CONFLICT');
+  expect(await readFile(pagePath(), 'utf-8')).toBe(PAGE);
+});
+
+it('rejects values that could write code, and files that are not JSX', async () => {
+  await writeFile(join(root, 'package.json'), '{\n  "name": "<a>"\n}\n', 'utf-8');
+  const { results } = await applyHandoff(root, {
+    edits: [
+      edit(7, 'a', {
+        changes: [{ property: 'color', oldValue: 'black', newValue: "red' }} onClick={() => x()} a={{ b: '" }],
+      }),
+      edit(7, 'a', { changes: [{ property: 'on-click={x}', oldValue: '', newValue: 'red' }] }),
+      edit(2, 'a', { sourceFile: 'package.json' }),
+    ],
+  });
+  expect(results.map((r) => r.ok)).toEqual([false, false, false]);
+  expect(results.every((r) => !r.ok && r.error.startsWith('INVALID_EDIT'))).toBe(true);
+  expect(await readFile(cardPath(), 'utf-8')).toBe(CARD);
+});
