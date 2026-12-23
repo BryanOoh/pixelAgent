@@ -128,10 +128,3 @@ export function getDefaultOpenSections(
 ): Set<EditSectionId> {
   return getDefaultOpenSectionsForTag(element.tagName, textKind, values);
 }
-
-export function isSectionOpen(
-  sections: Set<EditSectionId>,
-  id: EditSectionId
-): boolean {
-  return sections.has(id);
-}

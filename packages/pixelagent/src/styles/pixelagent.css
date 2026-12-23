@@ -307,8 +307,9 @@
   top: 16px;
   /* Above toolbar (toolbar uses z-index: var(--pa-z)) */
   z-index: calc(var(--pa-z) + 4);
-  width: 312px;
-  max-height: calc(100vh - 32px);
+  /* useDraggable sets `left` while `right` is still declared; without an
+     explicit width the rail would stretch between the two. */
+  width: max-content;
 }
 
 .pa-edit-panel-float--dragging {
@@ -320,16 +321,96 @@
   top: auto;
   left: auto;
   right: auto;
-  width: 100%;
-  max-height: calc(100vh - 32px);
+  width: auto;
+  max-height: none;
+}
+
+.pa-edit-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pa-edit-rail-btn.pa-glass-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.pa-edit-rail-divider {
+  width: 18px;
+  height: 1px;
+  margin: 2px 0;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pa-edit-rail-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--pa-accent-bright);
+  color: #0b0b0f;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+.pa-edit-rail-status {
+  position: absolute;
+  top: calc(100% + 6px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(20, 20, 26, 0.86);
+  white-space: nowrap;
+}
+
+.pa-edit-rail-status--left {
+  right: 0;
+}
+
+.pa-edit-rail-status--right {
+  left: 0;
+}
+
+/* Flyout hangs off the rail so opening it never moves the rail itself. */
+.pa-edit-panel-float .pa-edit-flyout {
+  position: absolute;
+  top: 0;
+  width: 272px;
+  max-height: var(--pa-edit-flyout-max);
+}
+
+.pa-edit-panel-float .pa-edit-flyout--left {
+  right: calc(100% + 8px);
+}
+
+.pa-edit-panel-float .pa-edit-flyout--right {
+  left: calc(100% + 8px);
 }
 
 .pa-edit-panel-glass .pa-glass-surface-content {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: calc(100vh - 32px);
+  max-height: var(--pa-edit-flyout-max);
   padding: 14px 14px 12px;
+}
+
+.pa-edit-panel-glass.pa-edit-rail-glass .pa-glass-surface-content {
+  max-height: none;
+  padding: 6px;
+  overflow: visible;
 }
 
 .pa-edit-panel-inner {
@@ -349,18 +430,6 @@
   padding: 0 4px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-}
-
-.pa-edit-panel-sticky {
-  flex-shrink: 0;
-  padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.pa-edit-panel-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .pa-edit-panel-drag {
@@ -401,15 +470,6 @@
   background: currentColor;
 }
 
-.pa-edit-title {
-  all: unset;
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  flex: 1;
-}
-
 .pa-edit-hint {
   font-size: 12px;
   color: var(--pa-text-secondary);
@@ -422,31 +482,6 @@
   color: var(--pa-text-secondary);
   margin: 0 0 8px;
   line-height: 1.45;
-}
-
-.pa-edit-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.pa-edit-actions .pa-glass-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pa-glass-btn-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pa-glass-btn-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  opacity: 0.92;
 }
 
 .pa-preview-disabled {
@@ -512,26 +547,9 @@
   color: rgba(255, 255, 255, 0.72);
 }
 
-.pa-edit-section-header-toggle,
-.pa-edit-section-chevron-btn {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.pa-edit-section-header-toggle {
-  flex: 1;
-  min-width: 0;
-  gap: 8px;
-}
-
-.pa-edit-section-header:hover {
-  color: rgba(255, 255, 255, 0.92);
-}
-
 .pa-edit-section-title {
+  all: unset;
+  flex: 1;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -563,30 +581,6 @@
 .pa-edit-section-action-icon {
   width: 15px;
   height: 15px;
-}
-
-.pa-edit-section-chevron-btn {
-  flex-shrink: 0;
-  padding: 2px;
-  margin-left: 6px;
-}
-
-.pa-edit-section-badge {
-  font-size: 10px;
-  color: var(--pa-text-secondary);
-}
-
-.pa-edit-section-chevron {
-  width: 16px;
-  height: 16px;
-  /* Open: chevron points up. Collapsed: points down. */
-  transform: rotate(-180deg);
-  transition: transform 160ms ease;
-  opacity: 0.55;
-}
-
-.pa-edit-section:not(.pa-edit-section--open) .pa-edit-section-chevron {
-  transform: rotate(0deg);
 }
 
 .pa-edit-section-body {
@@ -1307,14 +1301,6 @@
 .pa-edit-panel-glass .pa-select,
 .pa-edit-panel-glass .pa-textarea {
   border-radius: var(--pa-field-radius);
-}
-
-.pa-edit-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  padding-top: 10px;
 }
 
 .pa-change-count {

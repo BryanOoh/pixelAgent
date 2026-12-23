@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { ElementState, TargetScope, TextEditKind } from '@pixelagent/shared';
-import { getCssSelector, getEditableTextInfo, getRelevantComputedStyles } from '@pixelagent/shared';
-import { getDefaultOpenSections, isSectionOpen } from './editSectionDefaults.js';
+import { getCssSelector } from '@pixelagent/shared';
+import type { EditSectionId } from './editSectionDefaults.js';
 import { ColorField } from './ColorField';
 import { EditSection } from './EditSection';
 import { FontFamilySelect } from './FontFamilySelect';
@@ -58,6 +58,7 @@ const FLEX_GRID_DISPLAYS = new Set(['flex', 'inline-flex', 'grid', 'inline-grid'
 
 export interface EditPropertiesPanelProps {
   selectedElement: Element;
+  activeSection: EditSectionId;
   values: Record<string, string>;
   onPropertyChange: (property: string, value: string) => void;
   onApplyPreset: (changes: Record<string, string>) => void;
@@ -75,6 +76,7 @@ export interface EditPropertiesPanelProps {
 
 export function EditPropertiesPanel({
   selectedElement,
+  activeSection,
   values,
   onPropertyChange,
   onApplyPreset,
@@ -128,26 +130,10 @@ export function EditPropertiesPanel({
   }
 
   const sectionsResetKey = getCssSelector(selectedElement);
-  // Defaults must reflect the element selected THIS render. `textKind`/`values`
-  // arrive a render late (set in an effect in useEditPreview), while the reset
-  // key above changes synchronously — so feeding the props here would remount
-  // the sections with the *previous* element's text-kind and styles. Read the
-  // DOM directly so the remount picks correct defaults for the new element.
-  const defaultOpenSections = useMemo(
-    () =>
-      getDefaultOpenSections(
-        selectedElement,
-        getEditableTextInfo(selectedElement).kind,
-        getRelevantComputedStyles(selectedElement)
-      ),
-    [selectedElement]
-  );
-  const sectionOpen = (id: 'targeting' | 'content' | 'typography' | 'layout' | 'fill' | 'border') =>
-    isSectionOpen(defaultOpenSections, id);
 
   return (
     <div className="pa-edit-sections" key={sectionsResetKey}>
-      <EditSection title="Targeting" defaultOpen={sectionOpen('targeting')}>
+      <EditSection title="Targeting" active={activeSection === 'targeting'}>
         <div className="pa-edit-field-grid pa-edit-field-grid--2">
           <label className="pa-edit-mini-field">
             <span className="pa-edit-field-label">Scope</span>
@@ -182,7 +168,7 @@ export function EditPropertiesPanel({
       </EditSection>
 
       {textKind !== 'none' && (
-        <EditSection title="Content" defaultOpen={sectionOpen('content')}>
+        <EditSection title="Content" active={activeSection === 'content'}>
           <label className="pa-edit-stack-field">
             <span className="pa-edit-field-label">Text</span>
             <textarea
@@ -198,7 +184,7 @@ export function EditPropertiesPanel({
 
       <EditSection
         title="Typography"
-        defaultOpen={sectionOpen('typography')}
+        active={activeSection === 'typography'}
         headerAction={
           <TextStylesPopover
             presets={typographyPresets}
@@ -325,7 +311,7 @@ export function EditPropertiesPanel({
         />
       </EditSection>
 
-      <EditSection title="Layout" defaultOpen={sectionOpen('layout')}>
+      <EditSection title="Layout" active={activeSection === 'layout'}>
         <div className="pa-edit-split-fields">
           <PropertyField
             compact
@@ -381,7 +367,7 @@ export function EditPropertiesPanel({
         )}
       </EditSection>
 
-      <EditSection title="Fill" defaultOpen={sectionOpen('fill')}>
+      <EditSection title="Fill" active={activeSection === 'fill'}>
         <ColorField
           label="Background"
           value={values['background-color'] ?? ''}
@@ -404,7 +390,7 @@ export function EditPropertiesPanel({
         />
       </EditSection>
 
-      <EditSection title="Border" defaultOpen={sectionOpen('border')}>
+      <EditSection title="Border" active={activeSection === 'border'}>
         <ColorField
           label="Border color"
           value={values['border-color'] ?? ''}
