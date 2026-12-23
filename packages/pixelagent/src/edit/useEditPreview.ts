@@ -188,14 +188,25 @@ export function useEditPreview(
     undoStackRef.current = [];
     setCanUndo(false);
 
+    restoreInlineStyles(kept.filter((s) => targets.includes(s.element)));
     const styles = getRelevantComputedStyles(selectedElement);
-    setValues(styles);
+    const pendingStates = pendingByElement.get(selectedElement);
+    const previewed: Record<string, string> = {};
+    for (const change of pendingStates?.get(elementState) ?? []) {
+      if (change.property !== 'textContent' && change.property !== 'value') {
+        previewed[change.property] = change.newValue;
+      }
+    }
+    setValues({ ...styles, ...previewed });
     setOriginalValues(styles);
 
     const textInfo = getEditableTextInfo(selectedElement);
+    const pendingText = [...(pendingStates?.values() ?? [])]
+      .flat()
+      .find((change) => change.property === textInfo.kind);
     setTextKind(textInfo.kind);
     setTextValue(textInfo.value);
-    setOriginalText(textInfo.value);
+    setOriginalText(pendingText?.oldValue ?? textInfo.value);
     const textKindAtSelect = textInfo.kind;
     const keptText = pendingByElement.size > 0 ? initialTextRef.current : [];
     const knownText = new Set(keptText.map((s) => s.element));

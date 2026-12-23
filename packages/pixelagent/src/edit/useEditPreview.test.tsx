@@ -196,4 +196,31 @@ describe('useEditPreview — several elements', () => {
     expect(a.textContent).toBe('First');
     expect(b.style.fontSize).toBe('12px');
   });
+
+  it('keeps the original value as oldValue when an edited element is selected again', () => {
+    const a = document.createElement('p');
+    a.textContent = 'First';
+    a.style.fontSize = '12px';
+    const b = document.createElement('button');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateText('Changed'));
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(result.current.values['font-size']).toBe('22px');
+    expect(a.style.fontSize).toBe('22px');
+
+    act(() => result.current.updateProperty('font-size', '30px'));
+    act(() => result.current.updateText('Again'));
+    expect(result.current.pendingChanges).toEqual([
+      { property: 'font-size', oldValue: '12px', newValue: '30px' },
+      { property: 'textContent', oldValue: 'First', newValue: 'Again' },
+    ]);
+
+    act(() => result.current.updateProperty('font-size', '12px'));
+    expect(result.current.pendingChanges.map((c) => c.property)).toEqual(['textContent']);
+  });
 });
