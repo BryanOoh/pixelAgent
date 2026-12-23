@@ -17,7 +17,7 @@ interface Sides {
   left: string;
 }
 
-function parseShorthand(value: string): Sides {
+export function parseShorthand(value: string): Sides {
   const parts = value.trim().split(/\s+/).filter(Boolean);
   const a = parts[0] ?? '0px';
   if (parts.length <= 1) return { top: a, right: a, bottom: a, left: a };
@@ -28,7 +28,7 @@ function parseShorthand(value: string): Sides {
   return { top: a, right: b, bottom: c, left: parts[3] };
 }
 
-function formatShorthand({ top, right, bottom, left }: Sides): string {
+export function formatShorthand({ top, right, bottom, left }: Sides): string {
   if (top === right && right === bottom && bottom === left) return top;
   if (top === bottom && right === left) return `${top} ${right}`;
   if (right === left) return `${top} ${right} ${bottom}`;
