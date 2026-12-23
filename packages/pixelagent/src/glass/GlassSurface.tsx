@@ -225,15 +225,18 @@ export function GlassSurface({
   }, [usesWebglFallback]);
 
   // Drag tracking — match Chromium's live `backdrop-filter` behavior by
-  // re-cropping the cached snapshot at the surface's new position on every
-  // pointer-move during a drag. ~1 ms per frame keeps refraction stuck to
-  // the page underneath instead of the panel.
+  // re-cropping the cached snapshot at the surface's new position while it
+  // moves under a pressed pointer. ~1 ms per frame keeps refraction stuck to
+  // the page underneath instead of the panel. Keyed on the surface actually
+  // moving, not on where the press started: a surface dragged by a handle that
+  // lives in a sibling surface (the Edit flyout, moved by the rail's grip)
+  // never sees the pointerdown itself.
   useEffect(() => {
     if (!usesWebglFallback) return;
     const surface = surfaceRef.current;
     if (!surface) return;
 
-    let down: { x: number; y: number } | null = null;
+    let origin: { left: number; top: number } | null = null;
     let dragging = false;
     let raf = 0;
     const tick = () => {
@@ -244,16 +247,18 @@ export function GlassSurface({
       if (raf === 0) raf = requestAnimationFrame(tick);
     };
 
-    const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
+    const onDown = () => {
+      const { left, top } = surface.getBoundingClientRect();
+      origin = { left, top };
     };
-    const onMove = (e: PointerEvent) => {
-      if (!down) return;
-      if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) {
-        dragging = true;
-        isDraggingRef.current = true;
-      }
-      if (dragging) scheduleTick();
+    const onMove = () => {
+      if (!origin) return;
+      const { left, top } = surface.getBoundingClientRect();
+      if (left === origin.left && top === origin.top) return;
+      origin = { left, top };
+      dragging = true;
+      isDraggingRef.current = true;
+      scheduleTick();
     };
     const onUp = () => {
       if (dragging) {
@@ -263,16 +268,16 @@ export function GlassSurface({
         // re-captures with whatever DOM changed during the drag.
         scheduleTick();
       }
-      down = null;
+      origin = null;
     };
 
-    surface.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
       if (raf !== 0) cancelAnimationFrame(raf);
-      surface.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
