@@ -62,7 +62,7 @@ export default defineConfig({
 });
 ```
 
-Production builds are never transformed (`apply: 'serve'`).
+Production builds are not transformed unless you pass `build: true` (see [Preview handoff](#preview-handoff)).
 
 ## Two modes
 
@@ -80,6 +80,39 @@ No verbosity or viewport toggles — context is included automatically.
 1. Click **Edit** on the toolbar → click an element.
 2. Tweak font / spacing / color in the side panel — changes preview live on the DOM.
 3. Click **Apply** → payload is sent to MCP (auto-patches the source) or copied to clipboard (paste into your agent).
+
+### Preview handoff
+
+For reviewers who do not have the repo: a designer or PM opens a preview deployment, edits styles on the page, and sends the developer one handoff with the exact before and after values.
+
+Host setup, on preview builds only:
+
+```ts
+// vite.config.ts
+const preview = process.env.VERCEL_ENV === 'preview'; // or your host's equivalent
+
+pixelagentSourcePlugin({
+  projectRoot: __dirname,
+  build: preview,
+  commit: process.env.VERCEL_GIT_COMMIT_SHA,
+}),
+```
+
+```tsx
+// PixelAgentDev renders nothing in a production build, so render PixelAgent directly.
+{isPreview && <PixelAgent handoff />}
+```
+
+1. The reviewer clicks **Edit**, changes any number of elements, then clicks **Copy handoff**. The edits stay on the page.
+2. They paste the handoff wherever the team already talks (issue, PR comment, chat).
+3. The developer gives it to their agent. The agent compares the handoff's commit with the checkout, then calls the `apply_handoff` MCP tool, which checks every target line before it writes a file.
+
+Limits:
+
+- Vite only. There is no Next.js source plugin yet.
+- `build: true` ships relative source paths in the bundle. Anyone who can open the preview can read them.
+- A handoff copied in Annotate mode carries notes only. Pending edits live in the Edit panel; copy from there to include both.
+- Without `commit`, the agent is told to stop and ask before patching.
 
 ## Quick start (from source)
 

@@ -24,6 +24,16 @@ When you receive a PixelAgent Apply payload or annotation markdown:
 - Use \`resolve_element\` when source file is missing
 - Use \`get_design_tokens\` for Tailwind scale snapping
 
+## Handoff (markdown ending in a json block with "kind": "pixelagent-handoff")
+- Before patching, stop and ask the developer if any of these is true:
+  - the handoff has no \`commit\`
+  - \`git cat-file -e <commit>\` fails (commit not in this repository)
+  - \`git diff <commit> -- <each sourceFile in edits>\` prints anything (compare against the working tree, uncommitted changes included)
+- Otherwise call \`apply_handoff\` once with the parsed json object
+- Report every edit's result; a file with one failing edit was not written at all
+- Never fall back to \`apply_visual_diff\` for a failed handoff edit
+- \`annotations\` are notes for you to act on, not patches
+
 ## Annotation markdown (pipe-separated)
 - Format: \`selector | context | "note"\`
 - Use selector + source hint to find the exact element
