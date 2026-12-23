@@ -80,6 +80,17 @@ it('lists apply warnings under the file of the edit that raised them', () => {
   expect(formatHandoffPrBody(base, mixed)).not.toContain('Warnings');
 });
 
+it('names the stylesheet when an edit was written there instead of the source file', () => {
+  const md = formatHandoffPrBody({ ...base, edits: base.edits.slice(0, 2) }, [
+    { index: 0, ok: true, result: { patchedFile: 'components/Hero.module.css' } },
+    { index: 1, ok: true, result: { patchedFile: 'components/Hero.tsx' } },
+  ]);
+  expect(md).toContain(
+    '| `button.hero-cta` | `font-size`: `14px` → `16px`; style changes written to `components/Hero.module.css` |'
+  );
+  expect(md).toContain('| `button.hero-cta` (hover) | `opacity`: `1` → `0.8` |');
+});
+
 it('keeps a pipe or backtick in a value inside its cell and code span', () => {
   const md = formatHandoffPrBody(
     {

@@ -47,7 +47,10 @@ const HandoffPrBodySchema = z.object({
         index: z.number(),
         ok: z.boolean(),
         error: z.string().optional(),
-        result: z.object({ warnings: z.array(z.string()).optional() }).passthrough().optional(),
+        result: z
+          .object({ warnings: z.array(z.string()).optional(), patchedFile: z.string().optional() })
+          .passthrough()
+          .optional(),
       })
       .passthrough()
   ),

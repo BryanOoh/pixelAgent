@@ -5,7 +5,7 @@ export interface HandoffEditOutcome {
   index: number;
   ok: boolean;
   error?: string;
-  result?: { warnings?: string[] };
+  result?: { warnings?: string[]; patchedFile?: string };
 }
 
 export type HandoffPrInput = Pick<Handoff, 'url' | 'viewport' | 'commit' | 'edits'> & {
@@ -43,7 +43,7 @@ function source(edit: HandoffEdit): string {
 export function formatHandoffPrBody(handoff: HandoffPrInput, results: HandoffEditOutcome[]): string {
   const { edits, annotations, url, viewport, commit } = handoff;
   const outcomes = new Map(results.map((result) => [result.index, result]));
-  const appliedByFile = new Map<string, { edit: HandoffEdit; warnings: string[] }[]>();
+  const appliedByFile = new Map<string, { edit: HandoffEdit; warnings: string[]; stylesheet: string }[]>();
   const failed: { edit: HandoffEdit; error: string }[] = [];
 
   edits.forEach((edit, index) => {
@@ -51,7 +51,9 @@ export function formatHandoffPrBody(handoff: HandoffPrInput, results: HandoffEdi
     if (outcome?.ok) {
       const file = edit.sourceFile ?? 'source unknown';
       const warnings = outcome.result?.warnings ?? [];
-      appliedByFile.set(file, [...(appliedByFile.get(file) ?? []), { edit, warnings }]);
+      const written = outcome.result?.patchedFile;
+      const stylesheet = written && written !== edit.sourceFile ? `; style changes written to ${code(written)}` : '';
+      appliedByFile.set(file, [...(appliedByFile.get(file) ?? []), { edit, warnings, stylesheet }]);
     } else {
       failed.push({ edit, error: outcome?.error ?? 'no result reported for this edit' });
     }
@@ -65,7 +67,9 @@ export function formatHandoffPrBody(handoff: HandoffPrInput, results: HandoffEdi
     lines.push('', '## Applied');
     for (const [file, group] of appliedByFile) {
       lines.push('', `### ${code(file)}`, '', '| Element | Change |', '| --- | --- |');
-      for (const { edit } of group) lines.push(`| ${cell(element(edit))} | ${cell(changes(edit))} |`);
+      for (const { edit, stylesheet } of group) {
+        lines.push(`| ${cell(element(edit))} | ${cell(changes(edit) + stylesheet)} |`);
+      }
       const warned = group.filter(({ warnings }) => warnings.length > 0);
       if (warned.length > 0) lines.push('', 'Warnings from applying:', '');
       for (const { edit, warnings } of warned) {
