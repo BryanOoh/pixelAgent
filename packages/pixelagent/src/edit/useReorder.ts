@@ -13,6 +13,7 @@ import {
   restoreOrder,
   startItemReorder,
   startReorder,
+  type ItemRect,
   type PendingReorder,
 } from './reorder';
 
@@ -206,6 +207,7 @@ export function useReorder(
     [bump]
   );
 
+  const [itemOutline, setItemOutline] = useState<{ rect: ItemRect; label: string } | null>(null);
   const placeRef = useRef(place);
   placeRef.current = place;
   const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp });
@@ -250,7 +252,7 @@ export function useReorder(
     const onDown = (e: globalThis.PointerEvent) => {
       if (e.button !== 0) return;
       const reorder = reorderFor(host, startItemReorder);
-      const position = hitItem(reorder, e.clientX, e.clientY);
+      const position = hitItem(reorder, e.clientX, e.clientY)?.position ?? null;
       if (position === null) return;
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -266,7 +268,7 @@ export function useReorder(
     const onMove = (e: globalThis.PointerEvent) => {
       const drag = itemDragRef.current;
       if (drag?.pointerId !== e.pointerId) return;
-      const position = hitItem(drag.reorder, e.clientX, e.clientY);
+      const position = hitItem(drag.reorder, e.clientX, e.clientY)?.position ?? null;
       if (position === null) return;
       if (placeRef.current(drag.reorder, drag.childIndex, position, !drag.recorded)) {
         drag.recorded = true;
@@ -277,11 +279,27 @@ export function useReorder(
       itemDragRef.current = null;
       setIsDragging(false);
     };
+    const onHover = (e: globalThis.PointerEvent) => {
+      const reorder = itemDragRef.current?.reorder ?? reorderFor(host, startItemReorder);
+      const hit = hitItem(reorder, e.clientX, e.clientY);
+      const next = hit?.rect
+        ? { rect: hit.rect, label: reorder.labels?.[reorder.order[hit.position]] ?? '' }
+        : null;
+      setItemOutline((current) =>
+        JSON.stringify(current) === JSON.stringify(next) ? current : next
+      );
+    };
+    const onLeave = () => setItemOutline(null);
+    host.addEventListener('pointermove', onHover, true);
+    host.addEventListener('pointerleave', onLeave);
     host.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onUp, true);
     return () => {
+      host.removeEventListener('pointermove', onHover, true);
+      host.removeEventListener('pointerleave', onLeave);
+      setItemOutline(null);
       host.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
@@ -330,6 +348,8 @@ export function useReorder(
     canReorder: target !== null,
     /** The ancestor a drag moves, while the handle is hovered or dragged and it is not the selection itself. */
     movingAncestor: moving !== selectedElement ? moving : null,
+    /** Where the self-drawn item under the pointer is, when its component says so. */
+    itemOutline,
     isDragging,
     layoutVersion,
     pending,

@@ -247,6 +247,24 @@ export function EditPanel({
         }
       />
 
+      {reorder.itemOutline ? (
+        <>
+          <div
+            className="pa-highlight pa-highlight-selected pa-highlight-primary"
+            style={reorder.itemOutline.rect}
+          />
+          <div
+            className="pa-tooltip"
+            style={{
+              top: reorder.itemOutline.rect.top + 6,
+              left: reorder.itemOutline.rect.left + 6,
+            }}
+          >
+            {reorder.itemOutline.label}
+          </div>
+        </>
+      ) : null}
+
       {reorder.movingAncestor ? (
         <div className="pa-reorder-target">
           <ElementOverlay

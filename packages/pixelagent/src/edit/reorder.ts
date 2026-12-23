@@ -10,7 +10,7 @@ const LABEL_MAX = 40;
  * its root element as a JSON array in this attribute, in source order.
  */
 export const ITEMS_ATTR = 'data-pa-items';
-/** Asks an items host which drawn position is under a point; the host sets `detail.index`. */
+/** Asks an items host which drawn position is under a point; the host sets `detail.index` and may set `detail.rect`. */
 export const HIT_EVENT = 'pixelagent:hit';
 /** Tells an items host to draw `detail.order`: source indexes in the order to show them. */
 export const REORDER_EVENT = 'pixelagent:reorder';
@@ -99,14 +99,44 @@ export function itemsHost(selected: Element): HTMLElement | null {
   return host && !host.closest(PA_OWN_SELECTOR) && readItems(host) ? host : null;
 }
 
-/** The drawn position under a viewport point, or null when the host reports none. */
-export function hitItem(reorder: PendingReorder, x: number, y: number): number | null {
-  const detail: { x: number; y: number; index: unknown } = { x, y, index: null };
+export interface ItemRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The drawn position under a viewport point, or null when the host reports none.
+ * `rect` is where the host says that item is drawn, when it says so.
+ */
+export function hitItem(
+  reorder: PendingReorder,
+  x: number,
+  y: number
+): { position: number; rect: ItemRect | null } | null {
+  const detail: { x: number; y: number; index: unknown; rect?: Partial<ItemRect> } = {
+    x,
+    y,
+    index: null,
+  };
   reorder.parent.dispatchEvent(new CustomEvent(HIT_EVENT, { detail }));
-  const { index } = detail;
-  return typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < reorder.order.length
-    ? index
-    : null;
+  const { index, rect } = detail;
+  if (
+    typeof index !== 'number' ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= reorder.order.length
+  ) {
+    return null;
+  }
+  const { left, top, width, height } = rect ?? {};
+  return {
+    position: index,
+    rect: [left, top, width, height].every(Number.isFinite)
+      ? ({ left, top, width, height } as ItemRect)
+      : null,
+  };
 }
 
 export function startItemReorder(host: Element): PendingReorder {
