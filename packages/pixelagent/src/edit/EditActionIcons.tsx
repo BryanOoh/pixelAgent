@@ -101,3 +101,7 @@ export function IconBorder(props: IconProps) {
 export function IconApply(props: IconProps) {
   return <StrokeIcon {...props} d="M3.5 8.5l3 3 6-7" />;
 }
+
+export function IconPointer(props: IconProps) {
+  return <StrokeIcon {...props} d="M3.25 2.75l9.5 4.1-4.1 1.3-1.3 4.1z" />;
+}

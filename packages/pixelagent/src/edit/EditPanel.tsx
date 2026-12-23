@@ -21,6 +21,7 @@ import {
   IconContent,
   IconFill,
   IconLayout,
+  IconPointer,
   IconReset,
   IconTargeting,
   IconTypography,
@@ -61,6 +62,7 @@ interface EditPanelProps {
   applyStatus: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
+  onDeactivate: () => void;
 }
 
 export function EditPanel({
@@ -76,6 +78,7 @@ export function EditPanel({
   applyStatus,
   isToolbarTarget,
   onPreviewApi,
+  onDeactivate,
 }: EditPanelProps) {
   const {
     values,
@@ -101,6 +104,19 @@ export function EditPanel({
       y: 16,
     }),
   });
+
+  // Escape leaves Edit mode only from the empty state with nothing pending:
+  // with an element selected it belongs to the fields and popovers, and
+  // leaving would drop unapplied changes.
+  const canExitWithEscape = !selectedElement && totalPendingCount === 0;
+  useEffect(() => {
+    if (!canExitWithEscape) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onDeactivate();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canExitWithEscape, onDeactivate]);
 
   const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
 
@@ -317,7 +333,22 @@ export function EditPanel({
           >
             <div className="pa-edit-panel-inner">
               {!selectedElement || !activeSection ? (
-                <p className="pa-edit-hint">Click an element to edit its text and styles.</p>
+                <div className="pa-edit-empty">
+                  <span className="pa-edit-empty-icon">
+                    <IconPointer />
+                  </span>
+                  <div className="pa-edit-empty-text">
+                    <p className="pa-edit-empty-title">Pick an element</p>
+                    <p className="pa-edit-empty-sub">
+                      Its text and styles open here
+                    </p>
+                    {canExitWithEscape ? (
+                      <p className="pa-edit-empty-sub">
+                        <kbd className="pa-kbd">Esc</kbd> to exit
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
               ) : (
                 <>
                   <div className="pa-edit-meta">
