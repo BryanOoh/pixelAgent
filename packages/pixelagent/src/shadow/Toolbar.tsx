@@ -131,26 +131,28 @@ export function Toolbar({
                         {multiSelectCount}
                       </GlassButton>
                     )}
-                    <CopyFeedbackSlot
-                      feedback={
-                        copyAllFrom === 'toolbar' ? copyStatus : null
-                      }
-                      slotClassName="pa-copy-feedback-slot--toolbar"
-                    >
-                      <GlassButton
-                        variant="glass-primary"
-                        onClick={onCopyAll}
-                        disabled={annotationCount === 0}
-                        aria-label={
-                          annotationCount > 0
-                            ? `Copy all annotations (${annotationCount})`
-                            : 'Copy all annotations'
-                        }
-                      >
-                        {annotationCount > 0 ? `Copy (${annotationCount})` : 'Copy'}
-                      </GlassButton>
-                    </CopyFeedbackSlot>
                   </>
+                )}
+                {(mode === 'annotate' || mode === 'stress') && (
+                  <CopyFeedbackSlot
+                    feedback={
+                      copyAllFrom === 'toolbar' ? copyStatus : null
+                    }
+                    slotClassName="pa-copy-feedback-slot--toolbar"
+                  >
+                    <GlassButton
+                      variant="glass-primary"
+                      onClick={onCopyAll}
+                      disabled={annotationCount === 0}
+                      aria-label={
+                        annotationCount > 0
+                          ? `Copy all annotations (${annotationCount})`
+                          : 'Copy all annotations'
+                      }
+                    >
+                      {annotationCount > 0 ? `Copy (${annotationCount})` : 'Copy'}
+                    </GlassButton>
+                  </CopyFeedbackSlot>
                 )}
               </div>
 
