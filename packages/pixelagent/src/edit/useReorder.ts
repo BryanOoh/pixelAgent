@@ -19,6 +19,11 @@ const SHIFT_MS = 160;
 const SHIFT_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 const FOLLOW_Z = 2147483000;
 
+type PointerLike = Pick<
+  globalThis.PointerEvent,
+  'button' | 'pointerId' | 'clientX' | 'clientY' | 'preventDefault'
+>;
+
 interface DragState {
   pointerId: number;
   reorder: PendingReorder;
@@ -121,20 +126,20 @@ export function useReorder(
     [bump, pushUndo, setOrder]
   );
 
-  const onPointerDown = useCallback(
-    (e: PointerEvent) => {
-      if (e.button !== 0 || !target?.parentElement) return;
-      const reorder = reorderFor(target.parentElement);
-      const grabbed = target.getBoundingClientRect();
+  const begin = useCallback(
+    (item: HTMLElement, e: PointerLike) => {
+      if (e.button !== 0 || !item.parentElement) return;
+      const reorder = reorderFor(item.parentElement);
+      const grabbed = item.getBoundingClientRect();
       const offset = { x: 0, y: 0 };
       dragRef.current = {
-        target,
+        target: item,
         grab: { x: e.clientX - grabbed.left, y: e.clientY - grabbed.top },
-        follow: target.animate([followKeyframe(offset)], { duration: 0, fill: 'forwards' }),
+        follow: item.animate([followKeyframe(offset)], { duration: 0, fill: 'forwards' }),
         offset,
         pointerId: e.pointerId,
         reorder,
-        childIndex: reorder.children.indexOf(target),
+        childIndex: reorder.children.indexOf(item),
         slots: reorder.order.map((childIndex) => {
           const rect = reorder.children[childIndex].getBoundingClientRect();
           return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
@@ -142,14 +147,13 @@ export function useReorder(
         recorded: false,
       };
       setIsDragging(true);
-      e.currentTarget.setPointerCapture(e.pointerId);
       e.preventDefault();
     },
-    [target, reorderFor]
+    [reorderFor]
   );
 
   const onPointerMove = useCallback(
-    (e: PointerEvent) => {
+    (e: PointerLike) => {
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
       const left = e.clientX - drag.grab.x;
@@ -172,12 +176,17 @@ export function useReorder(
   );
 
   const onPointerUp = useCallback(
-    (e: PointerEvent) => {
+    (e: PointerLike) => {
       const drag = dragRef.current;
       if (drag?.pointerId !== e.pointerId) return;
       dragRef.current = null;
       setIsDragging(false);
       drag.follow.cancel();
+      if (drag.recorded) {
+        const swallowClick = (click: Event) => click.stopImmediatePropagation();
+        window.addEventListener('click', swallowClick, true);
+        setTimeout(() => window.removeEventListener('click', swallowClick, true));
+      }
       if (prefersReducedMotion()) {
         bump();
         return;
@@ -197,6 +206,37 @@ export function useReorder(
 
   const placeRef = useRef(place);
   placeRef.current = place;
+  const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp });
+  dragHandlersRef.current = { begin, onPointerMove, onPointerUp };
+
+  useEffect(() => {
+    const onMove = (e: globalThis.PointerEvent) => dragHandlersRef.current.onPointerMove(e);
+    const onUp = (e: globalThis.PointerEvent) => dragHandlersRef.current.onPointerUp(e);
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    return () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+    };
+  }, []);
+
+  const row = target?.parentElement ?? null;
+  useEffect(() => {
+    if (!row) return;
+    const onDown = (e: globalThis.PointerEvent) => {
+      const item = reorderFor(row).children.find((child) => child.contains(e.target as Node));
+      if (item) dragHandlersRef.current.begin(item, e);
+    };
+    const noNativeDrag = (e: Event) => e.preventDefault();
+    row.addEventListener('pointerdown', onDown, true);
+    row.addEventListener('dragstart', noNativeDrag);
+    return () => {
+      row.removeEventListener('pointerdown', onDown, true);
+      row.removeEventListener('dragstart', noNativeDrag);
+    };
+  }, [row, reorderFor]);
 
   useEffect(() => {
     if (!host) return;
@@ -276,22 +316,21 @@ export function useReorder(
     };
   }, []);
 
+  const moving = dragRef.current?.target ?? (isHandleHovered ? target : null);
   const pending = Array.from(pendingRef.current.values()).filter((r) => !isStale(r));
 
   return {
     canReorder: target !== null,
     /** The ancestor a drag moves, while the handle is hovered or dragged and it is not the selection itself. */
-    movingAncestor:
-      (isDragging || isHandleHovered) && target !== selectedElement ? target : null,
+    movingAncestor: moving !== selectedElement ? moving : null,
     isDragging,
     layoutVersion,
     pending,
     reset,
     handleProps: {
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel: onPointerUp,
+      onPointerDown: (e: PointerEvent) => {
+        if (target) begin(target, e);
+      },
       onPointerEnter: () => setIsHandleHovered(true),
       onPointerLeave: () => setIsHandleHovered(false),
       onKeyDown,
