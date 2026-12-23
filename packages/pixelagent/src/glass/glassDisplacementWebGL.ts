@@ -60,7 +60,8 @@ void main() {
   // R/G channel encoding (matches displacementMap.ts):
   //   stored = raw / maxScale + 0.5 (clamped to [0,1])
   // → decoded in [-0.5, +0.5], scaled to pixels via u_scale.
-  vec2 disp = texture(u_displacement, v_uv).rg - 0.5;
+  vec4 lens = texture(u_displacement, v_uv);
+  vec2 disp = lens.rg - 0.5;
   // The map's G channel is in image space (+y down) and v_uv runs +y up, so
   // the vertical offset is negated. Without this the top and bottom rims
   // pushed outward while the SVG path pulled inward.
@@ -73,7 +74,7 @@ void main() {
   // Adaptive tint: cover the backdrop only where it is bright enough to wash
   // out the text on top (see TINT_SLOPE in displacementMap.ts).
   float luma = dot(bent, vec3(0.2126, 0.7152, 0.0722));
-  float cover = clamp(u_tintCurve.x * luma + u_tintCurve.y, 0.0, 1.0) * u_tint.a;
+  float cover = clamp(u_tintCurve.x * luma + u_tintCurve.y, 0.0, 1.0) * u_tint.a * lens.b;
   fragColor = vec4(mix(bent, u_tint.rgb, cover), mid.a);
 }`;
 
