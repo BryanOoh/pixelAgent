@@ -8,6 +8,7 @@ import {
   hitItem,
   isIdentity,
   itemLabel,
+  itemRects,
   itemsHost,
   moveItem,
   nearestSlot,
@@ -142,7 +143,6 @@ it('reorders items a component draws itself by asking it what is under the point
   host.addEventListener('pixelagent:hit', (e) => {
     const detail = (e as CustomEvent).detail;
     detail.index = Math.floor(detail.x / 100);
-    if (detail.x < 100) detail.rect = { left: 0, top: 0, width: 100, height: 50 };
   });
   host.addEventListener('pixelagent:reorder', (e) => drawn.push((e as CustomEvent).detail.order));
 
@@ -150,9 +150,15 @@ it('reorders items a component draws itself by asking it what is under the point
   expect(itemsHost(single)).toBeNull();
 
   const reorder = startItemReorder(host);
-  expect(hitItem(reorder, 250, 0)).toEqual({ position: 2, rect: null });
+  expect(hitItem(reorder, 250, 0)).toBe(2);
   expect(hitItem(reorder, 950, 0)).toBeNull();
-  expect(hitItem(reorder, 50, 0)?.rect).toEqual({ left: 0, top: 0, width: 100, height: 50 });
+
+  expect(itemRects(host)).toBeNull();
+  const shown = { left: 0, top: 0, width: 100, height: 50 };
+  host.addEventListener('pixelagent:rects', (e) => {
+    (e as CustomEvent).detail.rects = [shown, null, { left: 'x' }];
+  });
+  expect(itemRects(host)).toEqual([shown, null, null]);
 
   reorder.order = moveItem(reorder.order, 2, 0);
   applyOrder(reorder);

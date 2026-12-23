@@ -247,23 +247,27 @@ export function EditPanel({
         }
       />
 
-      {reorder.itemOutline ? (
-        <>
-          <div
-            className="pa-highlight pa-highlight-selected pa-highlight-primary"
-            style={reorder.itemOutline.rect}
-          />
-          <div
-            className="pa-tooltip"
-            style={{
-              top: reorder.itemOutline.rect.top + 6,
-              left: reorder.itemOutline.rect.left + 6,
-            }}
-          >
-            {reorder.itemOutline.label}
-          </div>
-        </>
-      ) : null}
+      {reorder.items.map((item, position) => (
+        <div
+          key={position}
+          className={`pa-highlight pa-highlight-selected ${item.isSelected ? 'pa-highlight-primary' : 'pa-highlight-scope'}`}
+          style={item.rect}
+        >
+          {item.isSelected ? (
+            <button
+              type="button"
+              className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+              aria-label={`Drag to reorder ${item.label}`}
+              title="Drag to reorder"
+              {...reorder.itemHandleProps}
+            >
+              <span className="pa-edit-panel-grip" aria-hidden="true">
+                <span /><span /><span /><span /><span /><span />
+              </span>
+            </button>
+          ) : null}
+        </div>
+      ))}
 
       {reorder.movingAncestor ? (
         <div className="pa-reorder-target">

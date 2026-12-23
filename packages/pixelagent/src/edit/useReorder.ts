@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import {
   applyOrder,
   hitItem,
+  itemRects,
   isIdentity,
   isStale,
   itemsHost,
@@ -207,7 +208,8 @@ export function useReorder(
     [bump]
   );
 
-  const [itemOutline, setItemOutline] = useState<{ rect: ItemRect; label: string } | null>(null);
+  const [rects, setRects] = useState<Array<ItemRect | null> | null>(null);
+  const [selectedItem, setSelectedItem] = useState<number | null>(null);
   const placeRef = useRef(place);
   placeRef.current = place;
   const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp });
@@ -247,28 +249,37 @@ export function useReorder(
     };
   }, [row, reorderFor]);
 
+  const beginItem = useCallback(
+    (childIndex: number, pointerId: number) => {
+      if (!host) return;
+      itemDragRef.current = {
+        pointerId,
+        reorder: reorderFor(host, startItemReorder),
+        childIndex,
+        recorded: false,
+      };
+      setSelectedItem(childIndex);
+      setIsDragging(true);
+    },
+    [host, reorderFor]
+  );
+
   useEffect(() => {
     if (!host) return;
     const onDown = (e: globalThis.PointerEvent) => {
       if (e.button !== 0) return;
       const reorder = reorderFor(host, startItemReorder);
-      const position = hitItem(reorder, e.clientX, e.clientY)?.position ?? null;
+      const position = hitItem(reorder, e.clientX, e.clientY);
       if (position === null) return;
       e.stopImmediatePropagation();
       e.preventDefault();
-      itemDragRef.current = {
-        pointerId: e.pointerId,
-        reorder,
-        childIndex: reorder.order[position],
-        recorded: false,
-      };
-      setIsDragging(true);
+      beginItem(reorder.order[position], e.pointerId);
       host.setPointerCapture(e.pointerId);
     };
     const onMove = (e: globalThis.PointerEvent) => {
       const drag = itemDragRef.current;
       if (drag?.pointerId !== e.pointerId) return;
-      const position = hitItem(drag.reorder, e.clientX, e.clientY)?.position ?? null;
+      const position = hitItem(drag.reorder, e.clientX, e.clientY);
       if (position === null) return;
       if (placeRef.current(drag.reorder, drag.childIndex, position, !drag.recorded)) {
         drag.recorded = true;
@@ -279,34 +290,41 @@ export function useReorder(
       itemDragRef.current = null;
       setIsDragging(false);
     };
-    const onHover = (e: globalThis.PointerEvent) => {
-      const reorder = itemDragRef.current?.reorder ?? reorderFor(host, startItemReorder);
-      const hit = hitItem(reorder, e.clientX, e.clientY);
-      const next = hit?.rect
-        ? { rect: hit.rect, label: reorder.labels?.[reorder.order[hit.position]] ?? '' }
-        : null;
-      setItemOutline((current) =>
-        JSON.stringify(current) === JSON.stringify(next) ? current : next
-      );
+    let frame = 0;
+    const measure = () => {
+      frame = requestAnimationFrame(measure);
+      const next = itemRects(host);
+      setRects((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
-    const onLeave = () => setItemOutline(null);
-    host.addEventListener('pointermove', onHover, true);
-    host.addEventListener('pointerleave', onLeave);
+    measure();
     host.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onUp, true);
     return () => {
-      host.removeEventListener('pointermove', onHover, true);
-      host.removeEventListener('pointerleave', onLeave);
-      setItemOutline(null);
+      cancelAnimationFrame(frame);
+      setRects(null);
+      setSelectedItem(null);
       host.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onUp, true);
       itemDragRef.current = null;
     };
-  }, [host, reorderFor]);
+  }, [host, reorderFor, beginItem]);
+
+  const onItemKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (step === 0 || !host || selectedItem === null) return;
+      e.preventDefault();
+      const reorder = reorderFor(host, startItemReorder);
+      const position = reorder.order.indexOf(selectedItem) + step;
+      if (position < 0 || position >= reorder.order.length) return;
+      place(reorder, selectedItem, position, true);
+    },
+    [host, selectedItem, reorderFor, place]
+  );
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -341,6 +359,13 @@ export function useReorder(
     };
   }, []);
 
+  const shownItems = host ? (pendingRef.current.get(host) ?? startItemReorder(host)) : null;
+  const items = (rects ?? []).flatMap((rect, position) => {
+    const index = shownItems?.order[position] ?? position;
+    return rect
+      ? [{ rect, label: shownItems?.labels?.[index] ?? '', isSelected: index === selectedItem }]
+      : [];
+  });
   const moving = dragRef.current?.target ?? (isHandleHovered ? target : null);
   const pending = Array.from(pendingRef.current.values()).filter((r) => !isStale(r));
 
@@ -348,14 +373,24 @@ export function useReorder(
     canReorder: target !== null,
     /** The ancestor a drag moves, while the handle is hovered or dragged and it is not the selection itself. */
     movingAncestor: moving !== selectedElement ? moving : null,
-    /** Where the self-drawn item under the pointer is, when its component says so. */
-    itemOutline,
+    /** The self-drawn items of the selected component that are in view, when it says where they are. */
+    items,
+    itemHandleProps: {
+      onPointerDown: (e: PointerEvent) => {
+        if (e.button !== 0 || selectedItem === null) return;
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).focus();
+        beginItem(selectedItem, e.pointerId);
+      },
+      onKeyDown: onItemKeyDown,
+    },
     isDragging,
     layoutVersion,
     pending,
     reset,
     handleProps: {
       onPointerDown: (e: PointerEvent) => {
+        (e.currentTarget as HTMLElement).focus();
         if (target) begin(target, e);
       },
       onPointerEnter: () => setIsHandleHovered(true),

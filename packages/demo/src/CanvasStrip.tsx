@@ -40,25 +40,30 @@ export function CanvasStrip() {
     draw(TILES.map((_, index) => index));
 
     const onHit = (e: Event) => {
-      const detail = (e as CustomEvent<{ x: number; y: number; index: number | null; rect?: object }>).detail;
+      const detail = (e as CustomEvent<{ x: number; y: number; index: number | null }>).detail;
       const rect = canvas.getBoundingClientRect();
       const inside =
         detail.x >= rect.left && detail.x < rect.right && detail.y >= rect.top && detail.y < rect.bottom;
-      if (!inside) return;
-      const tile = rect.width / TILES.length;
-      detail.index = Math.floor((detail.x - rect.left) / tile);
-      detail.rect = {
-        left: rect.left + detail.index * tile,
-        top: rect.top,
-        width: tile,
-        height: rect.height,
-      };
+      if (inside) detail.index = Math.floor(((detail.x - rect.left) / rect.width) * TILES.length);
     };
     const onReorder = (e: Event) => draw((e as CustomEvent<{ order: number[] }>).detail.order);
 
+    const onRects = (e: Event) => {
+      const rect = canvas.getBoundingClientRect();
+      const tile = rect.width / TILES.length;
+      (e as CustomEvent<{ rects?: object[] }>).detail.rects = TILES.map((_, position) => ({
+        left: rect.left + position * tile,
+        top: rect.top,
+        width: tile,
+        height: rect.height,
+      }));
+    };
+
+    host.addEventListener('pixelagent:rects', onRects);
     host.addEventListener('pixelagent:hit', onHit);
     host.addEventListener('pixelagent:reorder', onReorder);
     return () => {
+      host.removeEventListener('pixelagent:rects', onRects);
       host.removeEventListener('pixelagent:hit', onHit);
       host.removeEventListener('pixelagent:reorder', onReorder);
     };
