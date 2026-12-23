@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { ElementState, TargetScope, TextEditKind } from '@pixelagent/shared';
-import { getCssSelector, getEditableTextInfo, getRelevantComputedStyles } from '@pixelagent/shared';
-import { getDefaultOpenSections, isSectionOpen } from './editSectionDefaults.js';
+import { getCssSelector } from '@pixelagent/shared';
+import type { EditSectionId } from './editSectionDefaults.js';
 import { ColorField } from './ColorField';
 import { EditSection } from './EditSection';
 import { FontFamilySelect } from './FontFamilySelect';
@@ -58,6 +58,7 @@ const FLEX_GRID_DISPLAYS = new Set(['flex', 'inline-flex', 'grid', 'inline-grid'
 
 export interface EditPropertiesPanelProps {
   selectedElement: Element;
+  activeSection: EditSectionId;
   values: Record<string, string>;
   onPropertyChange: (property: string, value: string) => void;
   onApplyPreset: (changes: Record<string, string>) => void;
@@ -75,6 +76,7 @@ export interface EditPropertiesPanelProps {
 
 export function EditPropertiesPanel({
   selectedElement,
+  activeSection,
   values,
   onPropertyChange,
   onApplyPreset,
@@ -128,77 +130,57 @@ export function EditPropertiesPanel({
   }
 
   const sectionsResetKey = getCssSelector(selectedElement);
-  // Defaults must reflect the element selected THIS render. `textKind`/`values`
-  // arrive a render late (set in an effect in useEditPreview), while the reset
-  // key above changes synchronously — so feeding the props here would remount
-  // the sections with the *previous* element's text-kind and styles. Read the
-  // DOM directly so the remount picks correct defaults for the new element.
-  const defaultOpenSections = useMemo(
-    () =>
-      getDefaultOpenSections(
-        selectedElement,
-        getEditableTextInfo(selectedElement).kind,
-        getRelevantComputedStyles(selectedElement)
-      ),
-    [selectedElement]
-  );
-  const sectionOpen = (id: 'targeting' | 'content' | 'typography' | 'layout' | 'fill' | 'border') =>
-    isSectionOpen(defaultOpenSections, id);
 
   return (
     <div className="pa-edit-sections" key={sectionsResetKey}>
-      <EditSection title="Targeting" defaultOpen={sectionOpen('targeting')}>
-        <div className="pa-edit-field-grid pa-edit-field-grid--2">
-          <label className="pa-edit-mini-field">
-            <span className="pa-edit-field-label">Scope</span>
-            <select
-              className="pa-select"
-              value={targetScope}
-              onChange={(e) => onTargetScopeChange(e.target.value as TargetScope)}
-            >
-              <option value="this-instance">This instance</option>
-              <option value="all-instances" disabled={instanceCount <= 1}>
-                All ({instanceCount})
-              </option>
-            </select>
-          </label>
-          <label className="pa-edit-mini-field">
-            <span className="pa-edit-field-label">State</span>
-            <select
-              className="pa-select"
-              value={elementState}
-              onChange={(e) => onElementStateChange(e.target.value as ElementState)}
-            >
-              <option value="normal">Normal</option>
-              <option value="hover">Hover</option>
-              <option value="focus">Focus</option>
-              <option value="active">Active</option>
-              <option value="disabled">Disabled</option>
-            </select>
-          </label>
-        </div>
+      <EditSection title="Targeting" active={activeSection === 'targeting'}>
+        <label className="pa-prop-row pa-prop-row--compact">
+          <span className="pa-edit-field-label">Scope</span>
+          <select
+            className="pa-select"
+            value={targetScope}
+            onChange={(e) => onTargetScopeChange(e.target.value as TargetScope)}
+          >
+            <option value="this-instance">This instance</option>
+            <option value="all-instances" disabled={instanceCount <= 1}>
+              All ({instanceCount})
+            </option>
+          </select>
+        </label>
+        <label className="pa-prop-row pa-prop-row--compact">
+          <span className="pa-edit-field-label">State</span>
+          <select
+            className="pa-select"
+            value={elementState}
+            onChange={(e) => onElementStateChange(e.target.value as ElementState)}
+          >
+            <option value="normal">Normal</option>
+            <option value="hover">Hover</option>
+            <option value="focus">Focus</option>
+            <option value="active">Active</option>
+            <option value="disabled">Disabled</option>
+          </select>
+        </label>
         {scopeHint ? <p className="pa-edit-inline-hint">{scopeHint}</p> : null}
         {stateHint ? <p className="pa-edit-inline-hint">{stateHint}</p> : null}
       </EditSection>
 
       {textKind !== 'none' && (
-        <EditSection title="Content" defaultOpen={sectionOpen('content')}>
-          <label className="pa-edit-stack-field">
-            <span className="pa-edit-field-label">Text</span>
-            <textarea
-              className="pa-textarea pa-edit-text-input"
-              value={textValue}
-              onChange={(e) => onTextChange(e.target.value)}
-              rows={textKind === 'value' ? 2 : 3}
-              placeholder="Edit visible text…"
-            />
-          </label>
+        <EditSection title="Content" active={activeSection === 'content'}>
+          <textarea
+            className="pa-textarea pa-edit-text-input"
+            aria-label="Text"
+            value={textValue}
+            onChange={(e) => onTextChange(e.target.value)}
+            rows={2}
+            placeholder="Edit visible text…"
+          />
         </EditSection>
       )}
 
       <EditSection
         title="Typography"
-        defaultOpen={sectionOpen('typography')}
+        active={activeSection === 'typography'}
         headerAction={
           <TextStylesPopover
             presets={typographyPresets}
@@ -213,7 +195,7 @@ export function EditPropertiesPanel({
           onChange={(v) => onPropertyChange('font-family', v)}
         />
 
-        <div className="pa-edit-field-block">
+        <div className="pa-prop-row pa-prop-row--compact">
           <span className="pa-edit-field-label">Style</span>
           <MultiSegmentedControl
             ariaLabel="Text style"
@@ -263,7 +245,7 @@ export function EditPropertiesPanel({
           />
         </div>
 
-        <div className="pa-edit-field-block">
+        <div className="pa-prop-row pa-prop-row--compact">
           <span className="pa-edit-field-label">Align</span>
           <SegmentedControl<TextAlignValue>
             ariaLabel="Text align"
@@ -294,18 +276,18 @@ export function EditPropertiesPanel({
           />
         </div>
 
-        <div className="pa-edit-field-grid pa-edit-field-grid--2 pa-edit-size-row">
+        <div className="pa-edit-split-fields">
           <PropertyField
             compact
             property="font-size"
-            label="Font size (px)"
+            label="Size"
             value={values['font-size'] ?? ''}
             onChange={(v) => onPropertyChange('font-size', v)}
           />
           <PropertyField
             compact
             property="line-height"
-            label="Line height (px)"
+            label="Line"
             value={values['line-height'] ?? ''}
             onChange={(v) => onPropertyChange('line-height', v)}
           />
@@ -325,7 +307,7 @@ export function EditPropertiesPanel({
         />
       </EditSection>
 
-      <EditSection title="Layout" defaultOpen={sectionOpen('layout')}>
+      <EditSection title="Layout" active={activeSection === 'layout'}>
         <div className="pa-edit-split-fields">
           <PropertyField
             compact
@@ -381,9 +363,9 @@ export function EditPropertiesPanel({
         )}
       </EditSection>
 
-      <EditSection title="Fill" defaultOpen={sectionOpen('fill')}>
+      <EditSection title="Fill" active={activeSection === 'fill'}>
         <ColorField
-          label="Background"
+          label="Color"
           value={values['background-color'] ?? ''}
           onChange={(v) => onPropertyChange('background-color', v)}
           labelAction={
@@ -404,9 +386,9 @@ export function EditPropertiesPanel({
         />
       </EditSection>
 
-      <EditSection title="Border" defaultOpen={sectionOpen('border')}>
+      <EditSection title="Border" active={activeSection === 'border'}>
         <ColorField
-          label="Border color"
+          label="Color"
           value={values['border-color'] ?? ''}
           onChange={(v) => onPropertyChange('border-color', v)}
           labelAction={
@@ -418,7 +400,7 @@ export function EditPropertiesPanel({
             />
           }
         />
-        <label className="pa-edit-stack-field">
+        <label className="pa-prop-row pa-prop-row--compact">
           <span className="pa-edit-field-label">Style</span>
           <select
             className="pa-select"
@@ -435,14 +417,14 @@ export function EditPropertiesPanel({
         <PropertyField
           compact
           property="border-width"
-          label="Width (px)"
+          label="Width"
           value={values['border-width'] ?? ''}
           onChange={(v) => onPropertyChange('border-width', v)}
         />
         <PropertyField
           compact
           property="border-radius"
-          label="Radius (px)"
+          label="Radius"
           value={values['border-radius'] ?? ''}
           onChange={(v) => onPropertyChange('border-radius', v)}
         />

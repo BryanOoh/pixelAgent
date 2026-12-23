@@ -3,6 +3,7 @@ import {
   formatLength,
   formatSliderValue,
   parseLength,
+  parseOpacity,
   PROP_CONTROLS,
   sliderValueForProperty,
   stepForUnit,
@@ -27,6 +28,7 @@ export function PropertyField({
   compact = false,
 }: PropertyFieldProps) {
   const config = PROP_CONTROLS[property] ?? { kind: 'text' as const };
+  const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
 
   const rowClass = compact ? 'pa-prop-row pa-prop-row--compact' : 'pa-prop-row';
@@ -84,6 +86,11 @@ export function PropertyField({
     commit(clamp(base + dir * step, min, max));
   };
 
+  // Opacity reads as a percentage at rest; while typing the raw value stays so
+  // "0.5" is not rewritten under the cursor.
+  const opacity = config.kind === 'opacity' && !focused ? parseOpacity(value) : null;
+  const shown = opacity === null ? value : `${Math.round(opacity * 100)}%`;
+
   return (
     <div className={rowClass}>
       <span
@@ -96,12 +103,16 @@ export function PropertyField({
       <input
         className="pa-input pa-prop-scrub-value"
         type="text"
-        value={draft ?? value}
+        value={draft ?? shown}
         onChange={(e) => {
           setDraft(e.target.value);
           onChange(withDefaultUnit(property, e.target.value, config));
         }}
-        onBlur={() => setDraft(null)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          setDraft(null);
+        }}
         onKeyDown={handleArrows}
         aria-label={`${label} value`}
         spellCheck={false}

@@ -285,10 +285,8 @@
 }
 
 .pa-popover-selector {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--pa-accent-bright);
-  word-break: break-all;
+  display: flex;
+  min-width: 0;
 }
 
 .pa-popover-actions {
@@ -307,8 +305,9 @@
   top: 16px;
   /* Above toolbar (toolbar uses z-index: var(--pa-z)) */
   z-index: calc(var(--pa-z) + 4);
-  width: 312px;
-  max-height: calc(100vh - 32px);
+  /* useDraggable sets `left` while `right` is still declared; without an
+     explicit width the rail would stretch between the two. */
+  width: max-content;
 }
 
 .pa-edit-panel-float--dragging {
@@ -320,16 +319,121 @@
   top: auto;
   left: auto;
   right: auto;
-  width: 100%;
-  max-height: calc(100vh - 32px);
+  width: auto;
+  max-height: none;
+}
+
+.pa-edit-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pa-edit-rail-btn.pa-glass-btn {
+  /* Thin strokes at the secondary text alpha wash out on bright pages. */
+  color: var(--pa-text);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+/* Ghost hover outranks the active tint; keep the open section marked. */
+.pa-edit-rail-btn.pa-glass-btn--active:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.55);
+}
+
+.pa-edit-rail-divider {
+  width: 18px;
+  height: 1px;
+  margin: 2px 0;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pa-edit-rail-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pa-accent-bright);
+}
+
+.pa-edit-rail-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--pa-accent-bright);
+  color: #0b0b0f;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+.pa-edit-rail-status {
+  position: absolute;
+  top: calc(100% + 6px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(20, 20, 26, 0.86);
+  white-space: nowrap;
+}
+
+.pa-edit-rail-status--left {
+  right: 0;
+}
+
+.pa-edit-rail-status--right {
+  left: 0;
+}
+
+/* Flyout hangs off the rail so opening it never moves the rail itself. */
+.pa-edit-panel-float .pa-edit-flyout {
+  position: absolute;
+  top: 0;
+  width: 272px;
+  max-height: var(--pa-edit-flyout-max);
+}
+
+.pa-edit-panel-float .pa-edit-flyout--left {
+  right: calc(100% + 8px);
+}
+
+.pa-edit-panel-float .pa-edit-flyout--right {
+  left: calc(100% + 8px);
 }
 
 .pa-edit-panel-glass .pa-glass-surface-content {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: calc(100vh - 32px);
+  max-height: var(--pa-edit-flyout-max);
   padding: 14px 14px 12px;
+}
+
+/* Every single-line control in the flyout is 30px tall. */
+.pa-edit-flyout .pa-select,
+.pa-edit-flyout .pa-input {
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.pa-edit-panel-glass.pa-edit-rail-glass .pa-glass-surface-content {
+  max-height: none;
+  padding: 6px;
+  overflow: visible;
 }
 
 .pa-edit-panel-inner {
@@ -349,18 +453,6 @@
   padding: 0 4px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-}
-
-.pa-edit-panel-sticky {
-  flex-shrink: 0;
-  padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.pa-edit-panel-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .pa-edit-panel-drag {
@@ -387,34 +479,51 @@
   cursor: grabbing;
 }
 
-.pa-edit-panel-grip {
-  display: grid;
-  grid-template-columns: repeat(2, 4px);
-  gap: 3px;
+.pa-edit-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.pa-edit-panel-grip span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
+.pa-edit-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--pa-glass-radius-control);
+  background: var(--pa-glass-control-hover);
+  color: var(--pa-text);
 }
 
-.pa-edit-title {
-  all: unset;
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  flex: 1;
+.pa-edit-empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.pa-edit-hint {
-  font-size: 12px;
-  color: var(--pa-text-secondary);
+.pa-edit-empty-title {
   margin: 0;
-  line-height: 1.5;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pa-text);
+}
+
+.pa-edit-empty-sub {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--pa-text-secondary);
+}
+
+.pa-kbd {
+  padding: 0 4px;
+  border: 1px solid var(--pa-field-border-hover);
+  border-radius: 4px;
+  font-family: var(--pa-font-mono);
+  font-size: 10px;
 }
 
 .pa-edit-state-hint {
@@ -422,31 +531,6 @@
   color: var(--pa-text-secondary);
   margin: 0 0 8px;
   line-height: 1.45;
-}
-
-.pa-edit-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.pa-edit-actions .pa-glass-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pa-glass-btn-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pa-glass-btn-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  opacity: 0.92;
 }
 
 .pa-preview-disabled {
@@ -457,12 +541,51 @@
 .pa-edit-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-bottom: 4px;
+  gap: 6px;
 }
 
-.pa-edit-meta code,
-.pa-edit-meta-label {
+.pa-edit-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pa-edit-meta-row--spread {
+  justify-content: space-between;
+}
+
+.pa-el-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.pa-el-tag,
+.pa-edit-meta-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--pa-glass-control-hover);
+  font-size: 11px;
+}
+
+.pa-el-tag {
+  font-family: var(--pa-font-mono);
+  font-weight: 500;
+  color: var(--pa-text);
+}
+
+.pa-edit-meta-badge {
+  color: var(--pa-text-secondary);
+}
+
+.pa-el-name {
+  min-width: 0;
+  font-family: var(--pa-font-mono);
   font-size: 12px;
   font-weight: 500;
   color: var(--pa-accent-bright);
@@ -471,9 +594,38 @@
   white-space: nowrap;
 }
 
+/* The hover label keeps its own text color and size; only the chip is added. */
+.pa-tooltip .pa-el-name {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.pa-tooltip .pa-el-tag {
+  font-size: inherit;
+}
+
 .pa-edit-source {
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
   color: var(--pa-text-secondary);
+}
+
+.pa-edit-source code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-edit-source-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .pa-edit-source--warn {
@@ -482,7 +634,10 @@
 }
 
 .pa-edit-text-input {
-  min-height: 72px;
+  /* Grows with its content where the browser supports it; two rows elsewhere. */
+  field-sizing: content;
+  min-height: 0;
+  max-height: 160px;
   font-size: 13px;
   line-height: 1.55;
 }
@@ -508,30 +663,16 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 10px 2px 8px;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.pa-edit-section-header-toggle,
-.pa-edit-section-chevron-btn {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.pa-edit-section-header-toggle {
-  flex: 1;
-  min-width: 0;
-  gap: 8px;
-}
-
-.pa-edit-section-header:hover {
-  color: rgba(255, 255, 255, 0.92);
+  /* The hairline separates the element header from the section below it. */
+  margin-top: 2px;
+  padding: 8px 2px 6px;
+  border-top: 1px solid var(--pa-divider);
+  color: var(--pa-text-secondary);
 }
 
 .pa-edit-section-title {
+  all: unset;
+  flex: 1;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -565,35 +706,11 @@
   height: 15px;
 }
 
-.pa-edit-section-chevron-btn {
-  flex-shrink: 0;
-  padding: 2px;
-  margin-left: 6px;
-}
-
-.pa-edit-section-badge {
-  font-size: 10px;
-  color: var(--pa-text-secondary);
-}
-
-.pa-edit-section-chevron {
-  width: 16px;
-  height: 16px;
-  /* Open: chevron points up. Collapsed: points down. */
-  transform: rotate(-180deg);
-  transition: transform 160ms ease;
-  opacity: 0.55;
-}
-
-.pa-edit-section:not(.pa-edit-section--open) .pa-edit-section-chevron {
-  transform: rotate(0deg);
-}
-
 .pa-edit-section-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 0 2px 12px;
+  gap: 6px;
+  padding: 0 2px 4px;
 }
 
 .pa-edit-field-label {
@@ -605,37 +722,6 @@
   margin-bottom: 5px;
 }
 
-.pa-edit-stack-field {
-  display: flex;
-  flex-direction: column;
-}
-
-.pa-edit-field-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pa-edit-field-grid {
-  display: grid;
-  gap: 10px;
-}
-
-.pa-edit-field-grid--2 {
-  grid-template-columns: 1fr 1fr;
-}
-
-.pa-edit-mini-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.pa-edit-mini-field .pa-select {
-  font-size: 12px;
-  padding: 7px 8px;
-}
-
 .pa-edit-inline-hint {
   font-size: 10px;
   line-height: 1.45;
@@ -643,22 +729,25 @@
   margin: 0;
 }
 
+/* Two fields on one row. The first label takes the same 72px column as
+   single-field rows so its input starts on the shared control edge. */
 .pa-edit-split-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 10px;
+  grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
 }
 
 .pa-edit-split-fields .pa-prop-row {
-  grid-template-columns: 1fr;
-  gap: 4px;
+  display: contents;
 }
 
 /* Segmented control bar (Figma / AI Studio style) */
 .pa-segmented {
   display: flex;
   width: 100%;
-  border-radius: 10px;
+  border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.28);
   overflow: hidden;
@@ -672,8 +761,8 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: 34px;
-  color: rgba(255, 255, 255, 0.5);
+  height: 28px;
+  color: var(--pa-text-secondary);
   border-right: 1px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
   transition:
@@ -723,37 +812,18 @@
   text-underline-offset: 2px;
 }
 
-.pa-font-family-select {
-  width: 100%;
-  font-size: 13px;
-  padding: 9px 32px 9px 10px;
-  color: rgba(255, 255, 255, 0.88);
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffffff99' d='M3 4.5 6 8l3-3.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-}
-
 .pa-font-family-select:invalid,
 .pa-font-family-select option[value=''] {
   color: rgba(255, 255, 255, 0.45);
 }
 
-.pa-edit-size-row .pa-prop-row {
-  grid-template-columns: 1fr;
-  gap: 4px;
-}
-
-.pa-edit-size-row .pa-prop-scrub-value {
-  width: 100%;
-}
-
 /* ── Color field + picker popover ── */
 
 .pa-color-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
 }
 
 .pa-color-field-trigger {
@@ -761,10 +831,11 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 10px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(0, 0, 0, 0.22);
   cursor: pointer;
@@ -784,20 +855,32 @@
 }
 
 .pa-color-field-swatch {
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  /* The color over a checkerboard, so translucent and transparent values
+     show as such instead of as whatever sits behind the panel. */
+  background:
+    linear-gradient(var(--pa-swatch), var(--pa-swatch)),
+    repeating-conic-gradient(#b8b8b8 0% 25%, #f2f2f2 0% 50%) 50% / 8px 8px;
 }
 
 .pa-color-field-hex {
   flex: 1;
   min-width: 0;
   pointer-events: none;
+  height: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
   font-family: var(--pa-font-mono);
-  font-size: 12px;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Portaled to body — needs .pa-root for --pa-z (see ColorPickerPopover) */
@@ -817,7 +900,7 @@
   z-index: calc(var(--pa-z) + 50);
   box-sizing: border-box;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: var(--pa-glass-radius-popover);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(18, 18, 20, 0.94);
   backdrop-filter: blur(20px) saturate(140%);
@@ -857,7 +940,7 @@
   position: relative;
   width: 100%;
   height: 148px;
-  border-radius: 10px;
+  border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
   cursor: crosshair;
@@ -944,7 +1027,7 @@
   font-family: var(--pa-font-mono);
   font-size: 12px;
   padding: 8px 10px !important;
-  border-radius: 8px;
+  border-radius: var(--pa-field-radius);
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   background: rgba(0, 0, 0, 0.35) !important;
   color: rgba(255, 255, 255, 0.9) !important;
@@ -999,7 +1082,7 @@
   flex-direction: column;
   padding: 8px;
   gap: 8px;
-  border-radius: 14px;
+  border-radius: var(--pa-glass-radius-popover);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(18, 18, 20, 0.94);
   backdrop-filter: blur(20px) saturate(140%);
@@ -1062,7 +1145,7 @@
   width: 100%;
   font-size: 13px;
   padding: 8px 10px 8px 30px !important;
-  border-radius: 8px;
+  border-radius: var(--pa-field-radius);
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   background: rgba(0, 0, 0, 0.35) !important;
   color: rgba(255, 255, 255, 0.9) !important;
@@ -1145,10 +1228,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 5px;
 }
 
-.pa-color-field-label-row .pa-edit-field-label {
+.pa-color-field-label-row .pa-edit-field-label,
+.pa-prop-row .pa-edit-field-label {
   margin-bottom: 0;
 }
 
@@ -1309,14 +1392,6 @@
   border-radius: var(--pa-field-radius);
 }
 
-.pa-edit-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  padding-top: 10px;
-}
-
 .pa-change-count {
   font-size: 11px;
   color: var(--pa-text-secondary);
@@ -1437,20 +1512,6 @@
   cursor: grabbing;
 }
 
-.pa-session-grip {
-  display: grid;
-  grid-template-columns: repeat(2, 4px);
-  gap: 3px;
-}
-
-.pa-session-grip span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .pa-session-header {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -1504,14 +1565,13 @@
 }
 
 .pa-session-target {
+  display: flex;
+  min-width: 0;
+}
+
+.pa-session-target .pa-el-name {
   font-size: 11px;
   font-weight: 600;
-  font-family: var(--pa-font-mono, ui-monospace, monospace);
-  color: var(--pa-accent-bright);
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pa-session-note {

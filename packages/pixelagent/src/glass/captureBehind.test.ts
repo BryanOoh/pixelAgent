@@ -86,4 +86,21 @@ describe('captureBehind under an invalidation storm', () => {
     await captureBehind({ surface, scale: 1 });
     expect(domToCanvas).toHaveBeenCalledTimes(2);
   });
+
+  // The snapshot is cached per host and shared by every surface, so it must
+  // leave all of them out. Excluding only the caller refracted the flyout's
+  // own text back into it when the rail took the snapshot.
+  it('keeps every glass surface out of the shared snapshot, not only the caller', async () => {
+    domToCanvas.mockResolvedValue(document.createElement('canvas'));
+    const caller = document.createElement('div');
+    caller.className = 'pa-glass-surface';
+    const other = document.createElement('div');
+    other.className = 'pa-glass-surface pa-glass-panel';
+
+    await captureBehind({ surface: caller, scale: 1 });
+
+    const { filter } = domToCanvas.mock.calls[0][1] as { filter: (node: Node) => boolean };
+    expect(filter(other)).toBe(false);
+    expect(filter(document.createElement('p'))).toBe(true);
+  });
 });

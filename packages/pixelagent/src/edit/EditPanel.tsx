@@ -1,21 +1,53 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { ElementState, StyleChange, TargetScope } from '@pixelagent/shared';
 import {
   countElementInstances,
   detectStylingSystem,
   getCssSelector,
+  getEditableTextInfo,
   getElementDisplayLabel,
   getPreviewTargets,
+  getRelevantComputedStyles,
   getScopeSelector,
   readReactSource,
 } from '@pixelagent/shared';
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
-import { IconReset, IconUndo } from './EditActionIcons';
+import { ElementLabel } from '../ui/ElementLabel';
+import { MoveIcon } from '../ui/icons';
+import {
+  IconApply,
+  IconBorder,
+  IconContent,
+  IconFile,
+  IconFill,
+  IconLayout,
+  IconPointer,
+  IconReset,
+  IconTargeting,
+  IconTypography,
+  IconUndo,
+} from './EditActionIcons';
+import {
+  getDefaultOpenSections,
+  sectionForProperty,
+  type EditSectionId,
+} from './editSectionDefaults.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
+
+const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
+  { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
+  { id: 'content', label: 'Content', Icon: IconContent },
+  { id: 'typography', label: 'Typography', Icon: IconTypography },
+  { id: 'layout', label: 'Layout', Icon: IconLayout },
+  { id: 'fill', label: 'Fill', Icon: IconFill },
+  { id: 'border', label: 'Border', Icon: IconBorder },
+];
+
+const FLYOUT_WIDTH = 272;
 
 interface EditPanelProps {
   selectedElement: Element | null;
@@ -32,6 +64,7 @@ interface EditPanelProps {
   applyStatus: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
+  onDeactivate: () => void;
 }
 
 export function EditPanel({
@@ -47,6 +80,7 @@ export function EditPanel({
   applyStatus,
   isToolbarTarget,
   onPreviewApi,
+  onDeactivate,
 }: EditPanelProps) {
   const {
     values,
@@ -66,12 +100,43 @@ export function EditPanel({
     revertPreviews,
   } = useEditPreview(selectedElement, targetScope, elementState);
 
-  const { elementRef: panelRef, isDragging, style, dragHandleProps } = useDraggable({
+  const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
       x: window.innerWidth - rect.width - 16,
       y: 16,
     }),
   });
+
+  // Escape leaves Edit mode only from the empty state with nothing pending:
+  // with an element selected it belongs to the fields and popovers, and
+  // leaving would drop unapplied changes.
+  const canExitWithEscape = !selectedElement && totalPendingCount === 0;
+  useEffect(() => {
+    if (!canExitWithEscape) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onDeactivate();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canExitWithEscape, onDeactivate]);
+
+  const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+
+  // Open the most relevant section for the newly selected element so its
+  // values are visible without a click. Read the DOM directly: `textKind` and
+  // `values` from useEditPreview arrive a render late.
+  useEffect(() => {
+    if (!selectedElement) {
+      setActiveSection(null);
+      return;
+    }
+    const [first] = getDefaultOpenSections(
+      selectedElement,
+      getEditableTextInfo(selectedElement).kind,
+      getRelevantComputedStyles(selectedElement)
+    );
+    setActiveSection(first);
+  }, [selectedElement]);
 
   useEffect(() => {
     onPreviewApi?.({ clearPreviews, revertPreviews });
@@ -137,6 +202,7 @@ export function EditPanel({
 
   const source = selectedElement ? readReactSource(selectedElement) : null;
   const stylingSystem = selectedElement ? detectStylingSystem(selectedElement) : null;
+  const tagName = selectedElement?.tagName.toLowerCase() ?? '';
   const instanceCount = selectedElement ? countElementInstances(selectedElement) : 0;
   const scopeSelector = selectedElement
     ? getScopeSelector(selectedElement, 'all-instances')
@@ -163,6 +229,10 @@ export function EditPanel({
     return getPreviewTargets(selectedElement, 'all-instances');
   }, [selectedElement, targetScope]);
 
+  const changedSections = new Set(pendingChanges.map((c) => sectionForProperty(c.property)));
+
+  const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
+
   return (
     <>
       <ElementOverlay
@@ -175,120 +245,176 @@ export function EditPanel({
       <div
         ref={panelRef}
         className={`pa-edit-panel-float ${isDragging ? 'pa-edit-panel-float--dragging' : ''}`}
-        style={style}
+        style={
+          {
+            ...style,
+            '--pa-edit-flyout-max': `calc(100vh - ${(position?.y ?? 16) + 16}px)`,
+          } as CSSProperties
+        }
       >
-        <GlassPanel variant="sheet" side="right" className="pa-edit-panel-glass">
-          <div className="pa-edit-panel-inner">
-            <div className="pa-edit-panel-header">
-              <button
-                type="button"
-                className="pa-edit-panel-drag"
-                aria-label="Drag edit panel"
-                title="Drag to move"
-                {...dragHandleProps}
-              >
-                <span className="pa-edit-panel-grip" aria-hidden="true">
-                  <span /><span /><span /><span /><span /><span />
-                </span>
-              </button>
-              <h3 className="pa-edit-title">Edit</h3>
-            </div>
+        <GlassPanel variant="sheet" side="right" className="pa-edit-panel-glass pa-edit-rail-glass">
+          <div className="pa-edit-rail">
+            <button
+              type="button"
+              className="pa-edit-panel-drag"
+              aria-label="Drag edit panel"
+              title="Drag to move"
+              {...dragHandleProps}
+            >
+              <MoveIcon />
+            </button>
 
-            {!selectedElement ? (
-              <p className="pa-edit-hint">Click an element to edit its text and styles.</p>
-            ) : (
-              <>
-                <div className="pa-edit-meta">
-                  <code
-                    className="pa-edit-meta-label"
-                    title={`This instance: ${getCssSelector(selectedElement)}\nAll instances: ${scopeSelector}`}
-                  >
-                    {getElementDisplayLabel(selectedElement)}
-                  </code>
-                  {(source?.sourceFile || stylingSystem) && (
-                    <span className="pa-edit-source">
-                      {source?.sourceFile && (
-                        <>
-                          {source.sourceFile}
-                          {source.lineNumber ? `:${source.lineNumber}` : ''}
-                        </>
-                      )}
-                      {source?.sourceFile && stylingSystem ? ' · ' : ''}
-                      {stylingSystem ?? ''}
-                    </span>
-                  )}
-                </div>
-
-                <div className="pa-edit-panel-scroll">
-                  <EditPropertiesPanel
-                    selectedElement={selectedElement}
-                    values={values}
-                    onPropertyChange={updateProperty}
-                    onApplyPreset={updateProperties}
-                    textKind={textKind}
-                    textValue={textValue}
-                    onTextChange={updateText}
-                    targetScope={targetScope}
-                    onTargetScopeChange={onTargetScopeChange}
-                    elementState={elementState}
-                    onElementStateChange={onElementStateChange}
-                    instanceCount={instanceCount}
-                    scopeHint={scopeHint}
-                    stateHint={stateHint}
-                  />
-                </div>
-
-                <div className="pa-edit-panel-sticky">
-                  <div className="pa-edit-actions">
-                    <GlassButton variant="regular" onClick={undo} disabled={!canUndo}>
-                      <span className="pa-glass-btn-inner">
-                        <IconUndo className="pa-glass-btn-icon" />
-                        <span>Undo</span>
-                      </span>
-                    </GlassButton>
-                    <GlassButton
-                      variant="regular"
-                      onClick={reset}
-                      disabled={pendingChanges.length === 0}
-                    >
-                      <span className="pa-glass-btn-inner">
-                        <IconReset className="pa-glass-btn-icon" />
-                        <span>Reset</span>
-                      </span>
-                    </GlassButton>
-                  </div>
-
-                  <div className="pa-edit-footer">
-                    <span
-                      className={
-                        applyStatus
-                          ? /fail/i.test(applyStatus)
-                            ? 'pa-change-count pa-change-count--error'
-                            : 'pa-change-count pa-change-count--success'
-                          : 'pa-change-count'
-                      }
-                    >
-                      {applyStatus ??
-                        `${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
-                    </span>
-                    <GlassButton
-                      variant="glass-primary"
-                      onClick={handleApply}
-                      disabled={totalPendingCount === 0}
-                      title={
-                        source?.sourceFile
-                          ? undefined
-                          : 'No source file — Apply copies selector + changes to clipboard'
-                      }
-                    >
-                      Apply
-                    </GlassButton>
-                  </div>
-                </div>
-              </>
+            {SECTIONS.filter(({ id }) => id !== 'content' || textKind !== 'none').map(
+              ({ id, label, Icon }) => (
+                <GlassButton
+                  key={id}
+                  variant="ghost"
+                  className={`pa-edit-rail-btn ${activeSection === id ? 'pa-glass-btn--active' : ''}`}
+                  aria-label={label}
+                  aria-pressed={activeSection === id}
+                  title={changedSections.has(id) ? `${label} (changed)` : label}
+                  disabled={!selectedElement}
+                  onClick={() => setActiveSection(activeSection === id ? null : id)}
+                >
+                  <Icon />
+                  {changedSections.has(id) ? (
+                    <span className="pa-edit-rail-dot" aria-hidden="true" />
+                  ) : null}
+                </GlassButton>
+              )
             )}
+
+            <span className="pa-edit-rail-divider" aria-hidden="true" />
+
+            <GlassButton
+              variant="ghost"
+              className="pa-edit-rail-btn"
+              aria-label="Undo"
+              title="Undo"
+              onClick={undo}
+              disabled={!canUndo}
+            >
+              <IconUndo />
+            </GlassButton>
+            <GlassButton
+              variant="ghost"
+              className="pa-edit-rail-btn"
+              aria-label="Reset"
+              title="Reset"
+              onClick={reset}
+              disabled={pendingChanges.length === 0}
+            >
+              <IconReset />
+            </GlassButton>
+            <GlassButton
+              variant="glass-primary"
+              className="pa-edit-rail-btn"
+              aria-label={`Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
+              onClick={handleApply}
+              disabled={totalPendingCount === 0}
+              title={
+                source?.sourceFile
+                  ? 'Apply'
+                  : 'No source file — Apply copies selector + changes to clipboard'
+              }
+            >
+              <IconApply />
+              {totalPendingCount > 0 ? (
+                <span className="pa-edit-rail-count" aria-hidden="true">
+                  {totalPendingCount}
+                </span>
+              ) : null}
+            </GlassButton>
           </div>
         </GlassPanel>
+
+        {!selectedElement || activeSection ? (
+          <GlassPanel
+            variant="sheet"
+            side="right"
+            className={`pa-edit-panel-glass pa-edit-flyout pa-edit-flyout--${flyoutSide}`}
+          >
+            <div className="pa-edit-panel-inner">
+              {!selectedElement || !activeSection ? (
+                <div className="pa-edit-empty">
+                  <span className="pa-edit-empty-icon">
+                    <IconPointer />
+                  </span>
+                  <div className="pa-edit-empty-text">
+                    <p className="pa-edit-empty-title">Pick an element</p>
+                    <p className="pa-edit-empty-sub">
+                      Its text and styles open here
+                    </p>
+                    {canExitWithEscape ? (
+                      <p className="pa-edit-empty-sub">
+                        <kbd className="pa-kbd">Esc</kbd> to exit
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="pa-edit-meta">
+                    <div
+                      className="pa-edit-meta-row"
+                      title={`This instance: ${getCssSelector(selectedElement)}\nAll instances: ${scopeSelector}`}
+                    >
+                      <ElementLabel tag={tagName} label={getElementDisplayLabel(selectedElement)} />
+                    </div>
+                    {(source?.sourceFile || stylingSystem) && (
+                      <div className="pa-edit-meta-row pa-edit-meta-row--spread">
+                        {source?.sourceFile && (
+                          <span
+                            className="pa-edit-source"
+                            title={`${source.sourceFile}${source.lineNumber ? `:${source.lineNumber}` : ''}`}
+                          >
+                            <IconFile className="pa-edit-source-icon" />
+                            <code>
+                              {source.sourceFile.split('/').pop()}
+                              {source.lineNumber ? `:${source.lineNumber}` : ''}
+                            </code>
+                          </span>
+                        )}
+                        {stylingSystem && <span className="pa-edit-meta-badge">{stylingSystem}</span>}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pa-edit-panel-scroll">
+                    <EditPropertiesPanel
+                      selectedElement={selectedElement}
+                      activeSection={activeSection}
+                      values={values}
+                      onPropertyChange={updateProperty}
+                      onApplyPreset={updateProperties}
+                      textKind={textKind}
+                      textValue={textValue}
+                      onTextChange={updateText}
+                      targetScope={targetScope}
+                      onTargetScopeChange={onTargetScopeChange}
+                      elementState={elementState}
+                      onElementStateChange={onElementStateChange}
+                      instanceCount={instanceCount}
+                      scopeHint={scopeHint}
+                      stateHint={stateHint}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          </GlassPanel>
+        ) : null}
+
+        {applyStatus ? (
+          <span
+            role="status"
+            className={`pa-edit-rail-status pa-edit-rail-status--${flyoutSide} pa-change-count ${
+              /fail/i.test(applyStatus) ? 'pa-change-count--error' : 'pa-change-count--success'
+            }`}
+          >
+            {applyStatus}
+          </span>
+        ) : null}
       </div>
     </>
   );

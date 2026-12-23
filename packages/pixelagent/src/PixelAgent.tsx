@@ -588,6 +588,7 @@ export function PixelAgent({
           onApply={handleApply}
           applyStatus={mode === 'edit' ? copyStatus : null}
           isToolbarTarget={isPixelAgentElement}
+          onDeactivate={deactivate}
         />
       )}
 
