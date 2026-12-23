@@ -47,6 +47,7 @@ export function useReorder(
   const dragRef = useRef<DragState | null>(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHandleHovered, setIsHandleHovered] = useState(false);
   const bump = useCallback(() => setLayoutVersion((v) => v + 1), []);
 
   const target = enabled && selectedElement ? reorderTarget(selectedElement) : null;
@@ -167,6 +168,9 @@ export function useReorder(
 
   return {
     canReorder: target !== null,
+    /** The ancestor a drag moves, while the handle is hovered or dragged and it is not the selection itself. */
+    movingAncestor:
+      (isDragging || isHandleHovered) && target !== selectedElement ? target : null,
     isDragging,
     layoutVersion,
     pending,
@@ -176,6 +180,8 @@ export function useReorder(
       onPointerMove,
       onPointerUp,
       onPointerCancel: onPointerUp,
+      onPointerEnter: () => setIsHandleHovered(true),
+      onPointerLeave: () => setIsHandleHovered(false),
       onKeyDown,
     },
   };

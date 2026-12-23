@@ -247,6 +247,16 @@ export function EditPanel({
         }
       />
 
+      {reorder.movingAncestor ? (
+        <div className="pa-reorder-target">
+          <ElementOverlay
+            element={null}
+            selected={reorder.movingAncestor}
+            layoutVersion={reorder.layoutVersion}
+          />
+        </div>
+      ) : null}
+
       <div
         ref={panelRef}
         className={`pa-edit-panel-float ${isDragging ? 'pa-edit-panel-float--dragging' : ''}`}

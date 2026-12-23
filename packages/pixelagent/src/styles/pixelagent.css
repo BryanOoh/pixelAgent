@@ -97,6 +97,14 @@
   outline-offset: 1px;
 }
 
+.pa-reorder-target .pa-highlight {
+  background: none;
+}
+
+.pa-reorder-target .pa-tooltip {
+  display: none;
+}
+
 /* Sibling instances in “all instances” scope (clicked one uses --primary). */
 .pa-highlight-scope {
   background: rgba(99, 102, 241, 0.16);

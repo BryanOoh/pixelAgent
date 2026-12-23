@@ -49,23 +49,27 @@ function siblingsOf(parent: Element): HTMLElement[] {
 }
 
 /**
- * The element a drag on `selected` moves: `selected` itself, or the outermost
- * wrapper it is the only child of (`li > a > img`), when that element sits in
- * a flex or grid parent next to at least one sibling. Null otherwise.
+ * The element a drag on `selected` moves: the nearest of `selected` and its
+ * ancestors that sits in a flex or grid parent next to at least one sibling.
+ * A click on a carousel photo selects the `img`, not the flex item around it.
+ * Null when nothing up to `document.body` qualifies.
  */
 export function reorderTarget(selected: Element): HTMLElement | null {
-  let current: Element = selected;
-  for (;;) {
+  for (
+    let current = selected;
+    current !== document.body && current.parentElement;
+    current = current.parentElement
+  ) {
     const parent = current.parentElement;
-    if (!parent || parent.closest(PA_OWN_SELECTOR)) return null;
-    const siblings = siblingsOf(parent);
-    if (siblings.length >= 2) {
-      return REORDERABLE_DISPLAYS.has(getComputedStyle(parent).display)
-        ? (current as HTMLElement)
-        : null;
+    if (parent.closest(PA_OWN_SELECTOR)) return null;
+    if (
+      siblingsOf(parent).length >= 2 &&
+      REORDERABLE_DISPLAYS.has(getComputedStyle(parent).display)
+    ) {
+      return current as HTMLElement;
     }
-    current = parent;
   }
+  return null;
 }
 
 export function startReorder(parent: Element): PendingReorder {

@@ -13,10 +13,12 @@ interface ElementOverlayProps {
   layoutVersion?: number;
 }
 
+const NO_ELEMENTS: Element[] = [];
+
 export function ElementOverlay({
   element,
   selected,
-  multiSelected = [],
+  multiSelected = NO_ELEMENTS,
   primarySelected = null,
   primaryAction,
   layoutVersion,

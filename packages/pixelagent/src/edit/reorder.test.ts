@@ -60,13 +60,24 @@ it('previews with inline order and puts back exactly what was there', () => {
   expect(c.hasAttribute('style')).toBe(false);
 });
 
-it('offers a drag only inside a flex or grid parent with a sibling', () => {
-  const ul = row('<li id="one"><a><img id="pic" alt=""></a></li><li>two</li>');
-  expect(reorderTarget(ul.querySelector('#one')!)?.id).toBe('one');
-  expect(reorderTarget(ul.querySelector('#pic')!)?.id).toBe('one');
+it('moves the nearest of the element and its ancestors that sits in a flex or grid row', () => {
+  const ul = row(
+    '<li id="one"><figure id="fig"><img id="pic" alt=""><figcaption id="cap">One</figcaption></figure></li>' +
+      '<li id="two"><img id="solo" alt=""></li>'
+  );
+  const target = (id: string) => reorderTarget(ul.querySelector(`#${id}`)!)?.id;
+  expect(target('one')).toBe('one');
+  expect(target('solo')).toBe('two');
+  expect(target('pic')).toBe('one');
+  expect(target('cap')).toBe('one');
+
+  const grid = row('<li><div id="inner" style="display:flex"><b id="a">a</b><b>b</b></div></li><li>x</li>', 'grid');
+  expect(reorderTarget(grid.querySelector('#a')!)?.id).toBe('a');
+  expect(reorderTarget(grid.querySelector('#inner')!)?.tagName).toBe('LI');
 
   expect(reorderTarget(row('<li>only</li>').firstElementChild!)).toBeNull();
-  expect(reorderTarget(row('<li>a</li><li>b</li>', 'block').firstElementChild!)).toBeNull();
+  expect(reorderTarget(row('<li><b>a</b></li><li>b</li>', 'block').querySelector('b')!)).toBeNull();
+  expect(reorderTarget(document.body)).toBeNull();
 });
 
 it('never treats PixelAgent UI as a sibling', () => {

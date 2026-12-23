@@ -14,10 +14,10 @@ const SKILLS = [
 ];
 
 const PHOTOS = [
-  { src: '/photos/harbor.svg', alt: 'Harbor at dusk' },
-  { src: '/photos/ridge.svg', alt: 'Ridge line' },
-  { src: '/photos/dunes.svg?w=640', alt: '' },
-  { src: '/photos/glacier.svg', alt: 'Glacier' },
+  { src: '/photos/harbor.svg', alt: 'Harbor at dusk', caption: 'Harbor' },
+  { src: '/photos/ridge.svg', alt: 'Ridge line', caption: 'Ridge' },
+  { src: '/photos/dunes.svg?w=640', alt: '', caption: 'Dunes' },
+  { src: '/photos/glacier.svg', alt: 'Glacier', caption: 'Glacier' },
 ];
 
 const NAV_LINKS = ['Work', 'Writing', 'Lab', 'About', 'Contact'];
@@ -223,7 +223,10 @@ export function App() {
           <ul className="site-photos">
             {PHOTOS.map((photo) => (
               <li key={photo.src}>
-                <img src={photo.src} alt={photo.alt} />
+                <figure>
+                  <img src={photo.src} alt={photo.alt} />
+                  <figcaption>{photo.caption}</figcaption>
+                </figure>
               </li>
             ))}
           </ul>

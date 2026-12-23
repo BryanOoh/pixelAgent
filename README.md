@@ -107,7 +107,7 @@ pixelagentSourcePlugin({
 2. They paste the handoff wherever the team already talks (issue, PR comment, chat).
 3. The developer gives it to their agent. The agent compares the handoff's commit with the checkout, then calls the `apply_handoff` MCP tool. It checks every target line first, and edits to one source file are all-or-nothing: if one fails, the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.
 
-In handoff mode the reviewer can also reorder siblings: select an item in a flex or grid row (carousel photos, cards, list items) and drag the handle on its outline. The page previews the new order with CSS `order` only; the handoff records it under `reorders` as an intent.
+In handoff mode the reviewer can also reorder siblings: click an item in a flex or grid row (carousel photos, cards, list items), or anything inside it, and drag the handle on the outline. Hovering the handle outlines the element that will move. The page previews the new order with CSS `order` only; the handoff records it under `reorders` as an intent.
 `apply_handoff` does not apply reorders. The developer's agent finds where the order is defined, reorders the JSX or the array in the repository, or reports where to change it when the order comes from a CMS or an API.
 
 Limits:

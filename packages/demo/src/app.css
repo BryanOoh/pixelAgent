@@ -473,6 +473,16 @@ body {
   min-width: 0;
 }
 
+.site-photos figure {
+  margin: 0;
+}
+
+.site-photos figcaption {
+  margin-top: var(--space-sm);
+  font-size: 14px;
+  color: var(--color-text-subtlest);
+}
+
 .site-photos img {
   display: block;
   width: 100%;
