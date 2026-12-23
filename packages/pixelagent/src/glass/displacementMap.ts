@@ -2,8 +2,7 @@
  * Generates a displacement map PNG (data URI) for the Liquid Glass refraction.
  *
  * Each pixel's R/G channels encode a 2D vector telling `feDisplacementMap`
- * (and the WebGL shader) how far to pull the backdrop; B says how much of the
- * adaptive tint applies there. The glass is flat with
+ * (and the WebGL shader) how far to pull the backdrop. The glass is flat with
  * a rounded bevel: nothing moves in the interior, and within BEVEL px of the
  * edge the pull grows along a quarter-circle profile, directed along the
  * edge's normal. Content bends at the rim the way it does through a real lens
@@ -22,10 +21,6 @@ export interface DisplacementMap {
 /** Width of the bevel in px, and the displacement scale at gain 1. */
 const BEVEL = 15;
 const BEND = 46;
-
-/** Depth in px where the adaptive tint starts, and where it reaches full strength. */
-const TINT_CLEAR_RIM = 2;
-const TINT_FULL_AT = 13;
 
 /** Multiplier on the bend. The toolbar uses the stronger one. */
 export const REFRACTION_GAIN_DEFAULT = 1;
@@ -88,11 +83,7 @@ export function generateLiquidGlassMap(
       const ny = corner > 0 ? Math.max(qy, 0) / corner : qx > qy ? 0 : 1;
       image.data[i] = 127.5 - Math.sign(px) * nx * bend * 127.5;
       image.data[i + 1] = 127.5 - Math.sign(py) * ny * bend * 127.5;
-      // Blue: how much of the adaptive tint applies here. None at the edge,
-      // all of it by the time content starts, so the bevel keeps the bright,
-      // colour-fringed refraction and the text area stays protected.
-      const inner = Math.min(Math.max((depth - TINT_CLEAR_RIM) / (TINT_FULL_AT - TINT_CLEAR_RIM), 0), 1);
-      image.data[i + 2] = inner * inner * (3 - 2 * inner) * 255;
+      image.data[i + 2] = 0;
       image.data[i + 3] = 255;
     }
   }

@@ -375,17 +375,9 @@ export function GlassSurface({
               <feColorMatrix in="bent" type="matrix" values={TINT_WHERE} result="where" />
               <feFlood style={{ floodColor: 'var(--pa-glass-scrim)' }} result="scrim" />
               <feComposite in="scrim" in2="where" operator="in" result="tint" />
-              {/* The map's blue channel keeps the tint off the bevel. */}
-              <feColorMatrix
-                in="map"
-                type="matrix"
-                values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0"
-                result="inner"
-              />
-              <feComposite in="tint" in2="inner" operator="in" result="innerTint" />
               <feMerge>
                 <feMergeNode in="bent" />
-                <feMergeNode in="innerTint" />
+                <feMergeNode in="tint" />
               </feMerge>
             </filter>
           </defs>
