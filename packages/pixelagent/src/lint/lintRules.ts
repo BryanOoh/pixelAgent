@@ -1,0 +1,213 @@
+import { colorLabel, parseCssColor } from '../edit/colorModel';
+import { parseLength } from '../edit/propertyControls';
+
+export type TokenKind = 'color' | 'text' | 'space' | 'radius';
+
+export interface LintToken {
+  /** Display name, e.g. "Ink". */
+  name: string;
+  /** Source CSS custom property, e.g. "--color-ink". */
+  varName: string;
+  /** A colour, or a length in px. */
+  value: string;
+}
+
+export type LintTokens = Record<TokenKind, LintToken[]>;
+
+/** One computed value read from one element. `label` is the name a finding groups under. */
+export interface StyleSample<E> {
+  element: E;
+  label: string;
+  kind: TokenKind;
+  value: string;
+}
+
+export interface TokenFinding<E> {
+  label: string;
+  value: string;
+  token: LintToken;
+  elements: E[];
+}
+
+export interface SiblingSample<E> {
+  element: E;
+  tag: string;
+  classes: string;
+  /** Each `property` is compared on its own; findings merge under `label`. */
+  values: Array<{ property: string; label: string; value: string }>;
+}
+
+export interface SiblingFinding<E> {
+  label: string;
+  value: string;
+  majority: string;
+  elements: E[];
+}
+
+const COLOR_TOLERANCE = 6;
+const LENGTH_TOLERANCE = 2;
+const SAME_LENGTH = 0.05;
+
+export function alphaOf(color: string): number {
+  const match = color.match(/^\s*rgba\([^)]*,\s*([\d.]+)\s*\)/i);
+  return match ? parseFloat(match[1]) : 1;
+}
+
+/** `rgb(26, 26, 28)` → `#1A1A1C`, `13.3333px` → `13.33px`; anything else as given. */
+export function displayValue(value: string): string {
+  if (parseCssColor(value)) return colorLabel(value);
+  const length = parseLength(value);
+  return length ? `${Math.round(length.num * 100) / 100}${length.unit}` : value;
+}
+
+/**
+ * The token `color` was probably meant to be: the nearest one with the same
+ * alpha and every RGB channel within 6. Null when the colour equals a token or
+ * is near none.
+ */
+export function nearColorToken(color: string, tokens: LintToken[]): LintToken | null {
+  const rgb = parseCssColor(color);
+  if (!rgb) return null;
+  const alpha = alphaOf(color);
+
+  let best: LintToken | null = null;
+  let bestDistance = Infinity;
+  for (const token of tokens) {
+    const other = parseCssColor(token.value);
+    if (!other || Math.abs(alphaOf(token.value) - alpha) > 0.005) continue;
+    const diffs = [rgb.r - other.r, rgb.g - other.g, rgb.b - other.b].map(Math.abs);
+    const distance = diffs[0] + diffs[1] + diffs[2];
+    if (distance === 0) return null;
+    if (Math.max(...diffs) <= COLOR_TOLERANCE && distance < bestDistance) {
+      best = token;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
+ * The token a px `length` was probably meant to be: the nearest one within
+ * 2px. Null when the length is 0, equals a token or is near none.
+ */
+export function nearLengthToken(length: string, tokens: LintToken[]): LintToken | null {
+  const parsed = parseLength(length);
+  if (!parsed || parsed.unit !== 'px' || parsed.num === 0) return null;
+
+  let best: LintToken | null = null;
+  let bestDistance = Infinity;
+  for (const token of tokens) {
+    const other = parseLength(token.value);
+    if (!other) continue;
+    const distance = Math.abs(parsed.num - other.num);
+    if (distance < SAME_LENGTH) return null;
+    if (distance <= LENGTH_TOLERANCE && distance < bestDistance) {
+      best = token;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** Near-misses grouped by (label, value, suggested token), largest group first. */
+export function lintTokens<E>(samples: StyleSample<E>[], tokens: LintTokens): TokenFinding<E>[] {
+  const groups = new Map<string, TokenFinding<E>>();
+  for (const sample of samples) {
+    const near = sample.kind === 'color' ? nearColorToken : nearLengthToken;
+    const token = near(sample.value, tokens[sample.kind]);
+    if (!token) continue;
+    const value = displayValue(sample.value);
+    const key = `${sample.label}|${value}|${token.varName}`;
+    const group = groups.get(key) ?? { label: sample.label, value, token, elements: [] };
+    if (!group.elements.includes(sample.element)) group.elements.push(sample.element);
+    groups.set(key, group);
+  }
+  return Array.from(groups.values()).sort((a, b) => b.elements.length - a.elements.length);
+}
+
+/**
+ * For each parent's children, take groups of at least three with the same tag
+ * and class list; where a strict majority share a value, report the rest.
+ */
+export function lintSiblings<E>(parents: SiblingSample<E>[][]): SiblingFinding<E>[] {
+  const findings: SiblingFinding<E>[] = [];
+  for (const children of parents) {
+    const groups = new Map<string, SiblingSample<E>[]>();
+    for (const child of children) {
+      const key = `${child.tag}|${child.classes}`;
+      groups.set(key, [...(groups.get(key) ?? []), child]);
+    }
+
+    for (const group of groups.values()) {
+      if (group.length < 3) continue;
+      const merged = new Map<string, SiblingFinding<E>>();
+      group[0].values.forEach(({ label }, index) => {
+        const counts = new Map<string, number>();
+        for (const sample of group) {
+          const value = sample.values[index].value;
+          counts.set(value, (counts.get(value) ?? 0) + 1);
+        }
+        const [majority, count] = Array.from(counts).sort((a, b) => b[1] - a[1])[0];
+        if (count === group.length || count * 2 <= group.length) return;
+
+        for (const sample of group) {
+          const raw = sample.values[index].value;
+          if (raw === majority) continue;
+          const value = displayValue(raw);
+          const key = `${label}|${value}|${majority}`;
+          const finding = merged.get(key) ?? {
+            label,
+            value,
+            majority: displayValue(majority),
+            elements: [],
+          };
+          if (!finding.elements.includes(sample.element)) finding.elements.push(sample.element);
+          merged.set(key, finding);
+        }
+      });
+      findings.push(...merged.values());
+    }
+  }
+  return findings;
+}
+
+export function countElements(count: number): string {
+  return `${count} ${count === 1 ? 'element' : 'elements'}`;
+}
+
+export function tokenNote(finding: TokenFinding<unknown>): string {
+  const { label, value, token, elements } = finding;
+  return `${label} ${value} is close to token ${token.name} (${token.varName}, ${displayValue(token.value)}). Use the token. ${countElements(elements.length)}.`;
+}
+
+export function siblingNote(finding: SiblingFinding<unknown>): string {
+  const { label, value, majority, elements } = finding;
+  return `${label} ${value} differs from its siblings, which use ${majority}. Make it match. ${countElements(elements.length)}.`;
+}
+
+const KIND_NAME: Record<TokenKind, [one: string, many: string]> = {
+  color: ['colour', 'colours'],
+  text: ['text style', 'text styles'],
+  space: ['spacing', 'spacing'],
+  radius: ['radius', 'radius'],
+};
+
+/** The line that says what the near-miss check is measuring against. */
+export function describeTokens(tokens: LintTokens): string {
+  const kinds = Object.keys(KIND_NAME) as TokenKind[];
+  const found = kinds.filter((kind) => tokens[kind].length > 0);
+  const missing = kinds.filter((kind) => tokens[kind].length === 0).map((kind) => KIND_NAME[kind][0]);
+
+  if (found.length === 0) {
+    return 'This page declares no design tokens as CSS variables, so only siblings are compared with each other.';
+  }
+  const counts = found
+    .map((kind) => `${tokens[kind].length} ${KIND_NAME[kind][tokens[kind].length === 1 ? 0 : 1]}`)
+    .join(', ');
+  if (missing.length === 0) return `${counts} tokens found on this page.`;
+  const names =
+    missing.length === 1
+      ? missing[0]
+      : `${missing.slice(0, -1).join(', ')} or ${missing[missing.length - 1]}`;
+  return `${counts} tokens found on this page. No ${names} tokens, so ${missing.length === 1 ? 'that is' : 'those are'} not checked.`;
+}
