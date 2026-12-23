@@ -285,10 +285,8 @@
 }
 
 .pa-popover-selector {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--pa-accent-bright);
-  word-break: break-all;
+  display: flex;
+  min-width: 0;
 }
 
 .pa-popover-actions {
@@ -557,7 +555,16 @@
   justify-content: space-between;
 }
 
-.pa-edit-meta-tag,
+.pa-el-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.pa-el-tag,
 .pa-edit-meta-badge {
   flex-shrink: 0;
   padding: 1px 6px;
@@ -566,8 +573,9 @@
   font-size: 11px;
 }
 
-.pa-edit-meta-tag {
+.pa-el-tag {
   font-family: var(--pa-font-mono);
+  font-weight: 500;
   color: var(--pa-text);
 }
 
@@ -575,7 +583,7 @@
   color: var(--pa-text-secondary);
 }
 
-.pa-edit-meta-label {
+.pa-el-name {
   min-width: 0;
   font-family: var(--pa-font-mono);
   font-size: 12px;
@@ -584,6 +592,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The hover label keeps its own text color and size; only the chip is added. */
+.pa-tooltip .pa-el-name {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.pa-tooltip .pa-el-tag {
+  font-size: inherit;
 }
 
 .pa-edit-source {
@@ -1545,14 +1565,13 @@
 }
 
 .pa-session-target {
+  display: flex;
+  min-width: 0;
+}
+
+.pa-session-target .pa-el-name {
   font-size: 11px;
   font-weight: 600;
-  font-family: var(--pa-font-mono, ui-monospace, monospace);
-  color: var(--pa-accent-bright);
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pa-session-note {

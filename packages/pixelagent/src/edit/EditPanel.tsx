@@ -14,6 +14,7 @@ import {
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
+import { ElementLabel } from '../ui/ElementLabel';
 import { MoveIcon } from '../ui/icons';
 import {
   IconApply,
@@ -47,14 +48,6 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
 ];
 
 const FLYOUT_WIDTH = 272;
-
-/** The element label minus its leading tag, which the header shows as a chip. */
-export function labelWithoutTag(tag: string, label: string): string {
-  if (label === tag) return '';
-  if (label.startsWith(`${tag}.`)) return label.slice(tag.length);
-  if (label.startsWith(`${tag} · `)) return label.slice(tag.length + 3);
-  return label;
-}
 
 interface EditPanelProps {
   selectedElement: Element | null;
@@ -210,9 +203,6 @@ export function EditPanel({
   const source = selectedElement ? readReactSource(selectedElement) : null;
   const stylingSystem = selectedElement ? detectStylingSystem(selectedElement) : null;
   const tagName = selectedElement?.tagName.toLowerCase() ?? '';
-  const elementName = selectedElement
-    ? labelWithoutTag(tagName, getElementDisplayLabel(selectedElement))
-    : '';
   const instanceCount = selectedElement ? countElementInstances(selectedElement) : 0;
   const scopeSelector = selectedElement
     ? getScopeSelector(selectedElement, 'all-instances')
@@ -369,8 +359,7 @@ export function EditPanel({
                       className="pa-edit-meta-row"
                       title={`This instance: ${getCssSelector(selectedElement)}\nAll instances: ${scopeSelector}`}
                     >
-                      <code className="pa-edit-meta-tag">{tagName}</code>
-                      {elementName ? <code className="pa-edit-meta-label">{elementName}</code> : null}
+                      <ElementLabel tag={tagName} label={getElementDisplayLabel(selectedElement)} />
                     </div>
                     {(source?.sourceFile || stylingSystem) && (
                       <div className="pa-edit-meta-row pa-edit-meta-row--spread">

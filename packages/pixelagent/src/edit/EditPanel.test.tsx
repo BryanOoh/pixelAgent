@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
-import { EditPanel, labelWithoutTag } from './EditPanel';
+import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
+import { EditPanel } from './EditPanel';
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -73,4 +74,13 @@ it('drops the tag from an element label, since the tag has its own chip', () => 
   expect(labelWithoutTag('div', 'div')).toBe('');
   expect(labelWithoutTag('button', '#save')).toBe('#save');
   expect(labelWithoutTag('span', 'HeroTitle')).toBe('HeroTitle');
+});
+
+it('finds the tag in a stored label only when there is one', () => {
+  expect(tagOfLabel('p.site-hero-lead')).toBe('p');
+  expect(tagOfLabel('button · Get started')).toBe('button');
+  expect(tagOfLabel('div')).toBe('div');
+  expect(tagOfLabel('#save')).toBeNull();
+  expect(tagOfLabel('HeroTitle')).toBeNull();
+  expect(tagOfLabel('close')).toBeNull();
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getElementDisplayLabel } from '@pixelagent/shared';
+import { ElementLabel } from '../ui/ElementLabel';
 
 interface ElementOverlayProps {
   element: Element | null;
@@ -106,8 +107,9 @@ export function ElementOverlay({
         }}
       >
         {selectedCount > 1
-          ? `${selectedCount} instances · ${tooltipAnchor.label}`
-          : tooltipAnchor.label}
+          ? `${selectedCount} instances · `
+          : null}
+        <ElementLabel label={tooltipAnchor.label} />
       </div>
     </>
   );

@@ -4,6 +4,7 @@ import { getAnnotationSessionDisplay } from '@pixelagent/shared';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
 import { CopyFeedbackSlot } from '../ui/CopyFeedbackSlot';
+import { ElementLabel } from '../ui/ElementLabel';
 import { MoveIcon, TrashIcon } from '../ui/icons';
 
 interface SessionPanelProps {
@@ -149,7 +150,9 @@ export function SessionPanel({
             ) : (
               <>
                 <div className="pa-session-content">
-                  <span className="pa-session-target">{display.target}</span>
+                  <span className="pa-session-target">
+                    <ElementLabel label={display.target} />
+                  </span>
                   <p className="pa-session-note">{display.note}</p>
                   {display.meta && (
                     <p className="pa-session-meta-line">{display.meta}</p>
