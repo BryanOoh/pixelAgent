@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getElementDisplayLabel } from '@pixelagent/shared';
-import { ElementOverlay } from '../annotate/ElementOverlay';
+import { FindingList, type FindingRow } from '../check/FindingList';
 import { SegmentedControl, type SegmentOption } from '../edit/SegmentedControl';
-import { GlassButton, GlassPanel } from '../glass';
-import { useDraggable } from '../hooks/useDraggable';
 import { detectOverflow, newFindings, type OverflowFinding, type OverflowKind } from './detectOverflow';
 import { reapplyText, restoreText, stressText, type StressedNode } from './stressText';
 
@@ -32,29 +30,17 @@ const KIND_NOTE: Record<OverflowKind, string> = {
   'page-scroll': 'Page scrolls sideways',
 };
 
-interface StressPanelProps {
-  onAddNote: (element: Element, note: string) => void;
+interface StressSectionProps {
+  onAddNote: (elements: Element[], note: string) => void;
+  onHighlight: (elements: Element[]) => void;
 }
 
-export function StressPanel({ onAddNote }: StressPanelProps) {
+export function StressSection({ onAddNote, onHighlight }: StressSectionProps) {
   const [step, setStep] = useState<StressStep>('original');
   const [findings, setFindings] = useState<OverflowFinding[]>([]);
-  const [added, setAdded] = useState<ReadonlySet<number>>(new Set());
-  const [hovered, setHovered] = useState<Element | null>(null);
-  const [pinned, setPinned] = useState<Element | null>(null);
   const recordsRef = useRef<StressedNode[]>([]);
 
-  const { elementRef, isDragging, style, dragHandleProps } = useDraggable({
-    computeDefaultPosition: (rect) => ({
-      x: window.innerWidth - rect.width - 16,
-      y: 16,
-    }),
-  });
-
   useEffect(() => {
-    setAdded(new Set());
-    setHovered(null);
-    setPinned(null);
     if (step === 'original') {
       setFindings([]);
       return;
@@ -69,96 +55,47 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
     };
   }, [step]);
 
+  const rows = useMemo<FindingRow[]>(
+    () =>
+      findings.map((finding) => ({
+        target: finding.kind === 'page-scroll' ? 'Page' : getElementDisplayLabel(finding.element),
+        detail: KIND_LABEL[finding.kind],
+        elements: [finding.element],
+        note: `${KIND_NOTE[finding.kind]} at ${STEP_LABEL[step]} length`,
+      })),
+    [findings, step]
+  );
+
   /** The note describes the page as shipped, so read the element unstressed. */
-  const addNote = (finding: OverflowFinding, index: number) => {
+  const addNote = (row: FindingRow) => {
     restoreText(recordsRef.current);
-    onAddNote(finding.element, `${KIND_NOTE[finding.kind]} at ${STEP_LABEL[step]} length`);
+    onAddNote(row.elements, row.note);
     reapplyText(recordsRef.current);
-    setAdded((prev) => new Set(prev).add(index));
   };
 
   return (
     <>
-      <ElementOverlay element={hovered ?? pinned} selected={null} />
-      <div
-        ref={elementRef}
-        className={`pa-session-panel-float ${isDragging ? 'pa-session-panel-float--dragging' : ''}`}
-        style={style}
-      >
-        <GlassPanel variant="sheet" side="right">
-          <div className="pa-session-header">
-            <div className="pa-session-header-main">
-              <button
-                type="button"
-                className="pa-session-drag"
-                aria-label="Drag stress panel"
-                title="Drag to move"
-                {...dragHandleProps}
-              >
-                <span className="pa-session-grip" aria-hidden="true">
-                  <span /><span /><span /><span /><span /><span />
-                </span>
-              </button>
-              <h3 className="pa-session-title">Text length</h3>
-            </div>
-            <p className="pa-session-subtitle">Repeats each text’s own words to find overflow</p>
-          </div>
-
-          <div className="pa-stress-steps">
-            <SegmentedControl
-              options={STEP_OPTIONS}
-              value={step}
-              ariaLabel="Text length"
-              onChange={setStep}
-            />
-          </div>
-
-          <ul className="pa-session-list" aria-label="Overflow findings">
-            {findings.length === 0 && (
-              <li className="pa-session-empty">
-                {step === 'original'
-                  ? 'Pick a length to stretch the page text and list what breaks.'
-                  : `Nothing new overflows at ${STEP_LABEL[step]}.`}
-              </li>
-            )}
-            {findings.map((finding, index) => (
-              <li
-                key={index}
-                className={
-                  (hovered ?? pinned) === finding.element
-                    ? 'pa-session-item pa-session-item--active'
-                    : 'pa-session-item'
-                }
-                onMouseEnter={() => setHovered(finding.element)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(finding.element)}
-                onBlur={() => setHovered(null)}
-                onClick={() => {
-                  setPinned(finding.element);
-                  finding.element.scrollIntoView({ block: 'nearest' });
-                }}
-              >
-                <div className="pa-session-content">
-                  <span className="pa-session-target">
-                    {finding.kind === 'page-scroll' ? 'Page' : getElementDisplayLabel(finding.element)}
-                  </span>
-                  <p className="pa-session-note">{KIND_LABEL[finding.kind]}</p>
-                </div>
-                <div className="pa-session-item-actions">
-                  <GlassButton
-                    variant="glass-primary"
-                    className="pa-glass-btn--sm"
-                    disabled={added.has(index)}
-                    onClick={() => addNote(finding, index)}
-                  >
-                    {added.has(index) ? 'Added' : 'Add note'}
-                  </GlassButton>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </GlassPanel>
+      <div className="pa-stress-steps">
+        <SegmentedControl
+          options={STEP_OPTIONS}
+          value={step}
+          ariaLabel="Text length"
+          onChange={setStep}
+        />
       </div>
+
+      <FindingList
+        key={step}
+        rows={rows}
+        ariaLabel="Overflow findings"
+        empty={
+          step === 'original'
+            ? 'Pick a length to stretch the page text and list what breaks.'
+            : `Nothing new overflows at ${STEP_LABEL[step]}.`
+        }
+        onHighlight={onHighlight}
+        onAdd={addNote}
+      />
     </>
   );
 }

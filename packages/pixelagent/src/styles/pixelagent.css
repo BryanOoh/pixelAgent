@@ -1594,3 +1594,27 @@
 .pa-stress-steps {
   padding: 10px 10px 0;
 }
+
+.pa-check-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--pa-text-secondary);
+}
+
+.pa-check-info p {
+  flex: 1;
+  margin: 0;
+}
+
+.pa-check-section {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pa-text-secondary);
+  padding: 4px 2px 0;
+}
