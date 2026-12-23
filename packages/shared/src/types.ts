@@ -25,6 +25,10 @@ export interface ApplyPayload {
   changes: StyleChange[];
 }
 
+export interface HandoffEdit extends ApplyPayload {
+  tagName: string;
+}
+
 export type AnnotateCaptureMode = 'element' | 'area' | 'multi';
 
 export interface AnnotationEntry {
@@ -50,6 +54,17 @@ export interface AnnotationEntry {
 }
 
 export interface AnnotationSessionState {
+  annotations: AnnotationEntry[];
+}
+
+export interface Handoff {
+  kind: 'pixelagent-handoff';
+  schemaVersion: 1;
+  url: string;
+  viewport: { width: number; height: number };
+  commit?: string;
+  createdAt: number;
+  edits: HandoffEdit[];
   annotations: AnnotationEntry[];
 }
 
