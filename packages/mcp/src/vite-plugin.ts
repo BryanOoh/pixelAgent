@@ -5,6 +5,7 @@ import type { ApplyPayload } from '@pixelagent/shared';
 import { applyVisualDiff } from './tools.js';
 
 export const PIXELAGENT_APPLY_PATH = '/__pixelagent/apply';
+export const PIXELAGENT_PROBE_HEADER = 'x-pixelagent-apply';
 
 function readJsonBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolvePromise, reject) => {
@@ -41,6 +42,13 @@ export function pixelagentVitePlugin(options: PixelagentVitePluginOptions = {}):
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith(PIXELAGENT_APPLY_PATH)) {
           next();
+          return;
+        }
+
+        if (req.method === 'HEAD') {
+          res.setHeader(PIXELAGENT_PROBE_HEADER, '1');
+          res.statusCode = 204;
+          res.end();
           return;
         }
 

@@ -218,6 +218,12 @@ body {
   }
 }
 
+@media (max-width: 480px) {
+  .site-nav-actions .site-btn-outline {
+    display: none;
+  }
+}
+
 .site-btn {
   all: unset;
   box-sizing: border-box;
@@ -248,10 +254,6 @@ body {
   color: var(--color-text-inverse);
   background: var(--color-text);
   border: 1px solid var(--color-text);
-}
-
-.site-btn-primary:hover {
-  background-color: #ff0000;
 }
 
 .site-main {
