@@ -2,49 +2,16 @@ interface IconProps {
   className?: string;
 }
 
-export function IconUndo({ className }: IconProps) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.35"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M3.25 8a4.75 4.75 0 0 1 8.1-2.35"
-      />
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.35"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M5.1 5.35 3.25 7.2 5.1 9.05"
-      />
-    </svg>
-  );
+export function IconUndo(props: IconProps) {
+  return <StrokeIcon {...props} d="M6 9.33 2.67 6 6 2.67M2.67 6h7a3.67 3.67 0 0 1 0 7.33H7.33" />;
 }
 
-export function IconReset({ className }: IconProps) {
+export function IconReset(props: IconProps) {
   return (
-    <svg className={className} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.35"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M11.1 3.65a4.75 4.75 0 0 1 1.15 7.75M12.05 11.35v2.15h-2.15"
-      />
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.35"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M4.9 12.35a4.75 4.75 0 0 1-1.15-7.75M3.95 4.65V2.5h2.15"
-      />
-    </svg>
+    <StrokeIcon
+      {...props}
+      d="M2 8a6 6 0 1 0 6-6 6.5 6.5 0 0 0-4.49 1.83L2 5.33M2 2v3.33h3.33"
+    />
   );
 }
 
