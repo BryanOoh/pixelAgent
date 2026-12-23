@@ -13,11 +13,12 @@ const SKIPPED_PARENTS = 'script,style,noscript,textarea';
  * own words, so language and character set stay the same. Spaced text grows by
  * whole words (it may overshoot by up to one word); text without spaces grows
  * by its own characters with no break added, which is what a long compound
- * word or a CJK label does to a layout. Outer whitespace is kept.
+ * word or a CJK label does to a layout. Outer whitespace is kept. Text with no
+ * letter or digit (a prompt sign, a bullet, an arrow) is left alone.
  */
 export function lengthenText(text: string, ratio: number): string {
   const core = text.trim();
-  if (!core || ratio <= 1) return text;
+  if (ratio <= 1 || !/[\p{L}\p{N}]/u.test(core)) return text;
   const lead = text.slice(0, text.indexOf(core));
   const trail = text.slice(lead.length + core.length);
 

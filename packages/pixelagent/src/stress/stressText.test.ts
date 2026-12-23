@@ -27,6 +27,13 @@ describe('lengthenText', () => {
     expect(lengthenText('', 2)).toBe('');
     expect(lengthenText(' \n\t', 2)).toBe(' \n\t');
   });
+
+  it('leaves text with no letters or digits alone, since symbols do not get longer in translation', () => {
+    expect(lengthenText('$', 2)).toBe('$');
+    expect(lengthenText(' › ', 2)).toBe(' › ');
+    expect(lengthenText('— • —', 1.4)).toBe('— • —');
+    expect(lengthenText('12%', 2)).toBe('12%12%');
+  });
 });
 
 describe('stressText / restoreText', () => {
