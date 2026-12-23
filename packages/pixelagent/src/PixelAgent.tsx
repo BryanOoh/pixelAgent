@@ -385,6 +385,18 @@ export function PixelAgent({
   }, [selectedElement, targetScope, handoff]);
 
   useEffect(() => {
+    if (!selectedElement) return;
+    const observer = new MutationObserver(() => {
+      if (selectedElement.isConnected) return;
+      setSelectedElement(null);
+      setPendingAnnotation(null);
+      setMultiSelected((prev) => prev.filter((el) => el.isConnected));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [selectedElement]);
+
+  useEffect(() => {
     if (!active) return;
 
     document.addEventListener('mousemove', handleMouseMove, true);

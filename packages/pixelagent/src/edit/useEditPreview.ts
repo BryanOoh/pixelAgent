@@ -173,7 +173,6 @@ export function useEditPreview(
       setTextKind('none');
       setTextValue('');
       setOriginalText('');
-      setPendingByElement(new Map());
       setCanUndo(false);
       return;
     }

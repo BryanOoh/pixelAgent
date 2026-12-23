@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { PixelAgent } from './PixelAgent';
 
 vi.stubGlobal(
@@ -11,7 +11,7 @@ vi.stubGlobal(
   }
 );
 
-it('lets a click through to the page while Alt is held, and picks again on release', () => {
+it('lets a click through to the page while Alt is held, and picks again on release', async () => {
   const onHostClick = vi.fn();
   const hostButton = document.createElement('button');
   Object.defineProperty(hostButton, 'innerText', { value: 'Open menu' });
@@ -40,4 +40,7 @@ it('lets a click through to the page while Alt is held, and picks again on relea
   fireEvent.click(hostButton);
   expect(onHostClick).toHaveBeenCalledTimes(1);
   expect(getByRole('dialog', { name: 'Add annotation' })).toBeTruthy();
+
+  hostButton.remove();
+  await waitFor(() => expect(queryByRole('dialog', { name: 'Add annotation' })).toBeNull());
 });
