@@ -31,6 +31,7 @@ import {
   type EditSectionId,
 } from './editSectionDefaults.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
+import { MatchDesignPopover } from './MatchDesignPopover';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
 
@@ -270,6 +271,7 @@ export function EditPanel({
 
             <span className="pa-edit-rail-divider" aria-hidden="true" />
 
+            <MatchDesignPopover element={selectedElement} onApply={updateProperties} />
             <GlassButton
               variant="ghost"
               className="pa-edit-rail-btn"

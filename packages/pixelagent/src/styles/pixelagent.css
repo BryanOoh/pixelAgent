@@ -1119,6 +1119,107 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* Match design popover — reuses the .pa-text-styles popover shell. */
+.pa-match-anchor {
+  display: inline-flex;
+}
+
+.pa-match-input {
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  max-height: 140px;
+}
+
+.pa-match-rows {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0 -2px;
+  padding: 0 2px;
+}
+
+.pa-match-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.pa-match-row--differs {
+  cursor: pointer;
+}
+
+.pa-match-row--differs:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pa-match-row-check {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: rgb(99, 102, 241);
+}
+
+.pa-match-row-check:disabled {
+  visibility: hidden;
+}
+
+.pa-match-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pa-match-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pa-match-row-property {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.pa-match-row-status {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.pa-match-row--differs .pa-match-row-status {
+  color: rgb(165, 180, 252);
+}
+
+.pa-match-row-values,
+.pa-match-row-note {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  overflow-wrap: anywhere;
+}
+
+.pa-match-row--skipped .pa-match-row-property,
+.pa-match-row--unsupported .pa-match-row-property,
+.pa-match-row--matches .pa-match-row-property {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.pa-match-row-note {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.pa-match-apply.pa-glass-btn {
+  box-sizing: border-box;
+  width: 100%;
+  text-align: center;
+}
+
 /* Color token picker — reuses the .pa-text-styles popover shell. */
 .pa-color-field-label-row {
   display: flex;
