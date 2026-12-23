@@ -134,3 +134,24 @@ export function getDefaultOpenSections(
   }
   return open;
 }
+
+const TYPOGRAPHY_PROPERTIES = new Set([
+  'font-family',
+  'font-weight',
+  'font-style',
+  'font-size',
+  'line-height',
+  'text-decoration',
+  'text-align',
+  'color',
+]);
+
+/** Section whose controls edit `property`, as recorded in a pending change. */
+export function sectionForProperty(property: string): EditSectionId {
+  // Text edits are recorded under their TextEditKind, not a CSS property.
+  if (property === 'textContent' || property === 'value') return 'content';
+  if (TYPOGRAPHY_PROPERTIES.has(property)) return 'typography';
+  if (property.startsWith('border')) return 'border';
+  if (property === 'background-color' || property === 'opacity') return 'fill';
+  return 'layout';
+}

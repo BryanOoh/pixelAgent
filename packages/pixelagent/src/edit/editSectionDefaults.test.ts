@@ -1,6 +1,10 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
-import { getDefaultOpenSections, getDefaultOpenSectionsForTag } from './editSectionDefaults.js';
+import {
+  getDefaultOpenSections,
+  getDefaultOpenSectionsForTag,
+  sectionForProperty,
+} from './editSectionDefaults.js';
 
 describe('getDefaultOpenSectionsForTag', () => {
   it('opens content + typography for editable text', () => {
@@ -58,5 +62,15 @@ describe('getDefaultOpenSections', () => {
       'content',
       'typography',
     ]);
+  });
+});
+
+describe('sectionForProperty', () => {
+  it('maps a pending change to the section that edits it', () => {
+    expect(sectionForProperty('textContent')).toBe('content');
+    expect(sectionForProperty('color')).toBe('typography');
+    expect(sectionForProperty('border-color')).toBe('border');
+    expect(sectionForProperty('background-color')).toBe('fill');
+    expect(sectionForProperty('padding')).toBe('layout');
   });
 });

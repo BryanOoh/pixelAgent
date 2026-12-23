@@ -25,7 +25,11 @@ import {
   IconTypography,
   IconUndo,
 } from './EditActionIcons';
-import { getDefaultOpenSections, type EditSectionId } from './editSectionDefaults.js';
+import {
+  getDefaultOpenSections,
+  sectionForProperty,
+  type EditSectionId,
+} from './editSectionDefaults.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
@@ -205,6 +209,8 @@ export function EditPanel({
     return getPreviewTargets(selectedElement, 'all-instances');
   }, [selectedElement, targetScope]);
 
+  const changedSections = new Set(pendingChanges.map((c) => sectionForProperty(c.property)));
+
   const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
 
   return (
@@ -248,11 +254,14 @@ export function EditPanel({
                   className={`pa-edit-rail-btn ${activeSection === id ? 'pa-glass-btn--active' : ''}`}
                   aria-label={label}
                   aria-pressed={activeSection === id}
-                  title={label}
+                  title={changedSections.has(id) ? `${label} (changed)` : label}
                   disabled={!selectedElement}
                   onClick={() => setActiveSection(activeSection === id ? null : id)}
                 >
                   <Icon />
+                  {changedSections.has(id) ? (
+                    <span className="pa-edit-rail-dot" aria-hidden="true" />
+                  ) : null}
                 </GlassButton>
               )
             )}

@@ -356,6 +356,16 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
+.pa-edit-rail-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pa-accent-bright);
+}
+
 .pa-edit-rail-count {
   position: absolute;
   top: -5px;
