@@ -72,7 +72,11 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
   /** The note describes the page as shipped, so read the element unstressed. */
   const addNote = (finding: OverflowFinding, index: number) => {
     restoreText(recordsRef.current);
-    onAddNote(finding.element, `${KIND_NOTE[finding.kind]} at ${STEP_LABEL[step]} length`);
+    onAddNote(
+      finding.element,
+      `${KIND_NOTE[finding.kind]} by ${finding.px}px at ${STEP_LABEL[step]} length` +
+        (finding.scrollsPage ? ', and the page scrolls sideways' : '')
+    );
     reapplyText(recordsRef.current);
     setAdded((prev) => new Set(prev).add(index));
   };
@@ -143,6 +147,11 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
                     {finding.kind === 'page-scroll' ? 'Page' : getElementDisplayLabel(finding.element)}
                   </span>
                   <p className="pa-session-note">{KIND_LABEL[finding.kind]}</p>
+                  <p className="pa-session-meta-line">
+                    {finding.scrollsPage
+                      ? `by ${finding.px}px · makes the page scroll sideways`
+                      : `by ${finding.px}px`}
+                  </p>
                 </div>
                 <div className="pa-session-item-actions">
                   <GlassButton

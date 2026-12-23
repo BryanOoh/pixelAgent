@@ -37,7 +37,9 @@ describe('detectOverflow', () => {
     size(get('fits'), { scrollWidth: 100, clientWidth: 100 });
     size(get('own'), { scrollWidth: 500, clientWidth: 100 });
 
-    expect(summary(detectOverflow(document.body))).toEqual(['clipped:clipped', 'spill:spill']);
+    const findings = detectOverflow(document.body);
+    expect(summary(findings)).toEqual(['clipped:clipped', 'spill:spill']);
+    expect(findings.map((f) => f.px)).toEqual([40, 20]);
   });
 
   it('reports page-level horizontal scroll', () => {
@@ -62,5 +64,23 @@ describe('newFindings', () => {
     size(document.getElementById('btn')!, { scrollWidth: 140, clientWidth: 100 });
 
     expect(summary(newFindings(detectOverflow(document.body), []))).toEqual(['btn:spill']);
+  });
+
+  it('folds new page scroll into the box that runs past the page edge', () => {
+    document.body.innerHTML =
+      '<nav id="nav"></nav><p id="other"></p>' +
+      '<pre style="overflow-x: auto"><code id="contained"></code></pre>';
+    size(document.getElementById('nav')!, { scrollWidth: 1400, clientWidth: 1280 });
+    size(document.getElementById('other')!, { scrollHeight: 60, clientHeight: 40 });
+    size(document.getElementById('contained')!, { scrollWidth: 1500, clientWidth: 1280 });
+    size(document.documentElement, { scrollWidth: 1400, clientWidth: 1280 });
+
+    const found = newFindings(detectOverflow(document.body), []);
+    expect(summary(found)).toEqual(['nav:spill', 'other:spill', 'contained:spill']);
+    expect(found.map((f) => !!f.scrollsPage)).toEqual([true, false, false]);
+
+    const pageAlreadyScrolled = [{ element: document.documentElement, kind: 'page-scroll' as const, px: 120 }];
+    const later = newFindings(detectOverflow(document.body), pageAlreadyScrolled);
+    expect(later.some((f) => f.scrollsPage)).toBe(false);
   });
 });
