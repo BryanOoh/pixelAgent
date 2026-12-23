@@ -87,7 +87,10 @@ it('keeps a pipe or backtick in a value inside its cell and code span', () => {
       edits: [
         edit({
           elementSelector: 'a[lang|="en"]',
-          changes: [{ property: 'content', oldValue: 'a`b', newValue: 'x | y\nz' }],
+          changes: [
+            { property: 'content', oldValue: 'a`b', newValue: 'x | y\nz' },
+            { property: 'value', oldValue: '', newValue: 'x' },
+          ],
         }),
       ],
       annotations: [],
@@ -95,7 +98,7 @@ it('keeps a pipe or backtick in a value inside its cell and code span', () => {
     [{ index: 0, ok: true }]
   );
   const row = md.split('\n').find((line) => line.startsWith('| `a[lang'));
-  expect(row).toBe('| `a[lang\\|="en"]` | `content`: `` a`b `` → `x \\| y z` |');
+  expect(row).toBe('| `a[lang\\|="en"]` | `content`: `` a`b `` → `x \\| y z`; `value`: (empty) → `x` |');
 });
 
 it('leaves the commit out of the summary when the handoff has none', () => {

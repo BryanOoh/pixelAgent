@@ -14,6 +14,7 @@ export type HandoffPrInput = Pick<Handoff, 'url' | 'viewport' | 'commit' | 'edit
 
 function code(text: string): string {
   const flat = text.replace(/\s*\n\s*/g, ' ');
+  if (flat === '') return '(empty)';
   const longest = Math.max(0, ...Array.from(flat.matchAll(/`+/g), (run) => run[0].length));
   const fence = '`'.repeat(longest + 1);
   const pad = longest > 0 ? ' ' : '';
