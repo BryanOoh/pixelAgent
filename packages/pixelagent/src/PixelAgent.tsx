@@ -31,6 +31,7 @@ import { isPixelAgentElement, pickElementAt, PA_OWN_SELECTOR } from './annotate/
 import { SessionPanel } from './annotate/SessionPanel';
 import { Toolbar } from './shadow/Toolbar';
 import { useAnnotationSession } from './hooks/useAnnotationSession';
+import { useInteractKey } from './hooks/useInteractKey';
 import { usePixelAgentUi } from './ui/usePixelAgentUi';
 import pixelagentBaseCss from './styles/pixelagent.css?inline';
 
@@ -282,8 +283,23 @@ export function PixelAgent({
     []
   );
 
+  const interacting = useInteractKey(active);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const point = lastPointer.current;
+    const resume =
+      !interacting &&
+      point &&
+      !(mode === 'annotate' && captureMode === 'area') &&
+      !isPixelAgentElement(document.elementFromPoint(point.x, point.y));
+    setHoveredElement(resume ? pickElementAt(point.x, point.y) : null);
+  }, [interacting]);
+
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
+      lastPointer.current = { x: e.clientX, y: e.clientY };
+      if (interacting) return;
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
 
       if (areaDrag) {
@@ -297,11 +313,12 @@ export function PixelAgent({
         setHoveredElement(pickElementAt(e.clientX, e.clientY));
       }
     },
-    [active, mode, areaDrag, captureMode]
+    [active, mode, areaDrag, captureMode, interacting]
   );
 
   const handleMouseDown = useCallback(
     (e: MouseEvent) => {
+      if (interacting) return;
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
       if (captureMode !== 'area' || e.button !== 0) return;
 
@@ -315,7 +332,7 @@ export function PixelAgent({
       });
       setPendingAnnotation(null);
     },
-    [active, mode, captureMode]
+    [active, mode, captureMode, interacting]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -332,6 +349,7 @@ export function PixelAgent({
 
   const handleClick = useCallback(
     (e: MouseEvent) => {
+      if (interacting) return;
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
       if (captureMode === 'area') return;
 
@@ -353,7 +371,7 @@ export function PixelAgent({
       const elements = multiSelected.length > 0 ? multiSelected : [target];
       openAnnotationPopover(elements.includes(target) ? elements : [target]);
     },
-    [active, mode, captureMode, multiSelected, openAnnotationPopover]
+    [active, mode, captureMode, multiSelected, openAnnotationPopover, interacting]
   );
 
   useEffect(() => {

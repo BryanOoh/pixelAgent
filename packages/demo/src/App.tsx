@@ -27,6 +27,7 @@ function applyTheme(theme: Theme) {
 
 export function App() {
   const [copied, setCopied] = useState(false);
+  const [shipsOpen, setShipsOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => readStoredTheme());
 
   useEffect(() => {
@@ -137,7 +138,21 @@ export function App() {
             <button type="button" className="site-btn site-btn-outline">
               Open demo
             </button>
+            <button
+              type="button"
+              className="site-btn site-btn-outline"
+              aria-expanded={shipsOpen}
+              onClick={() => setShipsOpen((open) => !open)}
+            >
+              What ships
+            </button>
           </div>
+
+          {shipsOpen && (
+            <p className="site-ships-panel">
+              One React component, a Vite plugin and an MCP server. Nothing runs in production.
+            </p>
+          )}
         </section>
 
         <hr className="site-divider" aria-hidden="true" />
@@ -157,6 +172,7 @@ export function App() {
                 <li key={item}>
                   <CheckIcon />
                   {item}
+                  <span className="site-skills-reveal">Dev only</span>
                 </li>
               ))}
             </ul>

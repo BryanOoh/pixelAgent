@@ -41,3 +41,38 @@ it('opens one section at a time from the rail and closes it on a second click', 
   fireEvent.click(getByRole('button', { name: 'Layout' }));
   expect(queryByRole('heading')).toBeNull();
 });
+
+it('lets a click through to the page while Alt is held instead of selecting', () => {
+  const onHostClick = vi.fn();
+  const onSelectElement = vi.fn();
+  const hostButton = document.createElement('button');
+  hostButton.addEventListener('click', onHostClick);
+  document.body.append(hostButton);
+  document.elementsFromPoint = () => [hostButton];
+
+  render(
+    <EditPanel
+      selectedElement={null}
+      hoveredElement={null}
+      onSelectElement={onSelectElement}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={async () => ({ applied: false })}
+      applyStatus={null}
+      isToolbarTarget={() => false}
+    />
+  );
+
+  fireEvent.keyDown(window, { key: 'Alt' });
+  fireEvent.click(hostButton, { altKey: true });
+  expect(onHostClick).toHaveBeenCalledTimes(1);
+  expect(onSelectElement).not.toHaveBeenCalled();
+
+  fireEvent.keyUp(window, { key: 'Alt' });
+  fireEvent.click(hostButton);
+  expect(onHostClick).toHaveBeenCalledTimes(1);
+  expect(onSelectElement).toHaveBeenCalledWith(hostButton);
+});

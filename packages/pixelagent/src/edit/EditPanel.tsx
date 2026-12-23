@@ -14,6 +14,7 @@ import {
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
+import { INTERACT_KEY_LABEL, useInteractKey } from '../hooks/useInteractKey';
 import {
   IconApply,
   IconBorder,
@@ -126,9 +127,11 @@ export function EditPanel({
     return () => onPreviewApi?.(null);
   }, [onPreviewApi, clearPreviews, revertPreviews]);
 
+  const interacting = useInteractKey();
+
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
-      if (isToolbarTarget(e.target)) return;
+      if (interacting || isToolbarTarget(e.target)) return;
 
       const elements = document.elementsFromPoint(e.clientX, e.clientY);
       const target = elements.find(
@@ -140,12 +143,12 @@ export function EditPanel({
       );
       onHoverElement(target ?? null);
     },
-    [isToolbarTarget, onHoverElement]
+    [isToolbarTarget, onHoverElement, interacting]
   );
 
   const handleClick = useCallback(
     (e: MouseEvent) => {
-      if (isToolbarTarget(e.target)) return;
+      if (interacting || isToolbarTarget(e.target)) return;
 
       e.preventDefault();
       e.stopPropagation();
@@ -160,7 +163,7 @@ export function EditPanel({
       );
       onSelectElement(target ?? null);
     },
-    [isToolbarTarget, onSelectElement]
+    [isToolbarTarget, onSelectElement, interacting]
   );
 
   useEffect(() => {
@@ -326,7 +329,10 @@ export function EditPanel({
           >
             <div className="pa-edit-panel-inner">
               {!selectedElement || !activeSection ? (
-                <p className="pa-edit-hint">Click an element to edit its text and styles.</p>
+                <p className="pa-edit-hint">
+                  Click an element to edit its text and styles. Hold {INTERACT_KEY_LABEL} to
+                  click the page itself, for example to open a menu first.
+                </p>
               ) : (
                 <>
                   <div className="pa-edit-meta">

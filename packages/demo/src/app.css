@@ -392,6 +392,13 @@ body {
   padding: var(--space-sm) var(--space-xl);
 }
 
+.site-ships-panel {
+  margin: var(--space-md) 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-subtle);
+}
+
 .site-divider {
   margin: var(--space-4xl) 0;
   border: none;
@@ -453,6 +460,15 @@ body {
   flex-shrink: 0;
   margin-top: 3px;
   color: var(--color-text-subtlest);
+}
+
+.site-skills-reveal {
+  display: none;
+  color: var(--color-text-subtlest);
+}
+
+.site-skills-list li:hover .site-skills-reveal {
+  display: inline;
 }
 
 .site-terminal {
