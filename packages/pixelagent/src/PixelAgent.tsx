@@ -30,6 +30,7 @@ import { ElementOverlay } from './annotate/ElementOverlay';
 import { isPixelAgentElement, pickElementAt, PA_OWN_SELECTOR } from './annotate/pickElement';
 import { SessionPanel } from './annotate/SessionPanel';
 import { Toolbar } from './shadow/Toolbar';
+import { StressPanel } from './stress/StressPanel';
 import { useAnnotationSession } from './hooks/useAnnotationSession';
 import { usePixelAgentUi } from './ui/usePixelAgentUi';
 import pixelagentBaseCss from './styles/pixelagent.css?inline';
@@ -54,7 +55,7 @@ function ensureBaseStyles(): void {
 
 ensureBaseStyles();
 
-export type PixelAgentMode = 'annotate' | 'edit' | 'idle';
+export type PixelAgentMode = 'annotate' | 'edit' | 'stress' | 'idle';
 
 export interface PixelAgentProps {
   /** Glass chrome + host theme sync; extend as new UI knobs ship. */
@@ -586,6 +587,7 @@ export function PixelAgent({
         copyAllFrom={copyAllFrom}
         onActivateAnnotate={() => activateMode('annotate')}
         onActivateEdit={() => activateMode('edit')}
+        onActivateStress={() => activateMode('stress')}
         onDeactivate={deactivate}
         onCopyAll={() => copyAllAnnotations('toolbar')}
         onCaptureModeChange={setCaptureMode}
@@ -633,6 +635,17 @@ export function PixelAgent({
           applyStatus={mode === 'edit' ? copyStatus : null}
           isToolbarTarget={isPixelAgentElement}
           handoff={handoff}
+        />
+      )}
+
+      {active && mode === 'stress' && (
+        <StressPanel
+          onAddNote={(element, note) =>
+            setAnnotations((prev) => [
+              ...prev,
+              buildAnnotationEntry({ elements: [element], note }),
+            ])
+          }
         />
       )}
 

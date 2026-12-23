@@ -1590,3 +1590,7 @@
   text-align: center;
   line-height: 1.5;
 }
+
+.pa-stress-steps {
+  padding: 10px 10px 0;
+}

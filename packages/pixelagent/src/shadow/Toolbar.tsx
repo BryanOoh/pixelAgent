@@ -25,6 +25,7 @@ interface ToolbarProps {
   copyAllFrom: 'toolbar' | 'session' | null;
   onActivateAnnotate: () => void;
   onActivateEdit: () => void;
+  onActivateStress: () => void;
   onDeactivate: () => void;
   onCopyAll: () => void;
   onCaptureModeChange: (mode: AnnotateCaptureMode) => void;
@@ -56,6 +57,7 @@ export function Toolbar({
   copyAllFrom,
   onActivateAnnotate,
   onActivateEdit,
+  onActivateStress,
   onDeactivate,
   onCopyAll,
   onCaptureModeChange,
@@ -98,6 +100,7 @@ export function Toolbar({
             <div className="pa-toolbar-segment">
               <GlassButton onClick={onActivateAnnotate}>Annotate</GlassButton>
               <GlassButton onClick={onActivateEdit}>Edit</GlassButton>
+              <GlassButton onClick={onActivateStress}>Stress</GlassButton>
             </div>
           ) : (
             <>
