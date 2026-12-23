@@ -46,6 +46,8 @@ const STYLE_PROP_KEYS = [
 interface HistoryFrame {
   inline: InlineStyleSnapshot[];
   text: TextSnapshot[];
+  /** Undoes a change that is not an inline style or text, e.g. a reorder. */
+  revert?: () => void;
 }
 
 export interface EditPreviewApi {
@@ -95,8 +97,8 @@ export function useEditPreview(
     };
   }, [textKind]);
 
-  const pushUndo = useCallback(() => {
-    undoStackRef.current.push(captureFrame());
+  const pushUndo = useCallback((revert?: () => void) => {
+    undoStackRef.current.push({ ...captureFrame(), revert });
     if (undoStackRef.current.length > MAX_UNDO) {
       undoStackRef.current.shift();
     }
@@ -357,6 +359,7 @@ export function useEditPreview(
     if (!frame) return;
     restoreInlineStyles(frame.inline);
     for (const snap of frame.text) restoreTextSnapshot(snap);
+    frame.revert?.();
     setCanUndo(undoStackRef.current.length > 0);
 
     if (selectedElement) {
@@ -419,6 +422,7 @@ export function useEditPreview(
     totalPendingCount,
     clearAllPending,
     canUndo,
+    pushUndo,
     updateProperty,
     updateProperties,
     updateText,

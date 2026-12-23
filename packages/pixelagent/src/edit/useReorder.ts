@@ -19,6 +19,7 @@ interface DragState {
   reorder: PendingReorder;
   childIndex: number;
   slots: Array<{ x: number; y: number }>;
+  recorded: boolean;
 }
 
 function slideFromPreviousSpot(elements: HTMLElement[], before: DOMRect[]): Animation[] {
@@ -37,7 +38,11 @@ function slideFromPreviousSpot(elements: HTMLElement[], before: DOMRect[]): Anim
   });
 }
 
-export function useReorder(selectedElement: Element | null, enabled: boolean) {
+export function useReorder(
+  selectedElement: Element | null,
+  enabled: boolean,
+  pushUndo: (revert: () => void) => void
+) {
   const pendingRef = useRef(new Map<Element, PendingReorder>());
   const dragRef = useRef<DragState | null>(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
@@ -56,14 +61,10 @@ export function useReorder(selectedElement: Element | null, enabled: boolean) {
     return startReorder(parent);
   }, []);
 
-  const place = useCallback(
-    (reorder: PendingReorder, childIndex: number, position: number) => {
-      const from = reorder.order.indexOf(childIndex);
-      if (position === from) return;
-      const others = reorder.children.filter((_, index) => index !== childIndex);
-      const before = others.map((el) => el.getBoundingClientRect());
-      reorder.order = moveItem(reorder.order, from, position);
-      if (isIdentity(reorder.order)) {
+  const setOrder = useCallback(
+    (reorder: PendingReorder, order: number[]) => {
+      reorder.order = order;
+      if (isIdentity(order)) {
         restoreOrder(reorder);
         pendingRef.current.delete(reorder.parent);
       } else {
@@ -71,12 +72,26 @@ export function useReorder(selectedElement: Element | null, enabled: boolean) {
         pendingRef.current.set(reorder.parent, reorder);
       }
       bump();
+    },
+    [bump]
+  );
+
+  const place = useCallback(
+    (reorder: PendingReorder, childIndex: number, position: number, record: boolean): boolean => {
+      const from = reorder.order.indexOf(childIndex);
+      if (position === from) return false;
+      const previous = reorder.order;
+      if (record) pushUndo(() => setOrder(reorder, previous));
+      const others = reorder.children.filter((_, index) => index !== childIndex);
+      const before = others.map((el) => el.getBoundingClientRect());
+      setOrder(reorder, moveItem(previous, from, position));
       const animations = slideFromPreviousSpot(others, before);
       if (animations.length > 0) {
         void Promise.allSettled(animations.map((a) => a.finished)).then(bump);
       }
+      return true;
     },
-    [bump]
+    [bump, pushUndo, setOrder]
   );
 
   const onPointerDown = useCallback(
@@ -91,6 +106,7 @@ export function useReorder(selectedElement: Element | null, enabled: boolean) {
           const rect = reorder.children[childIndex].getBoundingClientRect();
           return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
         }),
+        recorded: false,
       };
       setIsDragging(true);
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -103,7 +119,8 @@ export function useReorder(selectedElement: Element | null, enabled: boolean) {
     (e: PointerEvent) => {
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
-      place(drag.reorder, drag.childIndex, nearestSlot({ x: e.clientX, y: e.clientY }, drag.slots));
+      const slot = nearestSlot({ x: e.clientX, y: e.clientY }, drag.slots);
+      if (place(drag.reorder, drag.childIndex, slot, !drag.recorded)) drag.recorded = true;
     },
     [place]
   );
@@ -128,7 +145,7 @@ export function useReorder(selectedElement: Element | null, enabled: boolean) {
       const childIndex = reorder.children.indexOf(target);
       const position = reorder.order.indexOf(childIndex) + step;
       if (position < 0 || position >= reorder.order.length) return;
-      place(reorder, childIndex, position);
+      place(reorder, childIndex, position, true);
     },
     [target, reorderFor, place]
   );

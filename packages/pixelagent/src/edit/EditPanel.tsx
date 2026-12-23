@@ -90,6 +90,7 @@ export function EditPanel({
     totalPendingCount: stylePendingCount,
     clearAllPending,
     canUndo,
+    pushUndo,
     updateProperty,
     updateProperties,
     updateText,
@@ -99,7 +100,7 @@ export function EditPanel({
     revertPreviews,
   } = useEditPreview(selectedElement, targetScope, elementState);
 
-  const reorder = useReorder(selectedElement, !!handoff);
+  const reorder = useReorder(selectedElement, !!handoff, pushUndo);
   const totalPendingCount = stylePendingCount + reorder.pending.length;
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({

@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
-import { afterEach, expect, it } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import type { KeyboardEvent } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   applyOrder,
   describeReorder,
@@ -11,6 +13,8 @@ import {
   restoreOrder,
   startReorder,
 } from './reorder';
+import { useEditPreview } from './useEditPreview';
+import { useReorder } from './useReorder';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -115,4 +119,40 @@ it('describes a reorder with both indexes and flags one shared source line', () 
   );
   expect(describeReorder(startReorder(handWritten)).sharedSource).toBe(false);
   expect(describeReorder(startReorder(row('<li>A</li><li>B</li>'))).sharedSource).toBe(false);
+});
+
+it('undoes a reorder one step at a time through the edit undo stack', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  Object.defineProperty(HTMLElement.prototype, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.textContent;
+    },
+  });
+  const ul = row('<li>a</li><li>b</li><li>c</li>');
+  const [a, b, c] = Array.from(ul.children) as HTMLElement[];
+  const { result } = renderHook(() => {
+    const preview = useEditPreview(a, 'this-instance', 'normal');
+    return { preview, reorder: useReorder(a, true, preview.pushUndo) };
+  });
+  const press = () =>
+    act(() =>
+      result.current.reorder.handleProps.onKeyDown({
+        key: 'ArrowRight',
+        preventDefault() {},
+      } as KeyboardEvent)
+    );
+
+  press();
+  press();
+  expect([b, c, a].map((el) => el.style.order)).toEqual(['0', '1', '2']);
+
+  act(() => result.current.preview.undo());
+  expect([b, a, c].map((el) => el.style.order)).toEqual(['0', '1', '2']);
+  expect(result.current.reorder.pending).toHaveLength(1);
+
+  act(() => result.current.preview.undo());
+  expect([a, b, c].map((el) => el.hasAttribute('style'))).toEqual([false, false, false]);
+  expect(result.current.reorder.pending).toHaveLength(0);
+  expect(result.current.preview.canUndo).toBe(false);
 });
