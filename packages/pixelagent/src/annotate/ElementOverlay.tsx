@@ -9,10 +9,12 @@ interface ElementOverlayProps {
   primarySelected?: Element | null;
 }
 
+const NO_ELEMENTS: Element[] = [];
+
 export function ElementOverlay({
   element,
   selected,
-  multiSelected = [],
+  multiSelected = NO_ELEMENTS,
   primarySelected = null,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<

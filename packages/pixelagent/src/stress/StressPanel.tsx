@@ -32,8 +32,6 @@ const KIND_NOTE: Record<OverflowKind, string> = {
   'page-scroll': 'Page scrolls sideways',
 };
 
-const NO_ELEMENTS: Element[] = [];
-
 interface StressPanelProps {
   onAddNote: (element: Element, note: string) => void;
 }
@@ -81,7 +79,7 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
 
   return (
     <>
-      <ElementOverlay element={hovered ?? pinned} selected={null} multiSelected={NO_ELEMENTS} />
+      <ElementOverlay element={hovered ?? pinned} selected={null} />
       <div
         ref={elementRef}
         className={`pa-session-panel-float ${isDragging ? 'pa-session-panel-float--dragging' : ''}`}
