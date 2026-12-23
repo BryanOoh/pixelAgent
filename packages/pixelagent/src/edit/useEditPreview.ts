@@ -85,6 +85,8 @@ export function useEditPreview(
     Map<Element, Map<ElementState, StyleChange[]>>
   >(() => new Map());
   const [canUndo, setCanUndo] = useState(false);
+  const pendingRef = useRef(pendingByElement);
+  pendingRef.current = pendingByElement;
 
   const captureFrame = useCallback((): HistoryFrame => {
     const elements = Array.from(touchedRef.current);
@@ -259,8 +261,12 @@ export function useEditPreview(
       elementState === 'normal'
         ? {}
         : readStateRuleDeclarations(selectedElement, elementState);
+    const overlaid: Array<[HTMLElement, string, string]> = [];
     for (const [prop, val] of Object.entries(stateRules)) {
-      for (const el of targets) el.style.setProperty(prop, val);
+      for (const el of targets) {
+        overlaid.push([el, prop, el.style.getPropertyValue(prop)]);
+        el.style.setProperty(prop, val);
+      }
     }
 
     const pendingForState =
@@ -295,6 +301,19 @@ export function useEditPreview(
     clearTailwindStatePreview(Array.from(touchedRef.current));
     applyTailwindStatePreview(targets, elementState);
     touchedRef.current = new Set(targets);
+
+    if (elementState === 'normal') return;
+    return () => {
+      restoreInlineStyles(initialInlineRef.current.filter((s) => targets.includes(s.element)));
+      for (const [el, prop, prior] of overlaid) {
+        if (prior) el.style.setProperty(prop, prior);
+        else el.style.removeProperty(prop);
+      }
+      for (const change of pendingRef.current.get(selectedElement)?.get('normal') ?? []) {
+        if (change.property === 'textContent' || change.property === 'value') continue;
+        for (const el of targets) el.style.setProperty(change.property, change.newValue);
+      }
+    };
     // pendingByElement intentionally omitted — updateProperty applies new
     // edits inline directly, so re-running this effect on every keystroke
     // would just flicker.

@@ -223,4 +223,35 @@ describe('useEditPreview — several elements', () => {
     act(() => result.current.updateProperty('font-size', '12px'));
     expect(result.current.pendingChanges.map((c) => c.property)).toEqual(['textContent']);
   });
+
+  it('takes the state overlay off an element when another one is selected', () => {
+    const style = document.createElement('style');
+    style.textContent = '.hov:hover { opacity: 0.5; cursor: pointer; }';
+    document.head.appendChild(style);
+    const a = document.createElement('button');
+    a.className = 'hov';
+    const b = document.createElement('button');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    rerender({ el: a, scope: 'this-instance', state: 'hover' });
+    act(() => result.current.updateProperty('color', 'rgb(255, 0, 0)'));
+    expect(a.style.opacity).toBe('0.5');
+
+    rerender({ el: b, scope: 'this-instance', state: 'hover' });
+    expect(a.style.opacity).toBe('');
+    expect(a.style.cursor).toBe('');
+    expect(a.style.color).toBe('');
+    expect(a.style.fontSize).toBe('22px');
+
+    rerender({ el: a, scope: 'this-instance', state: 'hover' });
+    expect(a.style.opacity).toBe('0.5');
+    expect(a.style.color).toBe('rgb(255, 0, 0)');
+    expect(result.current.totalPendingCount).toBe(2);
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(a.style.cursor).toBe('');
+    expect(a.style.fontSize).toBe('22px');
+  });
 });
