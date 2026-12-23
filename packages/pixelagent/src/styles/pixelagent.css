@@ -843,6 +843,11 @@
   border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  /* The color over a checkerboard, so translucent and transparent values
+     show as such instead of as whatever sits behind the panel. */
+  background:
+    linear-gradient(var(--pa-swatch), var(--pa-swatch)),
+    repeating-conic-gradient(#b8b8b8 0% 25%, #f2f2f2 0% 50%) 50% / 8px 8px;
 }
 
 .pa-color-field-hex {

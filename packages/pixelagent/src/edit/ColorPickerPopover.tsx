@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Hsv, Rgb } from './colorModel.js';
 import {
@@ -261,7 +261,11 @@ export function ColorPickerPopover({ label, value, onChange, labelAction }: Colo
           setOpen((v) => !v);
         }}
       >
-        <span className="pa-color-field-swatch" style={{ backgroundColor: preview }} aria-hidden="true" />
+        <span
+          className="pa-color-field-swatch"
+          style={{ '--pa-swatch': preview } as CSSProperties}
+          aria-hidden="true"
+        />
         <input
           className="pa-input pa-color-field-hex"
           type="text"
