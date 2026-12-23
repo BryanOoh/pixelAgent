@@ -13,6 +13,8 @@ import {
 } from './reorder';
 
 const SHIFT_MS = 160;
+const SHIFT_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
+const FOLLOW_Z = 2147483000;
 
 interface DragState {
   pointerId: number;
@@ -20,10 +22,24 @@ interface DragState {
   childIndex: number;
   slots: Array<{ x: number; y: number }>;
   recorded: boolean;
+  target: HTMLElement;
+  /** Pointer position inside the dragged item when it was grabbed. */
+  grab: { x: number; y: number };
+  /** Holds the item under the pointer without touching its inline styles; cancel() puts it back. */
+  follow: Animation;
+  offset: { x: number; y: number };
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function followKeyframe(offset: { x: number; y: number }): Keyframe {
+  return { translate: `${offset.x}px ${offset.y}px`, zIndex: FOLLOW_Z };
 }
 
 function slideFromPreviousSpot(elements: HTMLElement[], before: DOMRect[]): Animation[] {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return [];
+  if (prefersReducedMotion()) return [];
   return elements.flatMap((element, index) => {
     const after = element.getBoundingClientRect();
     const dx = before[index].left - after.left;
@@ -32,7 +48,7 @@ function slideFromPreviousSpot(elements: HTMLElement[], before: DOMRect[]): Anim
     return [
       element.animate(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-        { duration: SHIFT_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+        { duration: SHIFT_MS, easing: SHIFT_EASING }
       ),
     ];
   });
@@ -99,7 +115,13 @@ export function useReorder(
     (e: PointerEvent) => {
       if (e.button !== 0 || !target?.parentElement) return;
       const reorder = reorderFor(target.parentElement);
+      const grabbed = target.getBoundingClientRect();
+      const offset = { x: 0, y: 0 };
       dragRef.current = {
+        target,
+        grab: { x: e.clientX - grabbed.left, y: e.clientY - grabbed.top },
+        follow: target.animate([followKeyframe(offset)], { duration: 0, fill: 'forwards' }),
+        offset,
         pointerId: e.pointerId,
         reorder,
         childIndex: reorder.children.indexOf(target),
@@ -120,17 +142,48 @@ export function useReorder(
     (e: PointerEvent) => {
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
-      const slot = nearestSlot({ x: e.clientX, y: e.clientY }, drag.slots);
+      const left = e.clientX - drag.grab.x;
+      const top = e.clientY - drag.grab.y;
+      const size = drag.target.getBoundingClientRect();
+      const slot = nearestSlot(
+        { x: left + size.width / 2, y: top + size.height / 2 },
+        drag.slots
+      );
       if (place(drag.reorder, drag.childIndex, slot, !drag.recorded)) drag.recorded = true;
+      const shown = drag.target.getBoundingClientRect();
+      drag.offset = {
+        x: left - (shown.left - drag.offset.x),
+        y: top - (shown.top - drag.offset.y),
+      };
+      (drag.follow.effect as KeyframeEffect).setKeyframes([followKeyframe(drag.offset)]);
+      bump();
     },
-    [place]
+    [place, bump]
   );
 
-  const onPointerUp = useCallback((e: PointerEvent) => {
-    if (dragRef.current?.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    setIsDragging(false);
-  }, []);
+  const onPointerUp = useCallback(
+    (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (drag?.pointerId !== e.pointerId) return;
+      dragRef.current = null;
+      setIsDragging(false);
+      drag.follow.cancel();
+      if (prefersReducedMotion()) {
+        bump();
+        return;
+      }
+      const settle = drag.target.animate(
+        [followKeyframe(drag.offset), followKeyframe({ x: 0, y: 0 })],
+        { duration: SHIFT_MS, easing: SHIFT_EASING }
+      );
+      const track = () => {
+        bump();
+        if (settle.playState === 'running') requestAnimationFrame(track);
+      };
+      track();
+    },
+    [bump]
+  );
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -160,6 +213,7 @@ export function useReorder(
   useEffect(() => {
     const pending = pendingRef.current;
     return () => {
+      dragRef.current?.follow.cancel();
       for (const reorder of pending.values()) restoreOrder(reorder);
     };
   }, []);
