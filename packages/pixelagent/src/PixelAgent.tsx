@@ -17,11 +17,14 @@ import {
   countElementInstances,
   getScopeSelector,
   getElementsInArea,
+  getPreviewTargets,
   readReactSource,
 } from '@pixelagent/shared';
 import { buildHandoff } from './edit/buildHandoff';
 import { EditPanel } from './edit/EditPanel';
 import { submitApply } from './edit/submitApply';
+import { useVerifyPastedHandoff, type HandoffVerdict } from './edit/useVerifyPastedHandoff';
+import { summarizeChecks, verifyAfterApply, type VerifyEdit } from './edit/verifyApply';
 import { AnnotationPopover } from './annotate/AnnotationPopover';
 import { AreaSelectOverlay } from './annotate/AreaSelectOverlay';
 import { buildAnnotationEntry } from './annotate/buildAnnotationEntry';
@@ -92,6 +95,7 @@ export interface PixelAgentProps {
 }
 
 const AUTO_APPLY_PATH = '/__pixelagent/apply';
+const VERIFY_STATUS_MS = 10_000;
 const RUNTIME_STYLE_ELEMENT_ID = 'pixelagent-runtime-styles';
 let runtimeClassCounter = 0;
 const runtimeClassByElement = new WeakMap<Element, string>();
@@ -236,22 +240,31 @@ export function PixelAgent({
   );
   const [elementState, setElementState] = useState<ElementState>('normal');
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [copyStatusDetail, setCopyStatusDetail] = useState<string | null>(null);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [copyAllFrom, setCopyAllFrom] = useState<'toolbar' | 'session' | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const copyStatusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showCopyStatus = useCallback(
-    (message: string, options?: { entryId?: string; copyAllFrom?: 'toolbar' | 'session' }) => {
+    (
+      message: string,
+      options?: { entryId?: string; copyAllFrom?: 'toolbar' | 'session'; detail?: string }
+    ) => {
       if (copyStatusTimer.current) clearTimeout(copyStatusTimer.current);
       setCopyStatus(message);
+      setCopyStatusDetail(options?.detail ?? null);
       setCopiedEntryId(options?.entryId ?? null);
       setCopyAllFrom(options?.copyAllFrom ?? null);
-      copyStatusTimer.current = setTimeout(() => {
-        setCopyStatus(null);
-        setCopiedEntryId(null);
-        setCopyAllFrom(null);
-      }, 2500);
+      copyStatusTimer.current = setTimeout(
+        () => {
+          setCopyStatus(null);
+          setCopyStatusDetail(null);
+          setCopiedEntryId(null);
+          setCopyAllFrom(null);
+        },
+        options?.detail ? VERIFY_STATUS_MS : 2500
+      );
     },
     []
   );
@@ -452,7 +465,7 @@ export function PixelAgent({
   const handleApply = useCallback(
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>
-    ): Promise<{ applied: boolean; skipRevert?: boolean }> => {
+    ): Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }> => {
       const entries: Array<[Element, ElementState, ApplyPayload['changes']]> = [];
       for (const [element, stateMap] of pendingByElement) {
         for (const [state, changes] of stateMap) {
@@ -491,6 +504,7 @@ export function PixelAgent({
 
       const effectiveEndpoint = applyEndpoint ?? autoEndpoint ?? undefined;
       const results = [];
+      const applied: VerifyEdit[] = [];
       for (const [element, state, changes] of entries) {
         const source = readReactSource(element);
         const payload: ApplyPayload = {
@@ -503,6 +517,12 @@ export function PixelAgent({
           stylingSystem: detectStylingSystem(element),
           changes,
         };
+        applied.push({
+          elementSelector: payload.elementSelector,
+          state,
+          changes,
+          elements: getPreviewTargets(element, targetScope),
+        });
         results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
       }
 
@@ -521,7 +541,22 @@ export function PixelAgent({
           console.warn(`[pixelagent] Apply #${i} reported no changes:`, r.result);
       });
 
-      return { applied: allApplied };
+      if (!allApplied) return { applied: false };
+
+      const afterRevert = () => {
+        void verifyAfterApply(applied).then((checks) => {
+          const { total, mismatched, notChecked, detail } = summarizeChecks(checks);
+          if (mismatched === 0 && notChecked === 0) return;
+          console.warn(`[pixelagent] Apply verification:\n${detail}`);
+          showCopyStatus(
+            mismatched > 0
+              ? `${mismatched} of ${total} did not match`
+              : `Change applied, ${notChecked} not checked`,
+            { detail }
+          );
+        });
+      };
+      return { applied: true, afterRevert };
     },
     [
       targetScope,
@@ -533,6 +568,18 @@ export function PixelAgent({
       handoff,
       copyHandoff,
     ]
+  );
+
+  const showHandoffVerdict = useCallback(
+    ({ message, detail }: HandoffVerdict) => {
+      if (detail) console.warn(`[pixelagent] Handoff verification:\n${detail}`);
+      showCopyStatus(message, { detail });
+    },
+    [showCopyStatus]
+  );
+  useVerifyPastedHandoff(
+    active && mode === 'edit' && !selectedElement && !handoff && !runtimeStateStyles,
+    showHandoffVerdict
   );
 
   const activateMode = (nextMode: PixelAgentMode) => {
@@ -631,6 +678,7 @@ export function PixelAgent({
           onElementStateChange={setElementState}
           onApply={handleApply}
           applyStatus={mode === 'edit' ? copyStatus : null}
+          applyStatusDetail={copyStatusDetail}
           isToolbarTarget={isPixelAgentElement}
           handoff={handoff}
         />

@@ -56,8 +56,9 @@ interface EditPanelProps {
   onElementStateChange: (state: ElementState) => void;
   onApply: (
     pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>
-  ) => Promise<{ applied: boolean; skipRevert?: boolean }>;
+  ) => Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }>;
   applyStatus: string | null;
+  applyStatusDetail?: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
   handoff?: boolean;
@@ -74,6 +75,7 @@ export function EditPanel({
   onElementStateChange,
   onApply,
   applyStatus,
+  applyStatusDetail,
   isToolbarTarget,
   onPreviewApi,
   handoff,
@@ -181,6 +183,7 @@ export function EditPanel({
     // so reverting would erase the applied edit. The file-patch path needs
     // the revert so the patched source/sidecar takes over rendering.
     if (!result.skipRevert) revertPreviews();
+    result.afterRevert?.();
   };
 
   const source = selectedElement ? readReactSource(selectedElement) : null;
@@ -378,8 +381,9 @@ export function EditPanel({
         {applyStatus ? (
           <span
             role="status"
+            title={applyStatusDetail ?? undefined}
             className={`pa-edit-rail-status pa-edit-rail-status--${flyoutSide} pa-change-count ${
-              /fail/i.test(applyStatus) ? 'pa-change-count--error' : 'pa-change-count--success'
+              /fail|not match/i.test(applyStatus) ? 'pa-change-count--error' : 'pa-change-count--success'
             }`}
           >
             {applyStatus}
