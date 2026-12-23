@@ -6,6 +6,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { formatHandoffPrBody } from '@pixelagent/shared';
 import { resolve } from 'node:path';
 import { applyHandoff } from './apply-handoff.js';
 import { applyVisualDiff, getDesignTokens, resolveElement } from './tools.js';
@@ -31,6 +32,18 @@ const ApplyPayloadSchema = z.object({
 
 const HandoffSchema = z.object({
   edits: z.array(ApplyPayloadSchema.extend({ tagName: z.string() })),
+});
+
+const HandoffPrBodySchema = z.object({
+  handoff: HandoffSchema.extend({
+    url: z.string(),
+    viewport: z.object({ width: z.number(), height: z.number() }),
+    commit: z.string().optional(),
+    annotations: z.array(z.object({ selector: z.string(), note: z.string() }).passthrough()),
+  }).passthrough(),
+  results: z.array(
+    z.object({ index: z.number(), ok: z.boolean(), error: z.string().optional() }).passthrough()
+  ),
 });
 
 const server = new Server(
@@ -68,6 +81,25 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           },
         },
         required: ['handoff'],
+      },
+    },
+    {
+      name: 'handoff_pr_body',
+      description:
+        'Build a pull request body in markdown from a PixelAgent handoff and the results apply_handoff returned for it. Reads and writes no files and runs no commands.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          handoff: {
+            type: 'object',
+            description: 'The same json object that was passed to apply_handoff',
+          },
+          results: {
+            type: 'array',
+            description: 'The results array apply_handoff returned, unchanged',
+          },
+        },
+        required: ['handoff', 'results'],
       },
     },
     {
@@ -116,6 +148,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await applyHandoff(PROJECT_ROOT, handoff);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'handoff_pr_body': {
+        const { handoff, results } = HandoffPrBodySchema.parse(args);
+        return {
+          content: [{ type: 'text', text: formatHandoffPrBody(handoff, results) }],
         };
       }
 
