@@ -167,3 +167,33 @@ describe('useEditPreview — text', () => {
     expect(b.textContent).toBe('Two');
   });
 });
+
+describe('useEditPreview — several elements', () => {
+  it('revertPreviews reverts every edited element, not only the selected one', () => {
+    const a = document.createElement('p');
+    a.textContent = 'First';
+    const b = document.createElement('button');
+    b.style.fontSize = '12px';
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-weight', '700'));
+    act(() => result.current.updateText('Changed'));
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '30px'));
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    expect(result.current.totalPendingCount).toBe(3);
+
+    act(() => {
+      result.current.clearAllPending();
+      result.current.revertPreviews();
+    });
+
+    expect(a.style.fontWeight).toBe('');
+    expect(a.textContent).toBe('First');
+    expect(b.style.fontSize).toBe('12px');
+  });
+});

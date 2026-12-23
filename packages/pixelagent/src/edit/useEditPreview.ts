@@ -181,7 +181,10 @@ export function useEditPreview(
     const targets = getPreviewTargets(selectedElement, targetScope);
     targetsRef.current = targets;
     touchedRef.current = new Set(targets);
-    initialInlineRef.current = captureInlineStyles(targets, [...STYLE_PROP_KEYS]);
+    const kept = pendingByElement.size > 0 ? initialInlineRef.current : [];
+    const known = new Set(kept.map((s) => s.element));
+    const fresh = targets.filter((el) => !known.has(el));
+    initialInlineRef.current = [...kept, ...captureInlineStyles(fresh, [...STYLE_PROP_KEYS])];
     undoStackRef.current = [];
     setCanUndo(false);
 
@@ -194,10 +197,16 @@ export function useEditPreview(
     setTextValue(textInfo.value);
     setOriginalText(textInfo.value);
     const textKindAtSelect = textInfo.kind;
-    initialTextRef.current =
-      textKindAtSelect !== 'none'
-        ? targets.map((el) => captureTextSnapshot(el, textKindAtSelect))
-        : [];
+    const keptText = pendingByElement.size > 0 ? initialTextRef.current : [];
+    const knownText = new Set(keptText.map((s) => s.element));
+    initialTextRef.current = [
+      ...keptText,
+      ...(textKindAtSelect !== 'none'
+        ? targets
+            .filter((el) => !knownText.has(el))
+            .map((el) => captureTextSnapshot(el, textKindAtSelect))
+        : []),
+    ];
 
     // Intentionally NOT clearing pendingByElement on element switch — pending
     // edits on other elements stay tracked so the badge accumulates across
@@ -366,9 +375,16 @@ export function useEditPreview(
     }
   }, [selectedElement]);
 
-  const reset = useCallback(() => {
+  const revertPreviews = useCallback(() => {
     restoreInlineStyles(initialInlineRef.current);
     for (const snap of initialTextRef.current) restoreTextSnapshot(snap);
+    const current = (s: { element: HTMLElement }) => targetsRef.current.includes(s.element);
+    initialInlineRef.current = initialInlineRef.current.filter(current);
+    initialTextRef.current = initialTextRef.current.filter(current);
+  }, []);
+
+  const reset = useCallback(() => {
+    revertPreviews();
     undoStackRef.current = [];
     setCanUndo(false);
     setPendingByElement(new Map());
@@ -377,12 +393,7 @@ export function useEditPreview(
       const textInfo = getEditableTextInfo(selectedElement);
       setTextValue(textInfo.value);
     }
-  }, [selectedElement]);
-
-  const revertPreviews = useCallback(() => {
-    restoreInlineStyles(initialInlineRef.current);
-    for (const snap of initialTextRef.current) restoreTextSnapshot(snap);
-  }, []);
+  }, [selectedElement, revertPreviews]);
 
   const clearPreviews = useCallback(() => {
     revertPreviews();
