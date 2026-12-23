@@ -408,8 +408,12 @@ body {
 
 @media (min-width: 900px) {
   .site-skills {
-    grid-template-columns: 1fr 1.1fr;
+    grid-template-columns: 1.1fr 1fr;
     gap: var(--space-4xl);
+  }
+
+  .site-terminal {
+    order: -1;
   }
 }
 
@@ -457,6 +461,7 @@ body {
 }
 
 .site-terminal {
+  scroll-margin-top: 96px;
   border-radius: var(--radius-sm);
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
@@ -506,15 +511,30 @@ body {
   color: var(--color-text-subtlest);
 }
 
-.site-terminal-progress {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--color-text-disabled);
-}
-
 .site-terminal-body {
   padding: var(--space-lg);
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.site-terminal-entry + .site-terminal-entry {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-border);
+}
+
+.site-terminal-steps {
+  margin: 0;
+  padding-left: var(--space-xl);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--color-text-subtlest);
+}
+
+.site-terminal-steps strong {
+  font-weight: 400;
+  color: var(--color-text);
 }
 
 .site-terminal-prompt {
@@ -551,12 +571,17 @@ body {
   background: #60a5fa;
 }
 
+.site-status-dot--red {
+  background: #ff5f57;
+}
+
 .site-status-dot--amber {
   background: var(--color-background-brand-bold);
 }
 
 .site-terminal-code {
-  margin: var(--space-md) 0 0;
+  margin: var(--space-md) 0;
+  color: var(--color-text-subtle);
   padding: var(--space-md);
   border-radius: var(--radius-sm);
   background: var(--color-background-neutral);
@@ -569,41 +594,6 @@ body {
 .site-terminal-code code {
   display: block;
   white-space: pre;
-}
-
-.tok-keyword {
-  color: var(--code-keyword);
-}
-
-.tok-type {
-  color: #fcd34d;
-}
-
-.tok-fn {
-  color: #86efac;
-}
-
-.tok-string {
-  color: var(--code-string);
-}
-
-.tok-number {
-  color: #fdba74;
-}
-
-.tok-plain {
-  color: var(--color-text-subtle);
-}
-
-.tok-line-highlight {
-  display: block;
-  margin: 0 -12px;
-  padding: 0 12px;
-  background: var(--code-highlight);
-}
-
-.tok-comment {
-  color: var(--color-text-disabled);
 }
 
 .site-terminal-status {

@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PixelAgent } from 'pixelagent';
+import { PixelAgent, type ApplyPayload, type ApplyVisualDiffResult } from 'pixelagent';
 import './app.css';
 
 const INSTALL_CMD = 'npx pixelagent setup';
 const THEME_STORAGE_KEY = 'pixelagent-demo-theme';
+const APPLY_ENDPOINT = '/__pixelagent/apply';
+const DOCS_URL = 'https://github.com/BryanOoh/pixelAgent#readme';
 
 type Theme = 'dark' | 'light';
+
+interface ApplyRecord {
+  payload: ApplyPayload;
+  result: ApplyVisualDiffResult & { error?: string };
+}
 
 const SKILLS = [
   'Click any element to capture selector, source context, and a structured note',
@@ -36,6 +43,19 @@ export function App() {
 
   const toggleTheme = useCallback(() => {
     setTheme((current) => (current === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const [applies, setApplies] = useState<ApplyRecord[]>([]);
+
+  const recordApply = useCallback(async (payload: ApplyPayload) => {
+    const res = await fetch(APPLY_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payload }),
+    });
+    const result = (await res.json()) as ApplyRecord['result'];
+    setApplies((current) => [{ payload, result }, ...current]);
+    return result;
   }, []);
 
   const copyInstall = useCallback(async () => {
@@ -130,13 +150,13 @@ export function App() {
           </div>
 
           <div className="site-hero-ctas">
-            <button type="button" className="site-btn site-btn-primary">
+            <a href={DOCS_URL} className="site-btn site-btn-primary">
               Read docs
               <span aria-hidden="true">&rsaquo;</span>
-            </button>
-            <button type="button" className="site-btn site-btn-outline">
-              Open demo
-            </button>
+            </a>
+            <a href="#output" className="site-btn site-btn-outline">
+              Try it below
+            </a>
           </div>
         </section>
 
@@ -162,50 +182,64 @@ export function App() {
             </ul>
           </div>
 
-          <div className="site-terminal" aria-label="Terminal preview">
+          <div id="output" className="site-terminal" aria-label="What your agent receives">
             <div className="site-terminal-chrome">
               <div className="site-terminal-dots">
                 <span className="site-terminal-dot site-terminal-dot--red" />
                 <span className="site-terminal-dot site-terminal-dot--yellow" />
                 <span className="site-terminal-dot site-terminal-dot--green" />
               </div>
-              <span className="site-terminal-path">pixelAgent/packages/demo</span>
-              <span className="site-terminal-progress">12.04%</span>
+              <span className="site-terminal-path">what your agent receives</span>
             </div>
 
-            <div className="site-terminal-body">
-              <p className="site-terminal-prompt">&gt; /tune-glass-blur</p>
-
-              <p className="site-terminal-log">
-                <StatusDot color="blue" />
-                Thought for 1.8s
-              </p>
-
-              <p className="site-terminal-log">
-                <StatusDot color="amber" />
-                Edit <span className="site-terminal-file">src/glass/GlassSurface.tsx</span>
-              </p>
-
-              <pre className="site-terminal-code">
-                <code>
-                  <span className="tok-keyword">const</span>{' '}
-                  <span className="tok-plain">frost = </span>
-                  <span className="tok-string">'blur(4px) saturate(130%)'</span>
-                  <span className="tok-plain">;</span>
-                  {'\n'}
-                  <span className="tok-line-highlight">
-                    <span className="tok-plain">backdropFilter: </span>
-                    <span className="tok-string">{`\${frost} url(#\${filterId})`}</span>
-                    <span className="tok-plain">,</span>
-                  </span>
-                  {'\n'}
-                  <span className="tok-comment">// refraction + frosted backdrop</span>
-                </code>
-              </pre>
+            <div className="site-terminal-body" aria-live="polite">
+              {applies.length === 0 ? (
+                <>
+                  <p className="site-terminal-prompt">&gt; waiting for your first Apply</p>
+                  <ol className="site-terminal-steps">
+                    <li>
+                      Click <strong>Edit</strong> in the toolbar at the bottom
+                    </li>
+                    <li>Click anything on this page and change a style</li>
+                    <li>
+                      Press <strong>Apply</strong> — the payload and the patched file show up here
+                    </li>
+                  </ol>
+                </>
+              ) : (
+                applies.map(({ payload, result }, index) => {
+                  const json = JSON.stringify(payload, null, 2);
+                  return (
+                    <div className="site-terminal-entry" key={applies.length - index}>
+                      <p className="site-terminal-prompt">&gt; apply_visual_diff</p>
+                      <p className="site-terminal-log">
+                        <StatusDot color="blue" />
+                        1 payload · {payload.changes.length}{' '}
+                        {payload.changes.length === 1 ? 'change' : 'changes'} · {json.length} chars
+                      </p>
+                      <pre className="site-terminal-code">
+                        <code>{json}</code>
+                      </pre>
+                      <p className="site-terminal-log">
+                        <StatusDot color={result.success ? 'amber' : 'red'} />
+                        {result.success ? (
+                          <>
+                            Patched <span className="site-terminal-file">{result.patchedFile}</span>
+                            {result.linesChanged.length > 0 &&
+                              ` · line ${result.linesChanged.join(', ')}`}
+                          </>
+                        ) : (
+                          <>Not applied{result.error ? ` — ${result.error}` : ''}</>
+                        )}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
             </div>
 
             <div className="site-terminal-status">
-              pixelagent <span aria-hidden="true">&bull;</span> edit-mode
+              pixelagent <span aria-hidden="true">&bull;</span> {applies.length} applied
             </div>
           </div>
         </section>
@@ -215,12 +249,13 @@ export function App() {
         hostTheme={theme}
         onHostThemeChange={setTheme}
         ui={{ chromeMode: 'auto' }}
+        onApply={recordApply}
       />
     </div>
   );
 }
 
-function StatusDot({ color }: { color: 'blue' | 'amber' }) {
+function StatusDot({ color }: { color: 'blue' | 'amber' | 'red' }) {
   return <span className={`site-status-dot site-status-dot--${color}`} aria-hidden="true" />;
 }
 
