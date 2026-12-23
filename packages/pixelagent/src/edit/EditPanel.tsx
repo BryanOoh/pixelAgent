@@ -100,7 +100,7 @@ export function EditPanel({
     revertPreviews,
   } = useEditPreview(selectedElement, targetScope, elementState);
 
-  const reorder = useReorder(selectedElement, !!handoff, pushUndo);
+  const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
   const totalPendingCount = stylePendingCount + reorder.pending.length;
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({

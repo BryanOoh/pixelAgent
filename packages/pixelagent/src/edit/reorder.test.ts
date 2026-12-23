@@ -181,7 +181,7 @@ it('undoes a reorder one step at a time through the edit undo stack', () => {
   const [a, b, c] = Array.from(ul.children) as HTMLElement[];
   const { result } = renderHook(() => {
     const preview = useEditPreview(a, 'this-instance', 'normal');
-    return { preview, reorder: useReorder(a, true, preview.pushUndo) };
+    return { preview, reorder: useReorder(a, true, preview.pushUndo, () => {}) };
   });
   const press = () =>
     act(() =>

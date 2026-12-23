@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import {
   applyOrder,
   hitItem,
@@ -65,7 +66,8 @@ function slideFromPreviousSpot(elements: HTMLElement[], before: DOMRect[]): Anim
 export function useReorder(
   selectedElement: Element | null,
   enabled: boolean,
-  pushUndo: (revert: () => void) => void
+  pushUndo: (revert: () => void) => void,
+  onSelect: (element: Element) => void
 ) {
   const pendingRef = useRef(new Map<Element, PendingReorder>());
   const dragRef = useRef<DragState | null>(null);
@@ -222,12 +224,17 @@ export function useReorder(
     };
   }, []);
 
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
   const row = target?.parentElement ?? null;
   useEffect(() => {
     if (!row) return;
     const onDown = (e: globalThis.PointerEvent) => {
       const item = reorderFor(row).children.find((child) => child.contains(e.target as Node));
-      if (item) dragHandlersRef.current.begin(item, e);
+      if (!item) return;
+      flushSync(() => onSelectRef.current(e.target as Element));
+      dragHandlersRef.current.begin(item, e);
     };
     const noNativeDrag = (e: Event) => e.preventDefault();
     row.addEventListener('pointerdown', onDown, true);
