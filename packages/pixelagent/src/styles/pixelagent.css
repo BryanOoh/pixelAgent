@@ -58,6 +58,45 @@
     0 0 20px rgba(99, 102, 241, 0.15);
 }
 
+.pa-reorder-handle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  color: #fff;
+  background: rgb(99, 102, 241);
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.pa-reorder-handle .pa-edit-panel-grip {
+  grid-template-columns: repeat(3, 3px);
+  gap: 2px;
+}
+
+.pa-reorder-handle .pa-edit-panel-grip span {
+  width: 3px;
+  height: 3px;
+}
+
+.pa-reorder-handle--dragging {
+  cursor: grabbing;
+}
+
+.pa-reorder-handle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
 /* Sibling instances in “all instances” scope (clicked one uses --primary). */
 .pa-highlight-scope {
   background: rgba(99, 102, 241, 0.16);

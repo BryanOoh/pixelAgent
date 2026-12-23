@@ -13,6 +13,13 @@ const SKILLS = [
   'One batch diff to your agent or MCP — no screenshots, no guesswork',
 ];
 
+const PHOTOS = [
+  { src: '/photos/harbor.svg', alt: 'Harbor at dusk' },
+  { src: '/photos/ridge.svg', alt: 'Ridge line' },
+  { src: '/photos/dunes.svg?w=640', alt: '' },
+  { src: '/photos/glacier.svg', alt: 'Glacier' },
+];
+
 const NAV_LINKS = ['Work', 'Writing', 'Lab', 'About', 'Contact'];
 
 function readStoredTheme(): Theme {
@@ -207,6 +214,33 @@ export function App() {
             <div className="site-terminal-status">
               pixelagent <span aria-hidden="true">&bull;</span> edit-mode
             </div>
+          </div>
+        </section>
+
+        <hr className="site-divider" aria-hidden="true" />
+
+        <section className="site-gallery">
+          <ul className="site-photos">
+            {PHOTOS.map((photo) => (
+              <li key={photo.src}>
+                <img src={photo.src} alt={photo.alt} />
+              </li>
+            ))}
+          </ul>
+
+          <div className="site-cards">
+            <article className="site-card">
+              <h3>Annotate</h3>
+              <p>Click an element and leave a note for your agent.</p>
+            </article>
+            <article className="site-card">
+              <h3>Edit</h3>
+              <p>Tune type, spacing and color on the live page.</p>
+            </article>
+            <article className="site-card">
+              <h3>Hand off</h3>
+              <p>Send one bundle with every change and note.</p>
+            </article>
           </div>
         </section>
       </main>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getElementDisplayLabel } from '@pixelagent/shared';
 
 interface ElementOverlayProps {
@@ -7,6 +7,10 @@ interface ElementOverlayProps {
   multiSelected?: Element[];
   /** Which element was clicked (stronger ring when multiple are selected). */
   primarySelected?: Element | null;
+  /** Rendered inside the primary outline, e.g. a drag handle. */
+  primaryAction?: ReactNode;
+  /** Change it to re-measure after the page moved elements without a scroll or resize. */
+  layoutVersion?: number;
 }
 
 export function ElementOverlay({
@@ -14,6 +18,8 @@ export function ElementOverlay({
   selected,
   multiSelected = [],
   primarySelected = null,
+  primaryAction,
+  layoutVersion,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<
     Array<{ rect: DOMRect; label: string; isSelected: boolean; isPrimary: boolean }>
@@ -67,7 +73,7 @@ export function ElementOverlay({
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
     };
-  }, [element, selected, multiSelected, primary]);
+  }, [element, selected, multiSelected, primary, layoutVersion]);
 
   if (highlights.length === 0) return null;
 
@@ -96,7 +102,9 @@ export function ElementOverlay({
             width: item.rect.width,
             height: item.rect.height,
           }}
-        />
+        >
+          {item.isPrimary ? primaryAction : null}
+        </div>
       ))}
       <div
         className="pa-tooltip"

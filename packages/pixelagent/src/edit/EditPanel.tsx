@@ -31,8 +31,10 @@ import {
   type EditSectionId,
 } from './editSectionDefaults.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
+import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
+import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -55,7 +57,8 @@ interface EditPanelProps {
   elementState: ElementState;
   onElementStateChange: (state: ElementState) => void;
   onApply: (
-    pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>
+    pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>,
+    reorders: PendingReorder[]
   ) => Promise<{ applied: boolean; skipRevert?: boolean }>;
   applyStatus: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
@@ -84,7 +87,7 @@ export function EditPanel({
     textValue,
     pendingChanges,
     pendingByElement,
-    totalPendingCount,
+    totalPendingCount: stylePendingCount,
     clearAllPending,
     canUndo,
     updateProperty,
@@ -95,6 +98,9 @@ export function EditPanel({
     clearPreviews,
     revertPreviews,
   } = useEditPreview(selectedElement, targetScope, elementState);
+
+  const reorder = useReorder(selectedElement, !!handoff);
+  const totalPendingCount = stylePendingCount + reorder.pending.length;
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -174,7 +180,7 @@ export function EditPanel({
 
   const handleApply = async () => {
     if (totalPendingCount === 0) return;
-    const result = await onApply(pendingByElement);
+    const result = await onApply(pendingByElement, reorder.pending);
     if (!result.applied) return;
     clearAllPending();
     // Runtime mode commits the inline preview as the final resting style,
@@ -222,6 +228,22 @@ export function EditPanel({
         selected={selectedElement}
         multiSelected={scopeMatchedElements}
         primarySelected={selectedElement}
+        layoutVersion={reorder.layoutVersion}
+        primaryAction={
+          reorder.canReorder ? (
+            <button
+              type="button"
+              className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+              aria-label="Drag to reorder"
+              title="Drag to reorder"
+              {...reorder.handleProps}
+            >
+              <span className="pa-edit-panel-grip" aria-hidden="true">
+                <span /><span /><span /><span /><span /><span />
+              </span>
+            </button>
+          ) : null
+        }
       />
 
       <div
@@ -285,8 +307,11 @@ export function EditPanel({
               className="pa-edit-rail-btn"
               aria-label="Reset"
               title="Reset"
-              onClick={reset}
-              disabled={pendingChanges.length === 0}
+              onClick={() => {
+                reset();
+                reorder.reset();
+              }}
+              disabled={pendingChanges.length === 0 && reorder.pending.length === 0}
             >
               <IconReset />
             </GlassButton>

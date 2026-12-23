@@ -12,11 +12,13 @@ import {
   getSourceTagName,
   readReactSource,
 } from '@pixelagent/shared';
+import { describeReorder, type PendingReorder } from './reorder';
 
 export function buildHandoff(
   pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>,
   annotations: AnnotationEntry[],
-  targetScope: TargetScope
+  targetScope: TargetScope,
+  pendingReorders: PendingReorder[] = []
 ): Handoff | null {
   const edits: HandoffEdit[] = [];
   for (const [element, stateMap] of pendingByElement) {
@@ -37,7 +39,9 @@ export function buildHandoff(
     }
   }
 
-  if (edits.length === 0 && annotations.length === 0) return null;
+  const reorders = pendingReorders.map(describeReorder);
+
+  if (edits.length === 0 && reorders.length === 0 && annotations.length === 0) return null;
 
   const commit = document
     .querySelector('meta[name="pixelagent-commit"]')
@@ -51,6 +55,7 @@ export function buildHandoff(
     ...(commit ? { commit } : {}),
     createdAt: Date.now(),
     edits,
+    ...(reorders.length > 0 ? { reorders } : {}),
     annotations,
   };
 }

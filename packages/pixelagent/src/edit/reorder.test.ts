@@ -1,0 +1,118 @@
+/** @vitest-environment jsdom */
+import { afterEach, expect, it } from 'vitest';
+import {
+  applyOrder,
+  describeReorder,
+  isIdentity,
+  itemLabel,
+  moveItem,
+  nearestSlot,
+  reorderTarget,
+  restoreOrder,
+  startReorder,
+} from './reorder';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+function row(html: string, display = 'flex'): HTMLElement {
+  document.body.innerHTML = `<ul style="display:${display}">${html}</ul>`;
+  return document.body.firstElementChild as HTMLElement;
+}
+
+it('moves one item and shifts the ones it passes', () => {
+  expect(moveItem([0, 1, 2, 3], 0, 2)).toEqual([1, 2, 0, 3]);
+  expect(moveItem([1, 2, 0, 3], 2, 0)).toEqual([0, 1, 2, 3]);
+  expect(isIdentity(moveItem([0, 1, 2], 2, 0))).toBe(false);
+  expect(isIdentity([0, 1, 2])).toBe(true);
+});
+
+it('picks the slot whose centre is closest to the pointer', () => {
+  const slots = [
+    { x: 50, y: 20 },
+    { x: 150, y: 20 },
+    { x: 50, y: 120 },
+  ];
+  expect(nearestSlot({ x: 140, y: 30 }, slots)).toBe(1);
+  expect(nearestSlot({ x: 60, y: 90 }, slots)).toBe(2);
+});
+
+it('previews with inline order and puts back exactly what was there', () => {
+  const ul = row('<li>a</li><li style="order: 5; color: red">b</li><li>c</li>');
+  const [a, b, c] = Array.from(ul.children) as HTMLElement[];
+
+  const reorder = startReorder(ul);
+  expect(reorder.children).toEqual([a, c, b]);
+
+  reorder.order = moveItem(reorder.order, 2, 0);
+  applyOrder(reorder);
+  expect([b, a, c].map((el) => el.style.order)).toEqual(['0', '1', '2']);
+  expect(Array.from(ul.children)).toEqual([a, b, c]);
+
+  restoreOrder(reorder);
+  expect(a.hasAttribute('style')).toBe(false);
+  expect(b.getAttribute('style')).toBe('order: 5; color: red;');
+  expect(c.hasAttribute('style')).toBe(false);
+});
+
+it('offers a drag only inside a flex or grid parent with a sibling', () => {
+  const ul = row('<li id="one"><a><img id="pic" alt=""></a></li><li>two</li>');
+  expect(reorderTarget(ul.querySelector('#one')!)?.id).toBe('one');
+  expect(reorderTarget(ul.querySelector('#pic')!)?.id).toBe('one');
+
+  expect(reorderTarget(row('<li>only</li>').firstElementChild!)).toBeNull();
+  expect(reorderTarget(row('<li>a</li><li>b</li>', 'block').firstElementChild!)).toBeNull();
+});
+
+it('never treats PixelAgent UI as a sibling', () => {
+  const ul = row('<li>a</li><div data-pixelagent-root><span id="own">x</span></div>');
+  expect(reorderTarget(ul.firstElementChild!)).toBeNull();
+  expect(reorderTarget(ul.querySelector('#own')!)).toBeNull();
+});
+
+it('labels an item by alt, then file name, then text, then selector', () => {
+  const ul = row(
+    '<li><img alt="Harbor at dusk" src="/a.jpg"></li>' +
+      '<li><img src="https://cdn.example.com/photos/ridge.jpg?token=secret&w=800"></li>' +
+      `<li>  ${'Long caption '.repeat(6)}</li>` +
+      '<li class="spacer"></li>' +
+      '<li><img src="data:image/png;base64,AAAA"></li>'
+  );
+  const labels = Array.from(ul.children).map(itemLabel);
+  expect(labels[0]).toBe('Harbor at dusk');
+  expect(labels[1]).toBe('ridge.jpg');
+  expect(labels[2]).toBe('Long caption Long caption Long caption L');
+  expect(labels[3]).toContain('li.spacer');
+  expect(labels[4]).not.toContain('AAAA');
+});
+
+it('describes a reorder with both indexes and flags one shared source line', () => {
+  const mapped = row(
+    '<li data-pa-src="src/App.tsx:12">A</li><li data-pa-src="src/App.tsx:12">B</li><li data-pa-src="src/App.tsx:12">C</li>'
+  );
+  mapped.className = 'photos';
+  mapped.setAttribute('data-pa-src', 'src/App.tsx:10');
+  const reorder = startReorder(mapped);
+  reorder.order = moveItem(reorder.order, 2, 0);
+
+  const described = describeReorder(reorder);
+  expect(described).toMatchObject({
+    parentSelector: expect.stringContaining('ul.photos'),
+    tagName: 'ul',
+    sourceFile: 'src/App.tsx',
+    lineNumber: 10,
+    sharedSource: true,
+  });
+  expect(described.items.map((i) => [i.label, i.index, i.newIndex, i.lineNumber])).toEqual([
+    ['A', 0, 1, 12],
+    ['B', 1, 2, 12],
+    ['C', 2, 0, 12],
+  ]);
+
+  const handWritten = row(
+    '<li data-pa-src="src/App.tsx:20">A</li><li data-pa-src="src/App.tsx:21">B</li>'
+  );
+  expect(describeReorder(startReorder(handWritten)).sharedSource).toBe(false);
+  expect(describeReorder(startReorder(row('<li>A</li><li>B</li>'))).sharedSource).toBe(false);
+});

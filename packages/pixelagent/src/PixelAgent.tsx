@@ -21,6 +21,7 @@ import {
 } from '@pixelagent/shared';
 import { buildHandoff } from './edit/buildHandoff';
 import { EditPanel } from './edit/EditPanel';
+import type { PendingReorder } from './edit/reorder';
 import { submitApply } from './edit/submitApply';
 import { AnnotationPopover } from './annotate/AnnotationPopover';
 import { AreaSelectOverlay } from './annotate/AreaSelectOverlay';
@@ -415,9 +416,10 @@ export function PixelAgent({
   const copyHandoff = useCallback(
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
-      from?: 'toolbar' | 'session'
+      from?: 'toolbar' | 'session',
+      reorders?: PendingReorder[]
     ) => {
-      const bundle = buildHandoff(pendingByElement, annotations, targetScope);
+      const bundle = buildHandoff(pendingByElement, annotations, targetScope, reorders);
       if (!bundle) return;
       await copyText(
         formatHandoff(bundle),
@@ -451,8 +453,14 @@ export function PixelAgent({
 
   const handleApply = useCallback(
     async (
-      pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>
+      pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
+      reorders: PendingReorder[]
     ): Promise<{ applied: boolean; skipRevert?: boolean }> => {
+      if (handoff) {
+        await copyHandoff(pendingByElement, undefined, reorders);
+        return { applied: false };
+      }
+
       const entries: Array<[Element, ElementState, ApplyPayload['changes']]> = [];
       for (const [element, stateMap] of pendingByElement) {
         for (const [state, changes] of stateMap) {
@@ -460,11 +468,6 @@ export function PixelAgent({
         }
       }
       if (entries.length === 0) return { applied: false };
-
-      if (handoff) {
-        await copyHandoff(pendingByElement);
-        return { applied: false };
-      }
 
       if (runtimeStateStyles) {
         // Demo mode: commit non-normal edits via a managed <style> tag and

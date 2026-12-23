@@ -455,6 +455,57 @@ body {
   color: var(--color-text-subtlest);
 }
 
+.site-gallery {
+  display: grid;
+  gap: var(--space-2xl);
+}
+
+.site-photos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: var(--space-lg);
+}
+
+.site-photos li {
+  flex: 1;
+  min-width: 0;
+}
+
+.site-photos img {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.site-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-lg);
+}
+
+.site-card {
+  padding: var(--space-xl);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.site-card h3 {
+  margin: 0 0 var(--space-sm);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.site-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-subtlest);
+}
+
 .site-terminal {
   border-radius: var(--radius-sm);
   background: var(--color-surface-raised);
