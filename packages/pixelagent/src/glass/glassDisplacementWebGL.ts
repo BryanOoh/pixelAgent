@@ -59,7 +59,10 @@ void main() {
   //   stored = raw / maxScale + 0.5 (clamped to [0,1])
   // → decoded in [-0.5, +0.5], scaled to pixels via u_scale.
   vec2 disp = texture(u_displacement, v_uv).rg - 0.5;
-  vec2 offsetUv = disp * u_scale / u_resolution;
+  // The map's G channel is in image space (+y down) and v_uv runs +y up, so
+  // the vertical offset is negated. Without this the top and bottom rims
+  // pushed outward while the SVG path pulled inward.
+  vec2 offsetUv = vec2(disp.r, -disp.g) * u_scale / u_resolution;
   // Per-channel offsets split the rim into a red/blue fringe (dispersion).
   vec4 mid = frosted(v_uv + offsetUv);
   float red = frosted(v_uv + offsetUv * (1.0 + u_dispersion)).r;
