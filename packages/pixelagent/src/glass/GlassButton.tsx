@@ -11,6 +11,7 @@ export function GlassButton({
   variant = 'regular',
   className = '',
   children,
+  onPointerDown,
   ...props
 }: GlassButtonProps) {
   return (
@@ -18,6 +19,12 @@ export function GlassButton({
       type="button"
       className={`pa-glass-btn pa-glass-btn--${variant} ${className}`.trim()}
       {...props}
+      onPointerDown={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty('--pa-press-x', `${e.clientX - rect.left}px`);
+        e.currentTarget.style.setProperty('--pa-press-y', `${e.clientY - rect.top}px`);
+        onPointerDown?.(e);
+      }}
     >
       {children}
     </button>

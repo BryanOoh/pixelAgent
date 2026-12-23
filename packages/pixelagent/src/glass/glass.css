@@ -356,7 +356,13 @@
 
 .pa-glass-btn:active:not(:disabled) {
   transform: scale(0.97);
-  background: var(--pa-glass-control-active);
+  background:
+    radial-gradient(
+      circle at var(--pa-press-x, 50%) var(--pa-press-y, 50%),
+      rgba(255, 255, 255, 0.28),
+      transparent 60px
+    ),
+    var(--pa-glass-control-active);
 }
 
 .pa-glass-btn:disabled {

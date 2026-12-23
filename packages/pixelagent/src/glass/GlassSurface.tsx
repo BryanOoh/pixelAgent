@@ -7,7 +7,11 @@ import {
   supportsBackdropSvgRefraction,
   type GlassBackdropIntensity,
 } from './backdropSupport';
-import { REFRACTION_GAIN_DEFAULT, REFRACTION_GAIN_ENHANCED } from './displacementMap';
+import {
+  DISPERSION,
+  REFRACTION_GAIN_DEFAULT,
+  REFRACTION_GAIN_ENHANCED,
+} from './displacementMap';
 
 export type GlassShape = 'capsule' | 'rect';
 export type GlassTint = 'neutral' | 'accent';
@@ -24,6 +28,14 @@ interface GlassSurfaceProps {
 }
 
 let filterCounter = 0;
+
+// Each channel is displaced on its own (red furthest, blue least), masked to
+// that channel, then screen-blended back — disjoint channels make screen an add.
+const DISPERSION_CHANNELS = [
+  { channel: 'r', spread: DISPERSION, matrix: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0' },
+  { channel: 'g', spread: 0, matrix: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0' },
+  { channel: 'b', spread: -DISPERSION, matrix: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0' },
+];
 
 /**
  * True when a record's attribute value actually changed. Re-adding a class
@@ -335,13 +347,19 @@ export function GlassSurface({
                   preserveAspectRatio="none"
                   result="map"
                 />
-                <feDisplacementMap
-                  in="SourceGraphic"
-                  in2="map"
-                  scale={map.scale}
-                  xChannelSelector="R"
-                  yChannelSelector="G"
-                />
+                {DISPERSION_CHANNELS.flatMap(({ channel, spread, matrix }) => [
+                  <feDisplacementMap
+                    key={`${channel}-displace`}
+                    in="SourceGraphic"
+                    in2="map"
+                    scale={map.scale * (1 + spread)}
+                    xChannelSelector="R"
+                    yChannelSelector="G"
+                  />,
+                  <feColorMatrix key={channel} type="matrix" values={matrix} result={channel} />,
+                ])}
+                <feBlend in="r" in2="g" mode="screen" result="rg" />
+                <feBlend in="rg" in2="b" mode="screen" />
               </filter>
             </defs>
           </svg>,

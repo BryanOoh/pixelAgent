@@ -15,7 +15,7 @@
  * Caller owns DOM placement and lifetime of the returned canvas.
  */
 
-import type { DisplacementMap } from './displacementMap';
+import { DISPERSION, type DisplacementMap } from './displacementMap';
 
 const VERT_SHADER = `#version 300 es
 in vec2 a_position;
@@ -33,6 +33,7 @@ uniform sampler2D u_background;
 uniform sampler2D u_displacement;
 uniform vec2 u_resolution;
 uniform float u_scale;
+uniform float u_dispersion;
 out vec4 fragColor;
 void main() {
   // R/G channel encoding (matches displacementMap.ts):
@@ -40,8 +41,12 @@ void main() {
   // → decoded in [-0.5, +0.5], scaled to pixels via u_scale.
   vec2 disp = texture(u_displacement, v_uv).rg - 0.5;
   vec2 offsetPx = disp * u_scale;
-  vec2 sampleUv = v_uv + offsetPx / u_resolution;
-  fragColor = texture(u_background, sampleUv);
+  vec2 offsetUv = offsetPx / u_resolution;
+  // Per-channel offsets split the rim into a red/blue fringe (dispersion).
+  vec4 mid = texture(u_background, v_uv + offsetUv);
+  float red = texture(u_background, v_uv + offsetUv * (1.0 + u_dispersion)).r;
+  float blue = texture(u_background, v_uv + offsetUv * (1.0 - u_dispersion)).b;
+  fragColor = vec4(red, mid.g, blue, mid.a);
 }`;
 
 export type BackgroundSource = TexImageSource;
@@ -154,6 +159,7 @@ function initState(canvas: HTMLCanvasElement): GlState | null {
   gl.useProgram(program);
   gl.uniform1i(gl.getUniformLocation(program, 'u_background'), 0);
   gl.uniform1i(gl.getUniformLocation(program, 'u_displacement'), 1);
+  gl.uniform1f(gl.getUniformLocation(program, 'u_dispersion'), DISPERSION);
 
   const uResolution = gl.getUniformLocation(program, 'u_resolution');
   const uScale = gl.getUniformLocation(program, 'u_scale');
