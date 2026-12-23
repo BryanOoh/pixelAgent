@@ -169,3 +169,26 @@ it('rejects values that could write code, and files that are not JSX', async () 
   expect(results.every((r) => !r.ok && r.error.startsWith('INVALID_EDIT'))).toBe(true);
   expect(await readFile(cardPath(), 'utf-8')).toBe(CARD);
 });
+
+it('keeps a source warning when the same edit also patches a stylesheet', async () => {
+  await writeFile(join(root, 'src/index.css'), '.btn {\n  color: black;\n}\n', 'utf-8');
+  const { results } = await applyHandoff(root, {
+    edits: [
+      edit(6, 'button', {
+        elementSelector: 'button.btn',
+        stylingSystem: 'global-css',
+        changes: [
+          { property: 'textContent', oldValue: 'Save', newValue: 'Send' },
+          { property: 'value', oldValue: '', newValue: 'x' },
+          { property: 'color', oldValue: 'black', newValue: 'red' },
+        ],
+      }),
+    ],
+  });
+  const [first] = results;
+  if (!first.ok) throw new Error(first.error);
+  expect(first.result.warnings).toEqual(['Could not locate value attribute on line 6']);
+  expect(first.result.patchedFile).toBe('src/index.css');
+  expect(await readFile(cardPath(), 'utf-8')).toContain('>Send</button>');
+  expect(await readFile(join(root, 'src/index.css'), 'utf-8')).toMatch(/color:\s*red/);
+});

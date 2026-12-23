@@ -210,8 +210,18 @@ export async function applyHandoff(
         fail(index, error.error);
         continue;
       }
-      const last = parts[parts.length - 1] as { result: ApplyVisualDiffResult };
-      results[index] = { index, ok: true, result: last.result };
+      const applied = parts as { result: ApplyVisualDiffResult }[];
+      const warnings = applied.flatMap((part) => part.result.warnings ?? []);
+      const sidecarFiles = applied.flatMap((part) => part.result.sidecarFiles ?? []);
+      results[index] = {
+        index,
+        ok: true,
+        result: {
+          ...applied[applied.length - 1].result,
+          warnings: warnings.length > 0 ? warnings : undefined,
+          sidecarFiles: sidecarFiles.length > 0 ? sidecarFiles : undefined,
+        },
+      };
     }
   }
 
