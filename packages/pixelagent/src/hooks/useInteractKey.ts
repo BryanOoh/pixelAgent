@@ -8,6 +8,31 @@ export const INTERACT_KEY_LABEL =
     : 'Alt';
 
 /**
+ * Browsers read Alt+click on a link as "download", and router links skip
+ * client navigation on any modified click. Replace such a click with the same
+ * click minus the modifier so a link behaves as it would with PixelAgent off.
+ */
+export function forwardLinkClick(e: MouseEvent): void {
+  if (!e.altKey || !(e.target instanceof Element) || !e.target.closest('a[href]')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  e.target.dispatchEvent(
+    new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: e.view,
+      detail: e.detail,
+      button: e.button,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      screenX: e.screenX,
+      screenY: e.screenY,
+    })
+  );
+}
+
+/**
  * True while the reviewer holds the interact key. Picking stands down for as
  * long as it is held so clicks reach the host page. `keyup` never arrives if
  * the window loses focus with the key down, so blur and tab-hide release it.

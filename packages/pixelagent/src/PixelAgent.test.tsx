@@ -28,6 +28,14 @@ it('lets a click through to the page while Alt is held, and picks again on relea
   expect(passed).toBe(true);
   expect(queryByRole('dialog', { name: 'Add annotation' })).toBeNull();
 
+  const linkClicks: boolean[] = [];
+  const link = document.createElement('a');
+  link.href = '#tab';
+  link.addEventListener('click', (e) => linkClicks.push(e.altKey));
+  document.body.append(link);
+  expect(fireEvent.click(link, { altKey: true })).toBe(false);
+  expect(linkClicks).toEqual([false]);
+
   fireEvent.keyUp(window, { key: 'Alt' });
   fireEvent.click(hostButton);
   expect(onHostClick).toHaveBeenCalledTimes(1);

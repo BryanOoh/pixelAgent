@@ -14,7 +14,7 @@ import {
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
-import { INTERACT_KEY_LABEL, useInteractKey } from '../hooks/useInteractKey';
+import { INTERACT_KEY_LABEL, forwardLinkClick, useInteractKey } from '../hooks/useInteractKey';
 import {
   IconApply,
   IconBorder,
@@ -148,7 +148,11 @@ export function EditPanel({
 
   const handleClick = useCallback(
     (e: MouseEvent) => {
-      if (interacting || isToolbarTarget(e.target)) return;
+      if (interacting) {
+        forwardLinkClick(e);
+        return;
+      }
+      if (isToolbarTarget(e.target)) return;
 
       e.preventDefault();
       e.stopPropagation();

@@ -31,7 +31,7 @@ import { isPixelAgentElement, pickElementAt, PA_OWN_SELECTOR } from './annotate/
 import { SessionPanel } from './annotate/SessionPanel';
 import { Toolbar } from './shadow/Toolbar';
 import { useAnnotationSession } from './hooks/useAnnotationSession';
-import { useInteractKey } from './hooks/useInteractKey';
+import { forwardLinkClick, useInteractKey } from './hooks/useInteractKey';
 import { usePixelAgentUi } from './ui/usePixelAgentUi';
 import pixelagentBaseCss from './styles/pixelagent.css?inline';
 
@@ -349,7 +349,10 @@ export function PixelAgent({
 
   const handleClick = useCallback(
     (e: MouseEvent) => {
-      if (interacting) return;
+      if (interacting) {
+        if (mode === 'annotate') forwardLinkClick(e);
+        return;
+      }
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
       if (captureMode === 'area') return;
 
