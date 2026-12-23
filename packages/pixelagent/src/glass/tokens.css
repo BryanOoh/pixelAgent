@@ -10,6 +10,10 @@
   --pa-glass-border: rgba(255, 255, 255, 0.28);
   /* Top-edge sheen on the tint layer */
   --pa-glass-sheen: rgba(255, 255, 255, 0.1);
+  /* Dark backing under the content area, feathered out before the rim so the
+   * edge still refracts. Sized for text over a pure white element behind the
+   * glass: it resolves to about rgb(65, 65, 69) there. */
+  --pa-glass-scrim: rgba(18, 18, 22, 0.8);
 
   /* Meniscus rim — multi-layer inset shadow that fakes glass thickness */
   --pa-glass-rim:
@@ -29,8 +33,8 @@
   --pa-glass-specular:
     radial-gradient(
       ellipse 65% 45% at 22% 14%,
-      rgba(255, 255, 255, 0.38) 0%,
-      rgba(255, 255, 255, 0.08) 38%,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.04) 38%,
       transparent 72%
     );
 
@@ -94,6 +98,7 @@
     --pa-glass-rim: none;
     --pa-glass-specular: none;
     --pa-glass-underglow: none;
+    --pa-glass-scrim: transparent;
   }
 }
 
@@ -105,18 +110,20 @@
 
 /* Bright host — smoky dark glass (reference: dark tinted panel, white type).
  * The fill is sized against the worst backdrop, a pure white page: it resolves
- * to about rgb(83, 83, 86), which keeps primary text above 7:1 and secondary
+ * to about rgb(77, 77, 80), which keeps primary text above 7:1 and secondary
  * text above 4.5:1. A lighter fill reads as glassier but drops labels to 2:1. */
 .pa-root[data-pa-chrome='dim'],
 .pa-root--toolbar-portal[data-pa-chrome='dim'] {
   --pa-glass-blur: 16px;
   --pa-glass-saturate: 125%;
   --pa-glass-opacity: 0.88;
-  --pa-glass-tint: rgba(40, 40, 44, 0.8);
+  --pa-glass-tint: rgba(40, 40, 44, 0.84);
   --pa-glass-tint-accent: rgba(100, 100, 104, 0.74);
-  --pa-glass-surface-fill: rgba(40, 40, 44, 0.8);
+  --pa-glass-surface-fill: rgba(40, 40, 44, 0.84);
   --pa-glass-border: rgba(255, 255, 255, 0.2);
   --pa-glass-sheen: rgba(255, 255, 255, 0.03);
+  /* The dim fill is already dark edge to edge. */
+  --pa-glass-scrim: transparent;
   --pa-glass-rim:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 0 0 1px rgba(255, 255, 255, 0.05),

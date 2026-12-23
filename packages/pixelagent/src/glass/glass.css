@@ -79,6 +79,17 @@
   pointer-events: none;
 }
 
+.pa-glass-surface-bg::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: inherit;
+  background: var(--pa-glass-scrim);
+  /* Full strength about 14px in (where content padding starts), a fifth at
+     the edge, so the refracting rim stays clear. */
+  filter: blur(5px);
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .pa-glass-surface {
     backdrop-filter: none;
