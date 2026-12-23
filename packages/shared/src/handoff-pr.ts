@@ -5,6 +5,7 @@ export interface HandoffEditOutcome {
   index: number;
   ok: boolean;
   error?: string;
+  result?: { warnings?: string[] };
 }
 
 export type HandoffPrInput = Pick<Handoff, 'url' | 'viewport' | 'commit' | 'edits'> & {
@@ -41,14 +42,15 @@ function source(edit: HandoffEdit): string {
 export function formatHandoffPrBody(handoff: HandoffPrInput, results: HandoffEditOutcome[]): string {
   const { edits, annotations, url, viewport, commit } = handoff;
   const outcomes = new Map(results.map((result) => [result.index, result]));
-  const appliedByFile = new Map<string, HandoffEdit[]>();
+  const appliedByFile = new Map<string, { edit: HandoffEdit; warnings: string[] }[]>();
   const failed: { edit: HandoffEdit; error: string }[] = [];
 
   edits.forEach((edit, index) => {
     const outcome = outcomes.get(index);
     if (outcome?.ok) {
       const file = edit.sourceFile ?? 'source unknown';
-      appliedByFile.set(file, [...(appliedByFile.get(file) ?? []), edit]);
+      const warnings = outcome.result?.warnings ?? [];
+      appliedByFile.set(file, [...(appliedByFile.get(file) ?? []), { edit, warnings }]);
     } else {
       failed.push({ edit, error: outcome?.error ?? 'no result reported for this edit' });
     }
@@ -62,7 +64,12 @@ export function formatHandoffPrBody(handoff: HandoffPrInput, results: HandoffEdi
     lines.push('', '## Applied');
     for (const [file, group] of appliedByFile) {
       lines.push('', `### ${code(file)}`, '', '| Element | Change |', '| --- | --- |');
-      for (const edit of group) lines.push(`| ${cell(element(edit))} | ${cell(changes(edit))} |`);
+      for (const { edit } of group) lines.push(`| ${cell(element(edit))} | ${cell(changes(edit))} |`);
+      const warned = group.filter(({ warnings }) => warnings.length > 0);
+      if (warned.length > 0) lines.push('', 'Warnings from applying:', '');
+      for (const { edit, warnings } of warned) {
+        for (const warning of warnings) lines.push(`- ${element(edit)}: ${code(warning)}`);
+      }
     }
   }
 

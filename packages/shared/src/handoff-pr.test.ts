@@ -67,6 +67,19 @@ it('separates applied edits, failed edits and the reviewer notes', () => {
   expect(md).not.toContain('```');
 });
 
+it('lists apply warnings under the file of the edit that raised them', () => {
+  const md = formatHandoffPrBody(base, [
+    { index: 0, ok: true, result: {} },
+    { index: 1, ok: true, result: { warnings: ['No Tailwind class for opacity 0.8 on line 42'] } },
+    mixed[2],
+  ]);
+  const hero = md.slice(md.indexOf('### `components/Hero.tsx`'), md.indexOf('## Not applied'));
+  expect(hero).toContain(
+    'Warnings from applying:\n\n- `button.hero-cta` (hover): `No Tailwind class for opacity 0.8 on line 42`'
+  );
+  expect(formatHandoffPrBody(base, mixed)).not.toContain('Warnings');
+});
+
 it('keeps a pipe or backtick in a value inside its cell and code span', () => {
   const md = formatHandoffPrBody(
     {

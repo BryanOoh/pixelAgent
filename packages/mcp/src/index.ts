@@ -42,7 +42,14 @@ const HandoffPrBodySchema = z.object({
     annotations: z.array(z.object({ selector: z.string(), note: z.string() }).passthrough()),
   }).passthrough(),
   results: z.array(
-    z.object({ index: z.number(), ok: z.boolean(), error: z.string().optional() }).passthrough()
+    z
+      .object({
+        index: z.number(),
+        ok: z.boolean(),
+        error: z.string().optional(),
+        result: z.object({ warnings: z.array(z.string()).optional() }).passthrough().optional(),
+      })
+      .passthrough()
   ),
 });
 

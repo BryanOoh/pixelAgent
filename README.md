@@ -112,7 +112,7 @@ pixelagentSourcePlugin({
 PixelAgent itself never commits, pushes or opens a pull request, and the reviewer never opens one. When the developer asks for a PR, their agent uses its own git tools and follows the skill prompt that `npx pixelagent setup` writes:
 
 - One branch, one commit, holding only what `apply_handoff` changed.
-- The PR body comes from the `handoff_pr_body` MCP tool. It is built from the handoff and the apply results: how many edits applied, each applied edit by source file with its before and after values, each edit that was not applied with its error, and the reviewer's notes. The tool reads and writes no files.
+- The PR body comes from the `handoff_pr_body` MCP tool. It is built from the handoff and the apply results: how many edits applied, each applied edit by source file with its before and after values and any warning the patcher raised, each edit that was not applied with its error, and the reviewer's notes. The tool reads and writes no files.
 - The agent shows the developer the diff and the body and waits for a go-ahead before it pushes.
 - No PR for a handoff whose edits all failed.
 

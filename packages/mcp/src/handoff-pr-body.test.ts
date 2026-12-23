@@ -28,7 +28,7 @@ it('handoff_pr_body returns the formatter output for the same handoff and result
     ],
     annotations: [{ id: 'n1', selector: 'h1', note: 'Looks cramped', createdAt: 1 }],
   };
-  const results = [{ index: 0, ok: true, result: { success: true, patchedFile: 'src/Card.tsx', linesChanged: [6] } }];
+  const results = [{ index: 0, ok: true, result: { success: true, patchedFile: 'src/Card.tsx', linesChanged: [6], warnings: ['Kept the existing color on line 6'] } }];
 
   const client = new Client({ name: 'test', version: '0.0.0' });
   await client.connect(
@@ -41,5 +41,6 @@ it('handoff_pr_body returns the formatter output for the same handoff and result
   await client.close();
 
   expect(response.isError).toBeFalsy();
+  expect((response.content as { text: string }[])[0].text).toContain('Kept the existing color on line 6');
   expect((response.content as { text: string }[])[0].text).toBe(formatHandoffPrBody(handoff, results));
 });
