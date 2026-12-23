@@ -473,20 +473,6 @@
   cursor: grabbing;
 }
 
-.pa-edit-panel-grip {
-  display: grid;
-  grid-template-columns: repeat(2, 4px);
-  gap: 3px;
-}
-
-.pa-edit-panel-grip span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .pa-edit-hint {
   font-size: 12px;
   color: var(--pa-text-secondary);
@@ -1407,20 +1393,6 @@
 
 .pa-session-panel-float--dragging .pa-session-drag {
   cursor: grabbing;
-}
-
-.pa-session-grip {
-  display: grid;
-  grid-template-columns: repeat(2, 4px);
-  gap: 3px;
-}
-
-.pa-session-grip span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 .pa-session-header {

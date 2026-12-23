@@ -4,7 +4,7 @@ import { getAnnotationSessionDisplay } from '@pixelagent/shared';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
 import { CopyFeedbackSlot } from '../ui/CopyFeedbackSlot';
-import { TrashIcon } from '../ui/icons';
+import { MoveIcon, TrashIcon } from '../ui/icons';
 
 interface SessionPanelProps {
   annotations: AnnotationEntry[];
@@ -78,9 +78,7 @@ export function SessionPanel({
             title="Drag to move"
             {...dragHandleProps}
           >
-            <span className="pa-session-grip" aria-hidden="true">
-              <span /><span /><span /><span /><span /><span />
-            </span>
+            <MoveIcon />
           </button>
           <h3 className="pa-session-title">Session ({annotations.length})</h3>
         </div>

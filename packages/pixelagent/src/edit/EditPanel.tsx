@@ -14,6 +14,7 @@ import {
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
+import { MoveIcon } from '../ui/icons';
 import {
   IconApply,
   IconBorder,
@@ -241,9 +242,7 @@ export function EditPanel({
               title="Drag to move"
               {...dragHandleProps}
             >
-              <span className="pa-edit-panel-grip" aria-hidden="true">
-                <span /><span /><span /><span /><span /><span />
-              </span>
+              <MoveIcon />
             </button>
 
             {SECTIONS.filter(({ id }) => id !== 'content' || textKind !== 'none').map(
