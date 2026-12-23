@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getElementDisplayLabel } from '@pixelagent/shared';
+import type { AnnotationEntry } from '@pixelagent/shared';
+import { getCssSelector, getElementDisplayLabel } from '@pixelagent/shared';
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { SegmentedControl, type SegmentOption } from '../edit/SegmentedControl';
 import { GlassButton, GlassPanel } from '../glass';
@@ -32,14 +33,17 @@ const KIND_NOTE: Record<OverflowKind, string> = {
   'page-scroll': 'Page scrolls sideways',
 };
 
+/** Same element, problem and step count as one note even if the size differs. */
+const withoutSize = (note: string) => note.replace(/ by \d+px/, '');
+
 interface StressPanelProps {
+  annotations: AnnotationEntry[];
   onAddNote: (element: Element, note: string) => void;
 }
 
-export function StressPanel({ onAddNote }: StressPanelProps) {
+export function StressPanel({ annotations, onAddNote }: StressPanelProps) {
   const [step, setStep] = useState<StressStep>('original');
   const [findings, setFindings] = useState<OverflowFinding[]>([]);
-  const [added, setAdded] = useState<ReadonlySet<number>>(new Set());
   const [hovered, setHovered] = useState<Element | null>(null);
   const [pinned, setPinned] = useState<Element | null>(null);
   const recordsRef = useRef<StressedNode[]>([]);
@@ -52,7 +56,6 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
   });
 
   useEffect(() => {
-    setAdded(new Set());
     setHovered(null);
     setPinned(null);
     if (step === 'original') {
@@ -69,16 +72,21 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
     };
   }, [step]);
 
+  const noteFor = (finding: OverflowFinding) =>
+    `${KIND_NOTE[finding.kind]} by ${finding.px}px at ${STEP_LABEL[step]} length` +
+    (finding.scrollsPage ? ', and the page scrolls sideways' : '');
+
+  const isAdded = (finding: OverflowFinding) => {
+    const selector = getCssSelector(finding.element);
+    const note = withoutSize(noteFor(finding));
+    return annotations.some((a) => a.selector === selector && withoutSize(a.note) === note);
+  };
+
   /** The note describes the page as shipped, so read the element unstressed. */
-  const addNote = (finding: OverflowFinding, index: number) => {
+  const addNote = (finding: OverflowFinding) => {
     restoreText(recordsRef.current);
-    onAddNote(
-      finding.element,
-      `${KIND_NOTE[finding.kind]} by ${finding.px}px at ${STEP_LABEL[step]} length` +
-        (finding.scrollsPage ? ', and the page scrolls sideways' : '')
-    );
+    onAddNote(finding.element, noteFor(finding));
     reapplyText(recordsRef.current);
-    setAdded((prev) => new Set(prev).add(index));
   };
 
   return (
@@ -125,7 +133,9 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
                   : `Nothing new overflows at ${STEP_LABEL[step]}.`}
               </li>
             )}
-            {findings.map((finding, index) => (
+            {findings.map((finding, index) => {
+              const added = isAdded(finding);
+              return (
               <li
                 key={index}
                 className={
@@ -157,14 +167,15 @@ export function StressPanel({ onAddNote }: StressPanelProps) {
                   <GlassButton
                     variant="glass-primary"
                     className="pa-glass-btn--sm"
-                    disabled={added.has(index)}
-                    onClick={() => addNote(finding, index)}
+                    disabled={added}
+                    onClick={() => addNote(finding)}
                   >
-                    {added.has(index) ? 'Added' : 'Add note'}
+                    {added ? 'Added' : 'Add note'}
                   </GlassButton>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </GlassPanel>
       </div>

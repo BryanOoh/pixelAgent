@@ -640,6 +640,7 @@ export function PixelAgent({
 
       {active && mode === 'stress' && (
         <StressPanel
+          annotations={annotations}
           onAddNote={(element, note) =>
             setAnnotations((prev) => [
               ...prev,
