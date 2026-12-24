@@ -306,11 +306,16 @@ export function useReorder(
       dragHandlersRef.current.begin(item, e);
     };
     const noNativeDrag = (e: Event) => e.preventDefault();
+    const noScroll = (e: TouchEvent) => {
+      if (reorderFor(row).children.some((child) => child.contains(e.target as Node))) e.preventDefault();
+    };
     row.addEventListener('pointerdown', onDown, true);
     row.addEventListener('dragstart', noNativeDrag);
+    row.addEventListener('touchstart', noScroll, { passive: false });
     return () => {
       row.removeEventListener('pointerdown', onDown, true);
       row.removeEventListener('dragstart', noNativeDrag);
+      row.removeEventListener('touchstart', noScroll);
     };
   }, [row, reorderFor]);
 
@@ -394,6 +399,12 @@ export function useReorder(
       setRects((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     measure();
+    const noScroll = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      const reorder = reorderFor(host, startItemReorder);
+      if (touch && hitItem(reorder, touch.clientX, touch.clientY) !== null) e.preventDefault();
+    };
+    host.addEventListener('touchstart', noScroll, { passive: false });
     host.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointerdown', trackPointer, true);
     window.addEventListener('pointermove', trackPointer, true);
@@ -405,6 +416,7 @@ export function useReorder(
       setRects(null);
       setSelectedItem(null);
       setGhost(null);
+      host.removeEventListener('touchstart', noScroll);
       host.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointerdown', trackPointer, true);
       window.removeEventListener('pointermove', trackPointer, true);
