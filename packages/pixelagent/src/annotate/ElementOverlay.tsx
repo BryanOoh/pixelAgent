@@ -8,6 +8,8 @@ interface ElementOverlayProps {
   multiSelected?: Element[];
   /** Which element was clicked (stronger ring when multiple are selected). */
   primarySelected?: Element | null;
+  /** Ring only on selected elements, so their own colours show untinted. */
+  outlineOnly?: boolean;
 }
 
 export function ElementOverlay({
@@ -15,6 +17,7 @@ export function ElementOverlay({
   selected,
   multiSelected = [],
   primarySelected = null,
+  outlineOnly = false,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<
     Array<{ rect: DOMRect; label: string; isSelected: boolean; isPrimary: boolean }>
@@ -84,6 +87,7 @@ export function ElementOverlay({
           className={[
             'pa-highlight',
             item.isSelected ? 'pa-highlight-selected' : '',
+            item.isSelected && outlineOnly ? 'pa-highlight-outline' : '',
             item.isPrimary ? 'pa-highlight-primary' : '',
             item.isSelected && !item.isPrimary && selectedCount > 1
               ? 'pa-highlight-scope'

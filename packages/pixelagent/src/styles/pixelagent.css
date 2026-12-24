@@ -64,6 +64,11 @@
   border-style: dashed;
 }
 
+/* Edit mode: no fill over the selection, so edited colours read true. */
+.pa-highlight.pa-highlight-outline {
+  background: transparent;
+}
+
 .pa-highlight-primary {
   border-width: 2px;
   background: rgba(99, 102, 241, 0.28);
@@ -408,10 +413,37 @@
 
 .pa-edit-panel-float .pa-edit-flyout--left {
   right: calc(100% + 8px);
+  --pa-edit-flyout-from: 6px;
 }
 
 .pa-edit-panel-float .pa-edit-flyout--right {
   left: calc(100% + 8px);
+  --pa-edit-flyout-from: -6px;
+}
+
+/* Enter only, sliding out of the rail. It moves instead of scaling because the
+   glass measures its own box on mount and a scaled box gives a wrong lens.
+   Switching sections keeps the flyout mounted, so it does not replay; a
+   keyboard open skips it. */
+.pa-edit-panel-float .pa-edit-flyout {
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .pa-edit-panel-float .pa-edit-flyout:not(.pa-edit-flyout--instant) {
+    opacity: 0;
+    transform: translateX(var(--pa-edit-flyout-from));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .pa-edit-panel-float .pa-edit-flyout:not(.pa-edit-flyout--instant) {
+      transform: none;
+    }
+  }
 }
 
 .pa-edit-panel-glass .pa-glass-surface-content {

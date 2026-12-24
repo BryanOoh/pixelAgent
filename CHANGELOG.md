@@ -32,6 +32,10 @@ All notable changes to this project will be documented in this file.
 - **Esc** steps back one level in Edit mode: it blurs a field, closes the
   flyout, clears the selection, then leaves Edit mode. With unapplied changes it
   stops after closing the flyout, so nothing is dropped.
+- Digits **1**–**6** switch the Edit sections while an element is selected. The
+  number shows in each rail button's tooltip.
+- The Edit flyout slides out of the rail when it opens (140 ms; opacity only
+  with reduced motion; none when opened from the keyboard).
 - Keyboard focus ring on every PixelAgent button (rail, toolbar, segmented
   controls, pickers). Only text fields showed focus before.
 - Toolbar chrome follows the page: a darker chrome on bright pages and a scrim
@@ -40,6 +44,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The selected element in Edit mode is outlined without a tint over it, so the
+  colours being edited show as they are.
 - Safari/Firefox (WebGL glass): panels no longer refract their own text, the
   flyout keeps the right backdrop while the rail is dragged, the frost blur
   works in WebKit, and vertical refraction bends the same way as in Chromium.

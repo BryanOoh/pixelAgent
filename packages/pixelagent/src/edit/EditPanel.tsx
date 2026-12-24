@@ -108,22 +108,35 @@ export function EditPanel({
   });
 
   const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+  // A flyout opened from the keyboard appears without its enter transition.
+  const [openedByKey, setOpenedByKey] = useState(false);
 
   // Escape steps back one level: blur a field, close the flyout, clear the
   // selection, then leave Edit mode. The last two wait for nothing to be
   // pending, because clearing the selection drops unapplied changes. An open
   // picker popover closes itself.
+  // Digits 1-6 toggle the rail sections in order while an element is selected.
   const canExitWithEscape = !selectedElement && totalPendingCount === 0;
+  const hasContent = textKind !== 'none';
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const field = e.target;
+      const typing =
+        field instanceof HTMLElement &&
+        (field.matches('input, textarea, select') || field.isContentEditable);
+
+      const section = SECTIONS[Number(e.key) - 1];
+      if (section && selectedElement && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (section.id === 'content' && !hasContent) return;
+        e.preventDefault();
+        setOpenedByKey(true);
+        setActiveSection((current) => (current === section.id ? null : section.id));
+        return;
+      }
+
       if (e.key !== 'Escape') return;
       if (document.querySelector('[data-pixelagent-picker-portal]')) return;
-      const field = e.target;
-      if (
-        field instanceof HTMLElement &&
-        field.matches('input, textarea, select') &&
-        panelRef.current?.contains(field)
-      ) {
+      if (typing && field instanceof HTMLElement && panelRef.current?.contains(field)) {
         field.blur();
         return;
       }
@@ -136,6 +149,7 @@ export function EditPanel({
   }, [
     activeSection,
     canExitWithEscape,
+    hasContent,
     onDeactivate,
     onSelectElement,
     selectedElement,
@@ -260,6 +274,7 @@ export function EditPanel({
         selected={selectedElement}
         multiSelected={scopeMatchedElements}
         primarySelected={selectedElement}
+        outlineOnly
       />
 
       <div
@@ -292,9 +307,12 @@ export function EditPanel({
                   className={`pa-edit-rail-btn ${activeSection === id ? 'pa-glass-btn--active' : ''}`}
                   aria-label={label}
                   aria-pressed={activeSection === id}
-                  title={changedSections.has(id) ? `${label} (changed)` : label}
+                  title={`${label}${changedSections.has(id) ? ' (changed)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
                   disabled={!selectedElement}
-                  onClick={() => setActiveSection(activeSection === id ? null : id)}
+                  onClick={() => {
+                    setOpenedByKey(false);
+                    setActiveSection(activeSection === id ? null : id);
+                  }}
                 >
                   <Icon />
                   {changedSections.has(id) ? (
@@ -352,7 +370,7 @@ export function EditPanel({
           <GlassPanel
             variant="sheet"
             side="right"
-            className={`pa-edit-panel-glass pa-edit-flyout pa-edit-flyout--${flyoutSide}`}
+            className={`pa-edit-panel-glass pa-edit-flyout pa-edit-flyout--${flyoutSide}${openedByKey ? ' pa-edit-flyout--instant' : ''}`}
           >
             <div className="pa-edit-panel-inner">
               {!selectedElement || !activeSection ? (

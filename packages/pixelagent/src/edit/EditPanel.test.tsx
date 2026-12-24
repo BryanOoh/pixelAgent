@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { expect, it, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
 import { EditPanel } from './EditPanel';
 
@@ -11,6 +11,8 @@ vi.stubGlobal(
     disconnect() {}
   }
 );
+
+afterEach(cleanup);
 
 it('opens one section at a time from the rail and closes it on a second click', async () => {
   const target = document.createElement('p');
@@ -68,7 +70,7 @@ it('exits on Escape from the empty state', () => {
   expect(onDeactivate).toHaveBeenCalledOnce();
 });
 
-it('steps back on Escape: closes the flyout, then clears the selection', async () => {
+it('switches sections with digit keys and steps back on Escape', async () => {
   const el = document.createElement('p');
   Object.defineProperty(el, 'innerText', { value: 'Hello' });
   document.body.append(el);
@@ -91,6 +93,9 @@ it('steps back on Escape: closes the flyout, then clears the selection', async (
     />
   );
   await findByRole('heading');
+
+  fireEvent.keyDown(window, { key: '4' });
+  expect(queryByRole('heading', { name: 'Layout' })).toBeTruthy();
 
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(queryByRole('heading')).toBeNull();
