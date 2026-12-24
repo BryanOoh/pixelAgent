@@ -107,20 +107,40 @@ export function EditPanel({
     }),
   });
 
-  // Escape leaves Edit mode only from the empty state with nothing pending:
-  // with an element selected it belongs to the fields and popovers, and
-  // leaving would drop unapplied changes.
+  const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+
+  // Escape steps back one level: blur a field, close the flyout, clear the
+  // selection, then leave Edit mode. The last two wait for nothing to be
+  // pending, because clearing the selection drops unapplied changes. An open
+  // picker popover closes itself.
   const canExitWithEscape = !selectedElement && totalPendingCount === 0;
   useEffect(() => {
-    if (!canExitWithEscape) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDeactivate();
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('[data-pixelagent-picker-portal]')) return;
+      const field = e.target;
+      if (
+        field instanceof HTMLElement &&
+        field.matches('input, textarea, select') &&
+        panelRef.current?.contains(field)
+      ) {
+        field.blur();
+        return;
+      }
+      if (selectedElement && activeSection) setActiveSection(null);
+      else if (selectedElement && totalPendingCount === 0) onSelectElement(null);
+      else if (canExitWithEscape) onDeactivate();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canExitWithEscape, onDeactivate]);
-
-  const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+  }, [
+    activeSection,
+    canExitWithEscape,
+    onDeactivate,
+    onSelectElement,
+    selectedElement,
+    totalPendingCount,
+  ]);
 
   // Open the most relevant section for the newly selected element so its
   // values are visible without a click. Read the DOM directly: `textKind` and

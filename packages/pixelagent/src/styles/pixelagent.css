@@ -1678,3 +1678,14 @@
   text-align: center;
   line-height: 1.5;
 }
+
+[data-pixelagent-root] button:focus-visible,
+[data-pixelagent-toolbar-portal] button:focus-visible,
+[data-pixelagent-picker-portal] button:focus-visible {
+  outline: 2px solid var(--pa-accent-bright);
+  outline-offset: 1px;
+}
+
+.pa-segmented .pa-segmented-btn:focus-visible {
+  outline-offset: -2px;
+}

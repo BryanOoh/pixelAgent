@@ -28,8 +28,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- Empty state card in the Edit flyout. **Esc** leaves Edit mode when nothing is
-  selected and nothing is pending.
+- Empty state card in the Edit flyout.
+- **Esc** steps back one level in Edit mode: it blurs a field, closes the
+  flyout, clears the selection, then leaves Edit mode. With unapplied changes it
+  stops after closing the flyout, so nothing is dropped.
+- Keyboard focus ring on every PixelAgent button (rail, toolbar, segmented
+  controls, pickers). Only text fields showed focus before.
 - Toolbar chrome follows the page: a darker chrome on bright pages and a scrim
   behind text over bright elements. When the host sets no theme, the chrome is
   picked from the page background.

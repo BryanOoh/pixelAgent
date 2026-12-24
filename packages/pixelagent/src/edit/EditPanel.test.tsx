@@ -68,6 +68,40 @@ it('exits on Escape from the empty state', () => {
   expect(onDeactivate).toHaveBeenCalledOnce();
 });
 
+it('steps back on Escape: closes the flyout, then clears the selection', async () => {
+  const el = document.createElement('p');
+  Object.defineProperty(el, 'innerText', { value: 'Hello' });
+  document.body.append(el);
+  const onSelectElement = vi.fn();
+  const onDeactivate = vi.fn();
+  const { findByRole, queryByRole } = render(
+    <EditPanel
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={onSelectElement}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={async () => ({ applied: false })}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={onDeactivate}
+    />
+  );
+  await findByRole('heading');
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(queryByRole('heading')).toBeNull();
+  expect(onSelectElement).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(onSelectElement).toHaveBeenCalledWith(null);
+  expect(onDeactivate).not.toHaveBeenCalled();
+  el.remove();
+});
+
 it('drops the tag from an element label, since the tag has its own chip', () => {
   expect(labelWithoutTag('span', 'span.site-hero-title')).toBe('.site-hero-title');
   expect(labelWithoutTag('button', 'button · Get started')).toBe('Get started');
