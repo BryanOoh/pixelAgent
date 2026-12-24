@@ -250,7 +250,7 @@ export function EditPanel({
       {reorder.items.map((item, position) => (
         <div
           key={position}
-          className={`pa-highlight pa-highlight-selected ${item.isSelected ? 'pa-highlight-primary' : 'pa-highlight-scope'}`}
+          className={`pa-highlight pa-highlight-selected ${item.isSelected ? 'pa-highlight-primary' : 'pa-highlight-scope'} ${item.isSelected && reorder.ghost ? 'pa-reorder-slot' : ''}`}
           style={item.rect}
         >
           {item.isSelected ? (
@@ -271,7 +271,7 @@ export function EditPanel({
 
       {reorder.ghost ? (
         <div
-          className="pa-reorder-ghost"
+          className={`pa-reorder-ghost ${reorder.ghost.isSettling ? 'pa-reorder-ghost--settling' : ''}`}
           style={reorder.ghost.style}
           ref={(el) => el?.replaceChildren(reorder.ghost!.canvas)}
         />

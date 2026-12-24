@@ -111,7 +111,11 @@ export function useReorder(
     /** The item's pixels as drawn when it was grabbed, and where in it the pointer was. */
     picture: { canvas: HTMLCanvasElement; rect: ItemRect; grab: { x: number; y: number } } | null;
   } | null>(null);
-  const [ghost, setGhost] = useState<{ canvas: HTMLCanvasElement; style: ItemRect } | null>(null);
+  const [ghost, setGhost] = useState<{
+    canvas: HTMLCanvasElement;
+    style: ItemRect;
+    isSettling: boolean;
+  } | null>(null);
 
   const reorderFor = useCallback((parent: Element, start = startReorder): PendingReorder => {
     const existing = pendingRef.current.get(parent);
@@ -306,14 +310,19 @@ export function useReorder(
     const onMove = (e: globalThis.PointerEvent) => {
       const drag = itemDragRef.current;
       if (drag?.pointerId !== e.pointerId) return;
+      let position = hitItem(drag.reorder, e.clientX, e.clientY);
       if (drag.picture) {
         const { canvas, rect, grab } = drag.picture;
-        setGhost({
-          canvas,
-          style: { ...rect, left: e.clientX - grab.x, top: e.clientY - grab.y },
-        });
+        const style = { ...rect, left: e.clientX - grab.x, top: e.clientY - grab.y };
+        setGhost({ canvas, style, isSettling: false });
+        const slots = (itemRects(host) ?? []).flatMap((slot, index) =>
+          slot ? [{ index, x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 }] : []
+        );
+        if (slots.length > 0) {
+          const centre = { x: style.left + rect.width / 2, y: style.top + rect.height / 2 };
+          position = slots[nearestSlot(centre, slots)].index;
+        }
       }
-      const position = hitItem(drag.reorder, e.clientX, e.clientY);
       if (position === null) return;
       if (placeRef.current(drag.reorder, drag.childIndex, position, !drag.recorded)) {
         drag.recorded = true;
@@ -321,9 +330,13 @@ export function useReorder(
     };
     const onUp = (e: globalThis.PointerEvent) => {
       if (itemDragRef.current?.pointerId !== e.pointerId) return;
+      const drag = itemDragRef.current;
       itemDragRef.current = null;
       setIsDragging(false);
-      setGhost(null);
+      const canvas = drag.picture?.canvas;
+      const home = itemRects(host)?.[drag.reorder.order.indexOf(drag.childIndex)];
+      setGhost((shown) => (shown && home ? { ...shown, style: home, isSettling: true } : null));
+      setTimeout(() => setGhost((shown) => (shown?.canvas === canvas ? null : shown)), SHIFT_MS);
     };
     let frame = 0;
     let pointer = { x: 0, y: 0 };
