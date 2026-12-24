@@ -36,6 +36,10 @@ All notable changes to this project will be documented in this file.
   number shows in each rail button's tooltip.
 - The Edit flyout slides out of the rail when it opens (140 ms; opacity only
   with reduced motion; none when opened from the keyboard).
+- Rail buttons show their name right away on hover or keyboard focus, in place
+  of the browser's delayed tooltip, and also when disabled.
+- The Edit flyout drops below (or above) the selected element when it would
+  otherwise cover it, such as on a phone-width screen.
 - Keyboard focus ring on every PixelAgent button (rail, toolbar, segmented
   controls, pickers). Only text fields showed focus before.
 - Toolbar chrome follows the page: a darker chrome on bright pages and a scrim
@@ -46,6 +50,11 @@ All notable changes to this project will be documented in this file.
 
 - The selected element in Edit mode is outlined without a tint over it, so the
   colours being edited show as they are.
+- The selection ring follows an element whose size changes without a resize
+  event: an inline element after its font size is edited, or after a font
+  loads.
+- Session panel: the edit icon matches the other icons, rows show the file name
+  instead of the full path, and the header actions line up with the title.
 - Safari/Firefox (WebGL glass): panels no longer refract their own text, the
   flyout keeps the right backdrop while the rail is dragged, the frost blur
   works in WebKit, and vertical refraction bends the same way as in Chromium.

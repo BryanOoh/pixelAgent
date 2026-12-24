@@ -403,10 +403,35 @@
   left: 0;
 }
 
+.pa-edit-rail-tip {
+  position: absolute;
+  z-index: calc(var(--pa-z) + 1);
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--pa-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgb(24, 24, 28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.pa-edit-rail-tip--left {
+  right: calc(100% + 8px);
+}
+
+.pa-edit-rail-tip--right {
+  left: calc(100% + 8px);
+}
+
 /* Flyout hangs off the rail so opening it never moves the rail itself. */
 .pa-edit-panel-float .pa-edit-flyout {
   position: absolute;
-  top: 0;
+  top: var(--pa-edit-flyout-top, 0px);
   width: 272px;
   max-height: var(--pa-edit-flyout-max);
 }
@@ -1578,7 +1603,7 @@
 
 .pa-session-actions {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1;
 }
 
 .pa-session-status {

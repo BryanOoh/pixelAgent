@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { ElementState, StyleChange, TargetScope } from '@pixelagent/shared';
 import {
   countElementInstances,
@@ -267,6 +277,62 @@ export function EditPanel({
 
   const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
 
+  // Drop the flyout below (or above) the selected element when it would sit on
+  // top of it. ponytail: measured on select, section change and drag, not on
+  // page scroll; add a scroll listener if covered-after-scroll shows up.
+  const [flyoutTop, setFlyoutTop] = useState(0);
+  const railX = position?.x;
+  const railY = position?.y;
+  useLayoutEffect(() => {
+    const flyout = panelRef.current?.querySelector('.pa-edit-flyout');
+    if (!flyout || !selectedElement || railY === undefined) {
+      setFlyoutTop(0);
+      return;
+    }
+    const box = flyout.getBoundingClientRect();
+    const target = selectedElement.getBoundingClientRect();
+    const covers =
+      target.left < box.right &&
+      target.right > box.left &&
+      target.top < railY + box.height &&
+      target.bottom > railY;
+    const below = target.bottom + 12;
+    const above = target.top - 40 - box.height;
+    if (!covers) setFlyoutTop(0);
+    else if (below + box.height <= window.innerHeight - 8) setFlyoutTop(below - railY);
+    else if (above >= 8) setFlyoutTop(above - railY);
+    else setFlyoutTop(0);
+  }, [selectedElement, activeSection, railX, railY, flyoutSide, panelRef]);
+
+  // Rail tooltips: a short wait on the first one, none while moving between
+  // buttons, none for keyboard focus.
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const tipTimer = useRef(0);
+  const tipHiddenAt = useRef(0);
+  const showTip = (target: EventTarget, wait: boolean) => {
+    const button = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
+    const panel = panelRef.current;
+    if (!button || !panel) return;
+    const next = {
+      text: button.dataset.tip ?? '',
+      top:
+        button.getBoundingClientRect().top -
+        panel.getBoundingClientRect().top +
+        button.offsetHeight / 2,
+    };
+    window.clearTimeout(tipTimer.current);
+    if (!wait || tip || performance.now() - tipHiddenAt.current < 300) setTip(next);
+    else tipTimer.current = window.setTimeout(() => setTip(next), 350);
+  };
+  const hideTip = () => {
+    window.clearTimeout(tipTimer.current);
+    setTip((current) => {
+      if (current) tipHiddenAt.current = performance.now();
+      return null;
+    });
+  };
+  useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+
   return (
     <>
       <ElementOverlay
@@ -283,17 +349,27 @@ export function EditPanel({
         style={
           {
             ...style,
-            '--pa-edit-flyout-max': `calc(100vh - ${(position?.y ?? 16) + 16}px)`,
+            '--pa-edit-flyout-max': `calc(100vh - ${(position?.y ?? 16) + flyoutTop + 16}px)`,
+            '--pa-edit-flyout-top': `${flyoutTop}px`,
           } as CSSProperties
         }
       >
         <GlassPanel variant="sheet" side="right" className="pa-edit-panel-glass pa-edit-rail-glass">
-          <div className="pa-edit-rail">
+          <div
+            className="pa-edit-rail"
+            onPointerOver={(e: ReactPointerEvent) => showTip(e.target, true)}
+            onPointerLeave={hideTip}
+            onPointerDown={hideTip}
+            onFocus={(e: FocusEvent) => {
+              if (e.target.matches(':focus-visible')) showTip(e.target, false);
+            }}
+            onBlur={hideTip}
+          >
             <button
               type="button"
               className="pa-edit-panel-drag"
               aria-label="Drag edit panel"
-              title="Drag to move"
+              data-tip="Drag to move"
               {...dragHandleProps}
             >
               <MoveIcon />
@@ -307,7 +383,7 @@ export function EditPanel({
                   className={`pa-edit-rail-btn ${activeSection === id ? 'pa-glass-btn--active' : ''}`}
                   aria-label={label}
                   aria-pressed={activeSection === id}
-                  title={`${label}${changedSections.has(id) ? ' (changed)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
+                  data-tip={`${label}${changedSections.has(id) ? ' (changed)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
                   disabled={!selectedElement}
                   onClick={() => {
                     setOpenedByKey(false);
@@ -328,7 +404,7 @@ export function EditPanel({
               variant="ghost"
               className="pa-edit-rail-btn"
               aria-label="Undo"
-              title="Undo"
+              data-tip="Undo"
               onClick={undo}
               disabled={!canUndo}
             >
@@ -338,7 +414,7 @@ export function EditPanel({
               variant="ghost"
               className="pa-edit-rail-btn"
               aria-label="Reset"
-              title="Reset"
+              data-tip="Reset"
               onClick={reset}
               disabled={pendingChanges.length === 0}
             >
@@ -350,7 +426,7 @@ export function EditPanel({
               aria-label={`Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
               onClick={handleApply}
               disabled={totalPendingCount === 0}
-              title={
+              data-tip={
                 source?.sourceFile
                   ? 'Apply'
                   : 'No source file — Apply copies selector + changes to clipboard'
@@ -441,6 +517,16 @@ export function EditPanel({
               )}
             </div>
           </GlassPanel>
+        ) : null}
+
+        {tip ? (
+          <span
+            className={`pa-edit-rail-tip pa-edit-rail-tip--${flyoutSide}`}
+            style={{ top: tip.top }}
+            aria-hidden="true"
+          >
+            {tip.text}
+          </span>
         ) : null}
 
         {applyStatus ? (

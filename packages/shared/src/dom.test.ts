@@ -140,7 +140,8 @@ describe('getAnnotationSessionDisplay', () => {
     const display = getAnnotationSessionDisplay(entry);
     expect(display.target).toBe('p.site-skills-body');
     expect(display.note).toBe('test');
-    expect(display.meta).toContain('packages/demo/src/App.tsx:151');
+    expect(display.meta).toContain('App.tsx:151');
+    expect(display.meta).not.toContain('packages/');
     expect(display.meta).toContain('Two complementary');
   });
 
