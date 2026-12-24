@@ -2,6 +2,51 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.29] - 2026-12-23
+
+### Changed
+
+- **Edit panel is now an icon rail with a flyout.** The tall sheet (312 × 868
+  CSS px in the demo with a heading selected) is replaced by a 44 px rail —
+  drag handle, one button per section, Undo, Reset, Apply — and a 272 px flyout
+  that shows one section at a time. The flyout opens on whichever side of the
+  rail has room. See `docs/edit-panel.md`; the old layout is kept at the
+  `edit-panel-v1` tag.
+- Rail buttons show a dot on each section with a pending change, and Apply
+  shows the pending count.
+- Rows put the label on the left and the field on the right, with shorter
+  labels and 30 px controls. Colours read as hex (`#RRGGBB`, `#RRGGBB NN%`,
+  `Transparent`); opacity reads as a percentage.
+- Panel header shows a tag chip, the element label, `file:line` and the styling
+  system. The annotate popover, session panel and hover label use the same
+  element label.
+- Inside a heading, Typography opens before Content.
+- Glass: gradient rim with an underglow, a 15 px bevel lens in place of the
+  whole-surface pull, stronger colour dispersion at the rim, and a press
+  highlight that follows the pointer. Radii are 12 (panel), 10 (popover),
+  8 (control), 6 (field).
+
+### Added
+
+- Empty state card in the Edit flyout. **Esc** leaves Edit mode when nothing is
+  selected and nothing is pending.
+- Toolbar chrome follows the page: a darker chrome on bright pages and a scrim
+  behind text over bright elements. When the host sets no theme, the chrome is
+  picked from the page background.
+
+### Fixed
+
+- Safari/Firefox (WebGL glass): panels no longer refract their own text, the
+  flyout keeps the right backdrop while the rail is dragged, the frost blur
+  works in WebKit, and vertical refraction bends the same way as in Chromium.
+- Numeric fields can be typed into: the field keeps focus while a value is
+  typed, and a bare number commits as px (line-height stays unitless).
+- A this-instance edit no longer changes other elements that share the class;
+  Apply asks for an inline write on the element's own JSX line. Known limit:
+  elements rendered from one `.map()` share that line, so they still change
+  together.
+- The apply-endpoint probe no longer logs two 405 errors on page load.
+
 ## [0.1.25] - 2026-06-06
 
 ### Added
