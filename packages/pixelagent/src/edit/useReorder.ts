@@ -32,7 +32,8 @@ interface DragState {
   reorder: PendingReorder;
   childIndex: number;
   slots: Array<{ x: number; y: number }>;
-  recorded: boolean;
+  startOrder: number[];
+  moved: boolean;
   target: HTMLElement;
   /** Pointer position inside the dragged item when it was grabbed. */
   grab: { x: number; y: number };
@@ -107,7 +108,7 @@ export function useReorder(
     pointerId: number;
     reorder: PendingReorder;
     childIndex: number;
-    recorded: boolean;
+    startOrder: number[];
     /** The item's pixels as drawn when it was grabbed, and where in it the pointer was. */
     picture: { canvas: HTMLCanvasElement; rect: ItemRect; grab: { x: number; y: number } } | null;
   } | null>(null);
@@ -160,6 +161,14 @@ export function useReorder(
     [bump, pushUndo, setOrder]
   );
 
+  const recordMove = useCallback(
+    (reorder: PendingReorder, startOrder: number[]) => {
+      if (reorder.order.every((childIndex, position) => childIndex === startOrder[position])) return;
+      pushUndo(() => setOrder(reorder, startOrder));
+    },
+    [pushUndo, setOrder]
+  );
+
   const begin = useCallback(
     (item: HTMLElement, e: PointerLike) => {
       if (e.button !== 0 || !item.parentElement) return;
@@ -178,7 +187,8 @@ export function useReorder(
           const rect = reorder.children[childIndex].getBoundingClientRect();
           return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
         }),
-        recorded: false,
+        startOrder: reorder.order,
+        moved: false,
       };
       setIsDragging(true);
       e.preventDefault();
@@ -197,7 +207,7 @@ export function useReorder(
         { x: left + size.width / 2, y: top + size.height / 2 },
         drag.slots
       );
-      if (place(drag.reorder, drag.childIndex, slot, !drag.recorded)) drag.recorded = true;
+      if (place(drag.reorder, drag.childIndex, slot, false)) drag.moved = true;
       const shown = drag.target.getBoundingClientRect();
       drag.offset = {
         x: left - (shown.left - drag.offset.x),
@@ -216,7 +226,8 @@ export function useReorder(
       dragRef.current = null;
       setIsDragging(false);
       drag.follow.cancel();
-      if (drag.recorded) {
+      recordMove(drag.reorder, drag.startOrder);
+      if (drag.moved) {
         const swallowClick = (click: Event) => click.stopImmediatePropagation();
         window.addEventListener('click', swallowClick, true);
         setTimeout(() => window.removeEventListener('click', swallowClick, true));
@@ -235,26 +246,50 @@ export function useReorder(
       };
       track();
     },
-    [bump]
+    [bump, recordMove]
   );
+
+  const cancelDrag = useCallback((): boolean => {
+    const drag = dragRef.current;
+    const itemDrag = itemDragRef.current;
+    if (drag) {
+      drag.follow.cancel();
+      setOrder(drag.reorder, drag.startOrder);
+    }
+    if (itemDrag) {
+      setOrder(itemDrag.reorder, itemDrag.startOrder);
+      setGhost(null);
+    }
+    dragRef.current = null;
+    itemDragRef.current = null;
+    setIsDragging(false);
+    return Boolean(drag || itemDrag);
+  }, [setOrder]);
 
   const [rects, setRects] = useState<Array<ItemRect | null> | null>(null);
   const [selectedItem, setSelectedItem] = useState<number | null>(null);
   const placeRef = useRef(place);
   placeRef.current = place;
-  const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp });
-  dragHandlersRef.current = { begin, onPointerMove, onPointerUp };
+  const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp, recordMove, cancelDrag });
+  dragHandlersRef.current = { begin, onPointerMove, onPointerUp, recordMove, cancelDrag };
 
   useEffect(() => {
     const onMove = (e: globalThis.PointerEvent) => dragHandlersRef.current.onPointerMove(e);
     const onUp = (e: globalThis.PointerEvent) => dragHandlersRef.current.onPointerUp(e);
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || !dragHandlersRef.current.cancelDrag()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onUp, true);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onUp, true);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, []);
 
@@ -282,11 +317,12 @@ export function useReorder(
   const beginItem = useCallback(
     (childIndex: number, pointerId: number) => {
       if (!host) return;
+      const reorder = reorderFor(host, startItemReorder);
       itemDragRef.current = {
         pointerId,
-        reorder: reorderFor(host, startItemReorder),
+        reorder,
         childIndex,
-        recorded: false,
+        startOrder: reorder.order,
         picture: null,
       };
       setSelectedItem(childIndex);
@@ -324,15 +360,14 @@ export function useReorder(
         }
       }
       if (position === null) return;
-      if (placeRef.current(drag.reorder, drag.childIndex, position, !drag.recorded)) {
-        drag.recorded = true;
-      }
+      placeRef.current(drag.reorder, drag.childIndex, position, false);
     };
     const onUp = (e: globalThis.PointerEvent) => {
       if (itemDragRef.current?.pointerId !== e.pointerId) return;
       const drag = itemDragRef.current;
       itemDragRef.current = null;
       setIsDragging(false);
+      dragHandlersRef.current.recordMove(drag.reorder, drag.startOrder);
       const canvas = drag.picture?.canvas;
       const home = itemRects(host)?.[drag.reorder.order.indexOf(drag.childIndex)];
       setGhost((shown) => (shown && home ? { ...shown, style: home, isSettling: true } : null));

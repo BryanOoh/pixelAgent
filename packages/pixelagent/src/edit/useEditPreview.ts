@@ -50,6 +50,11 @@ interface HistoryFrame {
   revert?: () => void;
 }
 
+/** A reorder outlives the selection it was made under; style and text frames belong to that selection. */
+function withoutStyleFrames(frames: HistoryFrame[]): HistoryFrame[] {
+  return frames.flatMap((frame) => (frame.revert ? [{ inline: [], text: [], revert: frame.revert }] : []));
+}
+
 export interface EditPreviewApi {
   clearPreviews: () => void;
   revertPreviews: () => void;
@@ -169,14 +174,14 @@ export function useEditPreview(
       touchedRef.current = new Set();
       initialInlineRef.current = [];
       initialTextRef.current = [];
-      undoStackRef.current = [];
+      undoStackRef.current = withoutStyleFrames(undoStackRef.current);
       setValues({});
       setOriginalValues({});
       setTextKind('none');
       setTextValue('');
       setOriginalText('');
       setPendingByElement(new Map());
-      setCanUndo(false);
+      setCanUndo(undoStackRef.current.length > 0);
       return;
     }
 
@@ -184,8 +189,8 @@ export function useEditPreview(
     targetsRef.current = targets;
     touchedRef.current = new Set(targets);
     initialInlineRef.current = captureInlineStyles(targets, [...STYLE_PROP_KEYS]);
-    undoStackRef.current = [];
-    setCanUndo(false);
+    undoStackRef.current = withoutStyleFrames(undoStackRef.current);
+    setCanUndo(undoStackRef.current.length > 0);
 
     const styles = getRelevantComputedStyles(selectedElement);
     setValues(styles);

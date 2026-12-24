@@ -177,7 +177,7 @@ it('reorders items a component draws itself by asking it what is under the point
   ]);
 });
 
-it('undoes a reorder one step at a time through the edit undo stack', () => {
+it('undoes a reorder one step at a time, also after another element is selected', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   Object.defineProperty(HTMLElement.prototype, 'innerText', {
     configurable: true,
@@ -187,10 +187,13 @@ it('undoes a reorder one step at a time through the edit undo stack', () => {
   });
   const ul = row('<li>a</li><li>b</li><li>c</li>');
   const [a, b, c] = Array.from(ul.children) as HTMLElement[];
-  const { result } = renderHook(() => {
-    const preview = useEditPreview(a, 'this-instance', 'normal');
-    return { preview, reorder: useReorder(a, true, preview.pushUndo, () => {}) };
-  });
+  const { result, rerender } = renderHook(
+    (selected: HTMLElement) => {
+      const preview = useEditPreview(selected, 'this-instance', 'normal');
+      return { preview, reorder: useReorder(selected, true, preview.pushUndo, () => {}) };
+    },
+    { initialProps: a }
+  );
   const press = () =>
     act(() =>
       result.current.reorder.handleProps.onKeyDown({
@@ -203,6 +206,7 @@ it('undoes a reorder one step at a time through the edit undo stack', () => {
   press();
   expect([b, c, a].map((el) => el.style.order)).toEqual(['0', '1', '2']);
 
+  rerender(b);
   act(() => result.current.preview.undo());
   expect([b, a, c].map((el) => el.style.order)).toEqual(['0', '1', '2']);
   expect(result.current.reorder.pending).toHaveLength(1);
