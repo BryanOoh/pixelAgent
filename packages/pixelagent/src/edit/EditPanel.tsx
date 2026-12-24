@@ -269,6 +269,14 @@ export function EditPanel({
         </div>
       ))}
 
+      {reorder.ghost ? (
+        <div
+          className="pa-reorder-ghost"
+          style={reorder.ghost.style}
+          ref={(el) => el?.replaceChildren(reorder.ghost!.canvas)}
+        />
+      ) : null}
+
       {reorder.movingAncestor ? (
         <div className="pa-reorder-target">
           <ElementOverlay

@@ -105,6 +105,21 @@
   display: none;
 }
 
+.pa-reorder-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: calc(var(--pa-z) - 1);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.pa-reorder-ghost canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* Sibling instances in “all instances” scope (clicked one uses --primary). */
 .pa-highlight-scope {
   background: rgba(99, 102, 241, 0.16);

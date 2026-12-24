@@ -49,6 +49,29 @@ function followKeyframe(offset: { x: number; y: number }): Keyframe {
   return { translate: `${offset.x}px ${offset.y}px`, zIndex: FOLLOW_Z };
 }
 
+function copyRegion(source: HTMLCanvasElement, rect: ItemRect): HTMLCanvasElement {
+  const box = source.getBoundingClientRect();
+  const scaleX = source.width / box.width;
+  const scaleY = source.height / box.height;
+  const copy = document.createElement('canvas');
+  copy.width = Math.round(rect.width * scaleX);
+  copy.height = Math.round(rect.height * scaleY);
+  copy
+    .getContext('2d')
+    ?.drawImage(
+      source,
+      (rect.left - box.left) * scaleX,
+      (rect.top - box.top) * scaleY,
+      copy.width,
+      copy.height,
+      0,
+      0,
+      copy.width,
+      copy.height
+    );
+  return copy;
+}
+
 function slideFromPreviousSpot(elements: HTMLElement[], before: DOMRect[]): Animation[] {
   if (prefersReducedMotion()) return [];
   return elements.flatMap((element, index) => {
@@ -85,7 +108,10 @@ export function useReorder(
     reorder: PendingReorder;
     childIndex: number;
     recorded: boolean;
+    /** The item's pixels as drawn when it was grabbed, and where in it the pointer was. */
+    picture: { canvas: HTMLCanvasElement; rect: ItemRect; grab: { x: number; y: number } } | null;
   } | null>(null);
+  const [ghost, setGhost] = useState<{ canvas: HTMLCanvasElement; style: ItemRect } | null>(null);
 
   const reorderFor = useCallback((parent: Element, start = startReorder): PendingReorder => {
     const existing = pendingRef.current.get(parent);
@@ -257,6 +283,7 @@ export function useReorder(
         reorder: reorderFor(host, startItemReorder),
         childIndex,
         recorded: false,
+        picture: null,
       };
       setSelectedItem(childIndex);
       setIsDragging(true);
@@ -279,6 +306,13 @@ export function useReorder(
     const onMove = (e: globalThis.PointerEvent) => {
       const drag = itemDragRef.current;
       if (drag?.pointerId !== e.pointerId) return;
+      if (drag.picture) {
+        const { canvas, rect, grab } = drag.picture;
+        setGhost({
+          canvas,
+          style: { ...rect, left: e.clientX - grab.x, top: e.clientY - grab.y },
+        });
+      }
       const position = hitItem(drag.reorder, e.clientX, e.clientY);
       if (position === null) return;
       if (placeRef.current(drag.reorder, drag.childIndex, position, !drag.recorded)) {
@@ -289,15 +323,32 @@ export function useReorder(
       if (itemDragRef.current?.pointerId !== e.pointerId) return;
       itemDragRef.current = null;
       setIsDragging(false);
+      setGhost(null);
     };
     let frame = 0;
+    let pointer = { x: 0, y: 0 };
+    const trackPointer = (e: globalThis.PointerEvent) => {
+      pointer = { x: e.clientX, y: e.clientY };
+    };
     const measure = () => {
       frame = requestAnimationFrame(measure);
       const next = itemRects(host);
+      const drag = itemDragRef.current;
+      const source = host instanceof HTMLCanvasElement ? host : host.querySelector('canvas');
+      const rect = drag && next?.[drag.reorder.order.indexOf(drag.childIndex)];
+      if (drag && !drag.picture && rect && source) {
+        drag.picture = {
+          canvas: copyRegion(source, rect),
+          rect,
+          grab: { x: pointer.x - rect.left, y: pointer.y - rect.top },
+        };
+      }
       setRects((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     measure();
     host.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerdown', trackPointer, true);
+    window.addEventListener('pointermove', trackPointer, true);
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onUp, true);
@@ -305,7 +356,10 @@ export function useReorder(
       cancelAnimationFrame(frame);
       setRects(null);
       setSelectedItem(null);
+      setGhost(null);
       host.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerdown', trackPointer, true);
+      window.removeEventListener('pointermove', trackPointer, true);
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onUp, true);
@@ -375,6 +429,8 @@ export function useReorder(
     movingAncestor: moving !== selectedElement ? moving : null,
     /** The self-drawn items of the selected component that are in view, when it says where they are. */
     items,
+    /** A copy of the dragged self-drawn item, placed under the pointer. */
+    ghost,
     itemHandleProps: {
       onPointerDown: (e: PointerEvent) => {
         if (e.button !== 0 || selectedItem === null) return;
