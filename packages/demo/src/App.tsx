@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PixelAgent } from 'pixelagent';
 import { CanvasStrip } from './CanvasStrip';
+import RotundaCarousel from './RotundaCarousel';
 import './app.css';
 
 const INSTALL_CMD = 'npx pixelagent setup';
+const CAROUSEL_CARDS = [
+  'edits-per-handoff',
+  'panel-response',
+  'undo-history',
+  'handoff-size',
+  'items-reordered',
+  'token-snap',
+  'source-match',
+  'viewports-checked',
+].map((name) => ({ image: `/cards/${name}.svg` }));
 const THEME_STORAGE_KEY = 'pixelagent-demo-theme';
 
 type Theme = 'dark' | 'light';
@@ -248,6 +259,15 @@ export function App() {
           </div>
 
           <CanvasStrip />
+          <RotundaCarousel
+            images={CAROUSEL_CARDS}
+            panelWidth={800}
+            panelHeight={1000}
+            gap={140}
+            rounded={7}
+            speed={40}
+            style={{ minWidth: 0, minHeight: 0, height: 560 }}
+          />
         </section>
       </main>
 
