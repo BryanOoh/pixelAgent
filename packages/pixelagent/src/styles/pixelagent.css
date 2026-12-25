@@ -523,7 +523,7 @@
   cursor: grab;
   touch-action: none;
   flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--pa-text-secondary);
   transition: background 150ms ease, color 150ms ease;
 }
 
@@ -637,7 +637,7 @@
 }
 
 .pa-edit-meta-badge {
-  color: var(--pa-text-secondary);
+  color: var(--pa-text);
 }
 
 .pa-el-name {
@@ -1554,7 +1554,7 @@
   cursor: grab;
   touch-action: none;
   flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--pa-text-secondary);
   transition:
     background 150ms ease,
     color 150ms ease;
