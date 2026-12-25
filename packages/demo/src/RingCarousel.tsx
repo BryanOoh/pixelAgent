@@ -9,6 +9,7 @@ const CENTRE_HEIGHT = 0.54;
 const DRIFT_RAD_PER_S = 0.05;
 const TEXTURE_WIDTH = 480;
 const SLICE_PX = 2;
+const SIDE_SHADE = 0.45;
 
 type Point = [number, number];
 
@@ -140,6 +141,17 @@ export function RingCarousel({ images }: { images: string[] }) {
             to[0] - from[0] + 0.6,
             (height / 2 - top) * 2
           );
+        }
+        const end = start + halfWidth * 2;
+        const near = project(start, 0);
+        const far = project(end, 0);
+        if (near && far) {
+          const shade = ctx.createLinearGradient(near[0], 0, far[0], 0);
+          [start, (start + end) / 2, end].forEach((angle, stop) => {
+            shade.addColorStop(stop / 2, `rgba(0, 0, 0, ${SIDE_SHADE * (1 - Math.cos(angle))})`);
+          });
+          ctx.fillStyle = shade;
+          ctx.fillRect(0, 0, width, height);
         }
         ctx.restore();
       }

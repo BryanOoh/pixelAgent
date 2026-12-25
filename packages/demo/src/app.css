@@ -478,8 +478,9 @@ body {
 .site-specimen-label {
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--space-sm) var(--space-md);
   font-size: 14px;
   line-height: 20px;
   color: var(--color-text-subtlest);
@@ -493,6 +494,43 @@ body {
   font-size: 12px;
   line-height: 16px;
   color: var(--color-text-subtle);
+}
+
+.site-specimen-order {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-disabled);
+}
+
+.site-specimen-order[data-changed] {
+  color: var(--color-text-subtlest);
+}
+
+.site-specimen-order b {
+  font-weight: 400;
+  min-width: 1ch;
+  text-align: center;
+  transition: color 160ms ease-out;
+}
+
+.site-specimen-order b:first-of-type {
+  margin-left: var(--space-xs);
+}
+
+.site-specimen-order b[data-moved] {
+  color: var(--color-text-brand);
+}
+
+@media (max-width: 600px) {
+  .site-specimen-order {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
 }
 
 .site-ring {
@@ -525,16 +563,6 @@ body {
 .site-photos li {
   flex: 1 1 140px;
   min-width: 0;
-}
-
-.site-photos figure {
-  margin: 0;
-}
-
-.site-photos figcaption {
-  margin-top: var(--space-sm);
-  font-size: 14px;
-  color: var(--color-text-subtlest);
 }
 
 .site-photos img {

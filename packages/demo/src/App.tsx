@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { PixelAgent } from 'pixelagent';
-import { CanvasStrip } from './CanvasStrip';
+import { CanvasStrip, STRIP_TILE_COUNT } from './CanvasStrip';
 import { RingCarousel } from './RingCarousel';
 import './app.css';
 
@@ -15,6 +16,7 @@ const CAROUSEL_CARDS = [
   'source-match',
   'viewports-checked',
 ].map((name) => `/cards/${name}.svg`);
+const IS_HANDOFF = import.meta.env.VITE_PIXELAGENT_HANDOFF === '1';
 const THEME_STORAGE_KEY = 'pixelagent-demo-theme';
 
 type Theme = 'dark' | 'light';
@@ -26,10 +28,10 @@ const SKILLS = [
 ];
 
 const PHOTOS = [
-  { src: '/photos/harbor.svg', alt: 'Harbor at dusk', caption: 'Harbor' },
-  { src: '/photos/ridge.svg', alt: 'Ridge line', caption: 'Ridge' },
-  { src: '/photos/dunes.svg?w=640', alt: '', caption: 'Dunes' },
-  { src: '/photos/glacier.svg', alt: 'Glacier', caption: 'Glacier' },
+  { src: '/photos/harbor.svg', alt: 'Harbor at dusk' },
+  { src: '/photos/ridge.svg', alt: 'Ridge line' },
+  { src: '/photos/dunes.svg?w=640', alt: '' },
+  { src: '/photos/glacier.svg', alt: 'Glacier' },
 ];
 
 const NAV_LINKS = ['Work', 'Writing', 'Lab', 'About', 'Contact'];
@@ -253,40 +255,33 @@ export function App() {
               Playground
             </h2>
             <p className="site-skills-body">
-              Select a row in Edit mode, then drag its items into a new order. The order travels
-              with the handoff.
+              {IS_HANDOFF
+                ? 'Select a row in Edit mode, then drag its items into a new order. The order travels with the handoff.'
+                : 'Reordering is part of handoff mode. Start this demo with VITE_PIXELAGENT_HANDOFF=1 to drag these.'}
             </p>
           </div>
 
-          <div className="site-specimen">
-            <p className="site-specimen-label">
-              <code>flex</code> Elements in a row
-            </p>
+          <Specimen kind="flex" title="Elements in a row" count={PHOTOS.length}>
             <ul className="site-photos">
               {PHOTOS.map((photo) => (
                 <li key={photo.src}>
-                  <figure>
-                    <img src={photo.src} alt={photo.alt} />
-                    <figcaption>{photo.caption}</figcaption>
-                  </figure>
+                  <img src={photo.src} alt={photo.alt} />
                 </li>
               ))}
             </ul>
-          </div>
+          </Specimen>
 
-          <div className="site-specimen">
-            <p className="site-specimen-label">
-              <code>canvas</code> Tiles painted on one canvas
-            </p>
+          <Specimen kind="canvas" title="Tiles painted on one canvas" count={STRIP_TILE_COUNT}>
             <CanvasStrip />
-          </div>
+          </Specimen>
 
-          <div className="site-specimen">
-            <p className="site-specimen-label">
-              <code>canvas</code> Panels on a ring, most of them out of view
-            </p>
+          <Specimen
+            kind="canvas"
+            title="Panels on a ring, most of them out of view"
+            count={CAROUSEL_CARDS.length}
+          >
             <RingCarousel images={CAROUSEL_CARDS} />
-          </div>
+          </Specimen>
         </section>
       </main>
 
@@ -294,8 +289,66 @@ export function App() {
         hostTheme={theme}
         onHostThemeChange={setTheme}
         ui={{ chromeMode: 'auto' }}
-        handoff={import.meta.env.VITE_PIXELAGENT_HANDOFF === '1'}
+        handoff={IS_HANDOFF}
       />
+    </div>
+  );
+}
+
+/** One reorder example, with a readout of the order its items are shown in. */
+function Specimen({
+  kind,
+  title,
+  count,
+  children,
+}: {
+  kind: string;
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [order, setOrder] = useState(() => Array.from({ length: count }, (_, index) => index));
+
+  useEffect(() => {
+    const root = rootRef.current!;
+    const host = root.querySelector('[data-pa-items]');
+    if (host) {
+      const onReorder = (e: Event) => setOrder((e as CustomEvent<{ order: number[] }>).detail.order);
+      host.addEventListener('pixelagent:reorder', onReorder);
+      return () => host.removeEventListener('pixelagent:reorder', onReorder);
+    }
+    const row = root.querySelector('ul')!;
+    const observer = new MutationObserver(() =>
+      setOrder(
+        Array.from(row.children, (child, index) => ({
+          index,
+          order: Number((child as HTMLElement).style.order) || 0,
+        }))
+          .sort((a, b) => a.order - b.order || a.index - b.index)
+          .map((item) => item.index)
+      )
+    );
+    observer.observe(row, { attributes: true, attributeFilter: ['style'], subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
+  const isChanged = order.some((source, position) => source !== position);
+  return (
+    <div ref={rootRef} className="site-specimen">
+      <div className="site-specimen-label">
+        <code>{kind}</code>
+        <span>{title}</span>
+        <span className="site-specimen-order" data-changed={isChanged || undefined}>
+          {isChanged ? 'new order' : 'source order'}
+          {order.map((source, position) => (
+            <b key={source} data-moved={source !== position || undefined}>
+              {source + 1}
+            </b>
+          ))}
+        </span>
+      </div>
+      {children}
     </div>
   );
 }

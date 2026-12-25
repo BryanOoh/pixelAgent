@@ -9,6 +9,8 @@ const TILES = [
 ];
 const GAP = 6;
 
+export const STRIP_TILE_COUNT = TILES.length;
+
 /**
  * Tiles painted on one canvas, with no element per tile. It follows
  * PixelAgent's items contract so a reviewer can still drag them into a new order.
