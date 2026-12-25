@@ -44,7 +44,7 @@ When you receive a PixelAgent Apply payload or annotation markdown:
   - attribute \`data-pa-items\`: JSON array of item names in source order (two or more)
   - \`pixelagent:hit\`: set \`event.detail.index\` to the drawn position under \`detail.x\`/\`detail.y\` (viewport pixels); leave it unset where there is no item so the component's own drag still works there
   - \`pixelagent:reorder\`: draw the items in \`event.detail.order\` (source indexes in the order to show)
-  - \`pixelagent:rects\` (optional): set \`event.detail.rects\` to one \`{left, top, width, height}\` per drawn position in viewport pixels (the painted shape or its whole slot, either works), \`null\` when it is outside the browser viewport
+  - \`pixelagent:rects\` (optional): set \`event.detail.rects\` to one \`{left, top, width, height}\` per drawn position in viewport pixels (the painted shape or its whole slot, either works), \`null\` when it is outside the browser viewport; when an item is not drawn as an upright box (tilted, curved, round), add \`points\`, its outline as \`[[x, y], ...]\` in viewport pixels, in order around the shape
 - If the component moves on its own, skip that motion for 250ms after each \`pixelagent:rects\` request so it holds still while selected; keep the user's own drag working
 - Remove the listeners on unmount
 

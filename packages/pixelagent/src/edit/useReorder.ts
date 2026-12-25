@@ -57,19 +57,25 @@ function copyRegion(source: HTMLCanvasElement, rect: ItemRect): HTMLCanvasElemen
   const copy = document.createElement('canvas');
   copy.width = Math.round(rect.width * scaleX);
   copy.height = Math.round(rect.height * scaleY);
-  copy
-    .getContext('2d')
-    ?.drawImage(
-      source,
-      (rect.left - box.left) * scaleX,
-      (rect.top - box.top) * scaleY,
-      copy.width,
-      copy.height,
-      0,
-      0,
-      copy.width,
-      copy.height
-    );
+  const context = copy.getContext('2d')!;
+  if (rect.points) {
+    context.beginPath();
+    for (const [x, y] of rect.points) {
+      context.lineTo((x - rect.left) * scaleX, (y - rect.top) * scaleY);
+    }
+    context.clip();
+  }
+  context.drawImage(
+    source,
+    (rect.left - box.left) * scaleX,
+    (rect.top - box.top) * scaleY,
+    copy.width,
+    copy.height,
+    0,
+    0,
+    copy.width,
+    copy.height
+  );
   return copy;
 }
 
@@ -354,7 +360,12 @@ export function useReorder(
       let position = hitItem(drag.reorder, e.clientX, e.clientY);
       if (drag.picture) {
         const { canvas, rect, grab } = drag.picture;
-        const style = { ...rect, left: e.clientX - grab.x, top: e.clientY - grab.y };
+        const style = {
+          left: e.clientX - grab.x,
+          top: e.clientY - grab.y,
+          width: rect.width,
+          height: rect.height,
+        };
         setGhost({ canvas, style, isSettling: false });
         const slots = (itemRects(host) ?? []).flatMap((slot, index) =>
           slot ? [{ index, x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 }] : []
@@ -375,7 +386,11 @@ export function useReorder(
       dragHandlersRef.current.recordMove(drag.reorder, drag.startOrder);
       const canvas = drag.picture?.canvas;
       const home = itemRects(host)?.[drag.reorder.order.indexOf(drag.childIndex)];
-      setGhost((shown) => (shown && home ? { ...shown, style: home, isSettling: true } : null));
+      setGhost((shown) => {
+        if (!shown || !home) return null;
+        const { left, top, width, height } = home;
+        return { ...shown, style: { left, top, width, height }, isSettling: true };
+      });
       setTimeout(() => setGhost((shown) => (shown?.canvas === canvas ? null : shown)), SHIFT_MS);
     };
     let frame = 0;

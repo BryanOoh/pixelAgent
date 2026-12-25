@@ -15,6 +15,7 @@ import {
   reorderTarget,
   restoreOrder,
   startItemReorder,
+  topEdgeAt,
   startReorder,
 } from './reorder';
 import { useEditPreview } from './useEditPreview';
@@ -155,10 +156,13 @@ it('reorders items a component draws itself by asking it what is under the point
 
   expect(itemRects(host)).toBeNull();
   const shown = { left: 0, top: 0, width: 100, height: 50 };
+  const slanted = { ...shown, points: [[0, 0], [100, 20], [100, 50], [0, 50]] as Array<[number, number]> };
   host.addEventListener('pixelagent:rects', (e) => {
-    (e as CustomEvent).detail.rects = [shown, null, { left: 'x' }];
+    (e as CustomEvent).detail.rects = [slanted, { ...shown, points: [[0, 'x']] }, { left: 'x' }];
   });
-  expect(itemRects(host)).toEqual([shown, null, null]);
+  expect(itemRects(host)).toEqual([slanted, shown, null]);
+  expect(topEdgeAt(slanted, 50)).toBe(10);
+  expect(topEdgeAt(shown, 50)).toBe(0);
 
   reorder.order = moveItem(reorder.order, 2, 0);
   applyOrder(reorder);

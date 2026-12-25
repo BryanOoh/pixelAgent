@@ -131,9 +131,7 @@
   position: fixed;
   pointer-events: none;
   z-index: calc(var(--pa-z) - 1);
-  border-radius: 4px;
-  overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.35));
   transform: scale(1.03);
   transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -146,17 +144,58 @@
 
 .pa-reorder-ghost--settling {
   transform: scale(1);
-  box-shadow: none;
+  filter: none;
   transition:
     transform 160ms cubic-bezier(0.2, 0, 0, 1),
     left 160ms cubic-bezier(0.2, 0, 0, 1),
-    top 160ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 160ms;
+    top 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .pa-highlight.pa-reorder-slot {
   background: rgba(12, 12, 18, 0.78);
   transition: none;
+}
+
+.pa-edit-outlines .pa-highlight-shaped {
+  background: none;
+  border: none;
+  box-shadow: none;
+  transition: none;
+}
+
+.pa-highlight-shaped svg {
+  position: absolute;
+  overflow: hidden;
+}
+
+.pa-highlight-shaped polygon {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.pa-highlight-scope .pa-shape-halo {
+  stroke: rgba(12, 12, 18, 0.3);
+  stroke-width: 3px;
+}
+
+.pa-highlight-scope .pa-shape-line {
+  stroke: rgb(129, 140, 248);
+  stroke-width: 1px;
+  stroke-dasharray: 3 3;
+}
+
+.pa-highlight-primary .pa-shape-halo {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4px;
+}
+
+.pa-highlight-primary .pa-shape-line {
+  stroke: rgb(99, 102, 241);
+  stroke-width: 2px;
+}
+
+.pa-reorder-slot .pa-shape-halo {
+  fill: rgba(12, 12, 18, 0.78);
 }
 
 @media (prefers-reduced-motion: reduce) {

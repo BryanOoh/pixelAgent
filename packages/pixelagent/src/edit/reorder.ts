@@ -106,6 +106,22 @@ export interface ItemRect {
   top: number;
   width: number;
   height: number;
+  /** The item's outline in viewport pixels, when it is not the box itself. */
+  points?: Array<[number, number]>;
+}
+
+function isPoint(point: unknown): point is [number, number] {
+  return Array.isArray(point) && point.length === 2 && point.every(Number.isFinite);
+}
+
+/** The viewport y where an item's top edge is at x, never above its box. */
+export function topEdgeAt({ top, points = [] }: ItemRect, x: number): number {
+  const crossings = points.flatMap(([x1, y1], index) => {
+    const [x2, y2] = points[(index + 1) % points.length];
+    if (x1 === x2 || x < Math.min(x1, x2) || x > Math.max(x1, x2)) return [];
+    return [y1 + ((x - x1) / (x2 - x1)) * (y2 - y1)];
+  });
+  return crossings.length > 0 ? Math.max(top, Math.min(...crossings)) : top;
 }
 
 /** The drawn position under a viewport point, or null when the host reports none. */
@@ -131,10 +147,12 @@ export function itemRects(host: Element): Array<ItemRect | null> | null {
   const { rects } = detail;
   if (!Array.isArray(rects) || rects.length !== readItems(host)?.length) return null;
   return rects.map((rect: Partial<ItemRect> | null) => {
-    const { left, top, width, height } = rect ?? {};
-    return [left, top, width, height].every(Number.isFinite)
-      ? ({ left, top, width, height } as ItemRect)
-      : null;
+    const { left, top, width, height, points } = rect ?? {};
+    if (![left, top, width, height].every(Number.isFinite)) return null;
+    const box = { left, top, width, height } as ItemRect;
+    return Array.isArray(points) && points.length > 2 && points.every(isPoint)
+      ? { ...box, points }
+      : box;
   });
 }
 

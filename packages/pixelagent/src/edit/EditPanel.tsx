@@ -34,6 +34,7 @@ import { EditPropertiesPanel } from './EditPropertiesPanel';
 import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
+import { handleTop, ItemOutline, labelTop } from './ItemOutline';
 import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
@@ -251,15 +252,17 @@ export function EditPanel({
         </div>
 
         {reorder.items.map((item) => (
-          <div
+          <ItemOutline
             key={item.position}
-            className={`pa-highlight pa-highlight-selected ${item.isSelected ? 'pa-highlight-primary' : 'pa-highlight-scope'} ${item.isSelected && reorder.ghost ? 'pa-reorder-slot' : ''}`}
-            style={item.rect}
+            rect={item.rect}
+            isSelected={item.isSelected}
+            isEmptySlot={item.isSelected && reorder.ghost !== null}
           >
             {item.isSelected ? (
               <button
                 type="button"
                 className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                style={{ top: handleTop(item.rect) }}
                 aria-label={`Drag to reorder ${item.label}`}
                 title="Drag to reorder"
                 {...reorder.itemHandleProps}
@@ -269,14 +272,14 @@ export function EditPanel({
                 </span>
               </button>
             ) : null}
-          </div>
+          </ItemOutline>
         ))}
 
         {reorder.pressedItem ? (
           <div
             className="pa-tooltip"
             style={{
-              top: Math.max(0, reorder.pressedItem.rect.top - 28),
+              top: Math.max(0, labelTop(reorder.pressedItem.rect)),
               left: reorder.pressedItem.rect.left,
             }}
           >

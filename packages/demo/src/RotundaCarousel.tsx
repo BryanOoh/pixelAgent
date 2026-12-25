@@ -648,8 +648,8 @@ export default function RotundaCarousel(props: Props) {
             if (across < margin || across > margin + view.span) return
             detail.index = Math.floor(at) % n
         }
-        // A panel is curved, so its outline is the box around points sampled
-        // along its top and bottom edges, projected the way the shader does.
+        // A panel is a rounded rectangle on a curved wall, so its outline is
+        // walked on the wall and projected the way the shader does.
         let askedAt = -Infinity
         const onPaRects = (e: Event) => {
             askedAt = performance.now()
@@ -660,31 +660,57 @@ export default function RotundaCarousel(props: Props) {
                     ? L.images
                     : DEFAULT_ITEMS
             ).length
-            const turn = Math.PI * 2
-            const margin = (turn / n - view.span) / 2
+            const arc = (Math.PI * 2) / n
+            const hw = view.span / 2
+            const hh = view.worldH / 2
+            const r =
+                (Math.max(0, Math.min(100, L.rounded)) / 100) * Math.min(hw, hh)
+            const wall: Array<[number, number]> = []
+            const corner = (sx: number, sy: number, from: number) => {
+                for (let k = 0; k <= 4; k++) {
+                    const a = from + (k / 4) * (Math.PI / 2)
+                    wall.push([
+                        sx * (hw - r) + r * Math.cos(a),
+                        sy * (hh - r) + r * Math.sin(a),
+                    ])
+                }
+            }
+            const edge = (dir: number, y: number) => {
+                for (let k = 1; k < 8; k++)
+                    wall.push([dir * (hw - r) * ((k / 8) * 2 - 1), y])
+            }
+            corner(1, 1, 0)
+            edge(-1, hh)
+            corner(-1, 1, Math.PI / 2)
+            corner(-1, -1, Math.PI)
+            edge(1, -hh)
+            corner(1, -1, Math.PI * 1.5)
             const c = Math.cos(view.pitch)
             const s = Math.sin(view.pitch)
             ;(e as CustomEvent).detail.rects = Array.from({ length: n }, (_, i) => {
-                const xs: number[] = []
-                const ys: number[] = []
-                for (let k = 0; k <= 8; k++) {
-                    const pth = i * (turn / n) + margin + (k / 8) * view.span + yaw
-                    for (const py of [view.worldH / 2, -view.worldH / 2]) {
-                        const rz = Math.cos(pth) - view.dist
-                        const w = -(py * s + rz * c)
-                        if (w <= 0.01) continue
-                        const nx = (Math.sin(pth) * view.focal) / view.aspect / w
-                        const ny = ((py * c - rz * s) * view.focal) / w
-                        xs.push(rect.left + ((nx + 1) / 2) * rect.width)
-                        ys.push(rect.top + ((1 - ny) / 2) * rect.height)
-                    }
+                const points: Array<[number, number]> = []
+                for (const [across, py] of wall) {
+                    const pth = (i + 0.5) * arc + across + yaw
+                    const rz = Math.cos(pth) - view.dist
+                    const w = -(py * s + rz * c)
+                    if (w <= 0.01) continue
+                    const nx = (Math.sin(pth) * view.focal) / view.aspect / w
+                    const ny = ((py * c - rz * s) * view.focal) / w
+                    points.push([
+                        rect.left + ((nx + 1) / 2) * rect.width,
+                        rect.top + ((1 - ny) / 2) * rect.height,
+                    ])
                 }
-                if (!xs.length) return null
+                if (points.length < 3) return null
+                const xs = points.map(([x]) => x)
+                const ys = points.map(([, y]) => y)
                 const left = Math.max(rect.left, Math.min(...xs))
                 const top = Math.max(rect.top, Math.min(...ys))
                 const width = Math.min(rect.right, Math.max(...xs)) - left
                 const height = Math.min(rect.bottom, Math.max(...ys)) - top
-                return width > 1 && height > 1 ? { left, top, width, height } : null
+                return width > 1 && height > 1
+                    ? { left, top, width, height, points }
+                    : null
             })
         }
         const onPaReorder = (e: Event) => {
