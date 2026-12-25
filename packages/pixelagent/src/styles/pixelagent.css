@@ -97,6 +97,7 @@
   outline-offset: 1px;
 }
 
+.pa-edit-outlines .pa-highlight-selected,
 .pa-reorder-target .pa-highlight {
   background: none;
 }
