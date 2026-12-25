@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { ElementState, StyleChange, TargetScope } from '@pixelagent/shared';
 import {
   countElementInstances,
@@ -107,20 +117,54 @@ export function EditPanel({
     }),
   });
 
-  // Escape leaves Edit mode only from the empty state with nothing pending:
-  // with an element selected it belongs to the fields and popovers, and
-  // leaving would drop unapplied changes.
+  const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+  // A flyout opened from the keyboard appears without its enter transition.
+  const [openedByKey, setOpenedByKey] = useState(false);
+
+  // Escape steps back one level: blur a field, close the flyout, clear the
+  // selection, then leave Edit mode. The last two wait for nothing to be
+  // pending, because clearing the selection drops unapplied changes. An open
+  // picker popover closes itself.
+  // Digits 1-6 toggle the rail sections in order while an element is selected.
   const canExitWithEscape = !selectedElement && totalPendingCount === 0;
+  const hasContent = textKind !== 'none';
   useEffect(() => {
-    if (!canExitWithEscape) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDeactivate();
+      const field = e.target;
+      const typing =
+        field instanceof HTMLElement &&
+        (field.matches('input, textarea, select') || field.isContentEditable);
+
+      const section = SECTIONS[Number(e.key) - 1];
+      if (section && selectedElement && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (section.id === 'content' && !hasContent) return;
+        e.preventDefault();
+        setOpenedByKey(true);
+        setActiveSection((current) => (current === section.id ? null : section.id));
+        return;
+      }
+
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('[data-pixelagent-picker-portal]')) return;
+      if (typing && field instanceof HTMLElement && panelRef.current?.contains(field)) {
+        field.blur();
+        return;
+      }
+      if (selectedElement && activeSection) setActiveSection(null);
+      else if (selectedElement && totalPendingCount === 0) onSelectElement(null);
+      else if (canExitWithEscape) onDeactivate();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canExitWithEscape, onDeactivate]);
-
-  const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+  }, [
+    activeSection,
+    canExitWithEscape,
+    hasContent,
+    onDeactivate,
+    onSelectElement,
+    selectedElement,
+    totalPendingCount,
+  ]);
 
   // Open the most relevant section for the newly selected element so its
   // values are visible without a click. Read the DOM directly: `textKind` and
@@ -233,6 +277,62 @@ export function EditPanel({
 
   const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
 
+  // Drop the flyout below (or above) the selected element when it would sit on
+  // top of it. ponytail: measured on select, section change and drag, not on
+  // page scroll; add a scroll listener if covered-after-scroll shows up.
+  const [flyoutTop, setFlyoutTop] = useState(0);
+  const railX = position?.x;
+  const railY = position?.y;
+  useLayoutEffect(() => {
+    const flyout = panelRef.current?.querySelector('.pa-edit-flyout');
+    if (!flyout || !selectedElement || railY === undefined) {
+      setFlyoutTop(0);
+      return;
+    }
+    const box = flyout.getBoundingClientRect();
+    const target = selectedElement.getBoundingClientRect();
+    const covers =
+      target.left < box.right &&
+      target.right > box.left &&
+      target.top < railY + box.height &&
+      target.bottom > railY;
+    const below = target.bottom + 12;
+    const above = target.top - 40 - box.height;
+    if (!covers) setFlyoutTop(0);
+    else if (below + box.height <= window.innerHeight - 8) setFlyoutTop(below - railY);
+    else if (above >= 8) setFlyoutTop(above - railY);
+    else setFlyoutTop(0);
+  }, [selectedElement, activeSection, railX, railY, flyoutSide, panelRef]);
+
+  // Rail tooltips: a short wait on the first one, none while moving between
+  // buttons, none for keyboard focus.
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const tipTimer = useRef(0);
+  const tipHiddenAt = useRef(0);
+  const showTip = (target: EventTarget, wait: boolean) => {
+    const button = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
+    const panel = panelRef.current;
+    if (!button || !panel) return;
+    const next = {
+      text: button.dataset.tip ?? '',
+      top:
+        button.getBoundingClientRect().top -
+        panel.getBoundingClientRect().top +
+        button.offsetHeight / 2,
+    };
+    window.clearTimeout(tipTimer.current);
+    if (!wait || tip || performance.now() - tipHiddenAt.current < 300) setTip(next);
+    else tipTimer.current = window.setTimeout(() => setTip(next), 350);
+  };
+  const hideTip = () => {
+    window.clearTimeout(tipTimer.current);
+    setTip((current) => {
+      if (current) tipHiddenAt.current = performance.now();
+      return null;
+    });
+  };
+  useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+
   return (
     <>
       <ElementOverlay
@@ -240,6 +340,7 @@ export function EditPanel({
         selected={selectedElement}
         multiSelected={scopeMatchedElements}
         primarySelected={selectedElement}
+        outlineOnly
       />
 
       <div
@@ -248,17 +349,27 @@ export function EditPanel({
         style={
           {
             ...style,
-            '--pa-edit-flyout-max': `calc(100vh - ${(position?.y ?? 16) + 16}px)`,
+            '--pa-edit-flyout-max': `calc(100vh - ${(position?.y ?? 16) + flyoutTop + 16}px)`,
+            '--pa-edit-flyout-top': `${flyoutTop}px`,
           } as CSSProperties
         }
       >
         <GlassPanel variant="sheet" side="right" className="pa-edit-panel-glass pa-edit-rail-glass">
-          <div className="pa-edit-rail">
+          <div
+            className="pa-edit-rail"
+            onPointerOver={(e: ReactPointerEvent) => showTip(e.target, true)}
+            onPointerLeave={hideTip}
+            onPointerDown={hideTip}
+            onFocus={(e: FocusEvent) => {
+              if (e.target.matches(':focus-visible')) showTip(e.target, false);
+            }}
+            onBlur={hideTip}
+          >
             <button
               type="button"
               className="pa-edit-panel-drag"
               aria-label="Drag edit panel"
-              title="Drag to move"
+              data-tip="Drag to move"
               {...dragHandleProps}
             >
               <MoveIcon />
@@ -272,9 +383,12 @@ export function EditPanel({
                   className={`pa-edit-rail-btn ${activeSection === id ? 'pa-glass-btn--active' : ''}`}
                   aria-label={label}
                   aria-pressed={activeSection === id}
-                  title={changedSections.has(id) ? `${label} (changed)` : label}
+                  data-tip={`${label}${changedSections.has(id) ? ' (changed)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
                   disabled={!selectedElement}
-                  onClick={() => setActiveSection(activeSection === id ? null : id)}
+                  onClick={() => {
+                    setOpenedByKey(false);
+                    setActiveSection(activeSection === id ? null : id);
+                  }}
                 >
                   <Icon />
                   {changedSections.has(id) ? (
@@ -290,7 +404,7 @@ export function EditPanel({
               variant="ghost"
               className="pa-edit-rail-btn"
               aria-label="Undo"
-              title="Undo"
+              data-tip="Undo"
               onClick={undo}
               disabled={!canUndo}
             >
@@ -300,7 +414,7 @@ export function EditPanel({
               variant="ghost"
               className="pa-edit-rail-btn"
               aria-label="Reset"
-              title="Reset"
+              data-tip="Reset"
               onClick={reset}
               disabled={pendingChanges.length === 0}
             >
@@ -312,7 +426,7 @@ export function EditPanel({
               aria-label={`Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
               onClick={handleApply}
               disabled={totalPendingCount === 0}
-              title={
+              data-tip={
                 source?.sourceFile
                   ? 'Apply'
                   : 'No source file — Apply copies selector + changes to clipboard'
@@ -332,7 +446,7 @@ export function EditPanel({
           <GlassPanel
             variant="sheet"
             side="right"
-            className={`pa-edit-panel-glass pa-edit-flyout pa-edit-flyout--${flyoutSide}`}
+            className={`pa-edit-panel-glass pa-edit-flyout pa-edit-flyout--${flyoutSide}${openedByKey ? ' pa-edit-flyout--instant' : ''}`}
           >
             <div className="pa-edit-panel-inner">
               {!selectedElement || !activeSection ? (
@@ -403,6 +517,16 @@ export function EditPanel({
               )}
             </div>
           </GlassPanel>
+        ) : null}
+
+        {tip ? (
+          <span
+            className={`pa-edit-rail-tip pa-edit-rail-tip--${flyoutSide}`}
+            style={{ top: tip.top }}
+            aria-hidden="true"
+          >
+            {tip.text}
+          </span>
         ) : null}
 
         {applyStatus ? (

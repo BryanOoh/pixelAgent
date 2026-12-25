@@ -517,7 +517,7 @@ export function getAnnotationSessionDisplay(entry: AnnotationEntry): AnnotationS
   const metaParts: string[] = [];
   if (entry.sourceFile) {
     metaParts.push(
-      `${entry.sourceFile}${entry.lineNumber != null ? `:${entry.lineNumber}` : ''}`
+      `${entry.sourceFile.split('/').pop()}${entry.lineNumber != null ? `:${entry.lineNumber}` : ''}`
     );
   }
 

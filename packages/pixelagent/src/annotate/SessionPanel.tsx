@@ -3,6 +3,7 @@ import type { AnnotationEntry } from '@pixelagent/shared';
 import { getAnnotationSessionDisplay } from '@pixelagent/shared';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
+import { IconContent } from '../edit/EditActionIcons';
 import { CopyFeedbackSlot } from '../ui/CopyFeedbackSlot';
 import { ElementLabel } from '../ui/ElementLabel';
 import { MoveIcon, TrashIcon } from '../ui/icons';
@@ -183,7 +184,7 @@ export function SessionPanel({
                     onClick={() => startEdit(entry)}
                     aria-label="Edit annotation note"
                   >
-                    ✎
+                    <IconContent />
                   </GlassButton>
                   <GlassButton
                     variant="ghost"

@@ -64,6 +64,11 @@
   border-style: dashed;
 }
 
+/* Edit mode: no fill over the selection, so edited colours read true. */
+.pa-highlight.pa-highlight-outline {
+  background: transparent;
+}
+
 .pa-highlight-primary {
   border-width: 2px;
   background: rgba(99, 102, 241, 0.28);
@@ -398,20 +403,72 @@
   left: 0;
 }
 
+.pa-edit-rail-tip {
+  position: absolute;
+  z-index: calc(var(--pa-z) + 1);
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--pa-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgb(24, 24, 28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.pa-edit-rail-tip--left {
+  right: calc(100% + 8px);
+}
+
+.pa-edit-rail-tip--right {
+  left: calc(100% + 8px);
+}
+
 /* Flyout hangs off the rail so opening it never moves the rail itself. */
 .pa-edit-panel-float .pa-edit-flyout {
   position: absolute;
-  top: 0;
+  top: var(--pa-edit-flyout-top, 0px);
   width: 272px;
   max-height: var(--pa-edit-flyout-max);
 }
 
 .pa-edit-panel-float .pa-edit-flyout--left {
   right: calc(100% + 8px);
+  --pa-edit-flyout-from: 6px;
 }
 
 .pa-edit-panel-float .pa-edit-flyout--right {
   left: calc(100% + 8px);
+  --pa-edit-flyout-from: -6px;
+}
+
+/* Enter only, sliding out of the rail. It moves instead of scaling because the
+   glass measures its own box on mount and a scaled box gives a wrong lens.
+   Switching sections keeps the flyout mounted, so it does not replay; a
+   keyboard open skips it. */
+.pa-edit-panel-float .pa-edit-flyout {
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .pa-edit-panel-float .pa-edit-flyout:not(.pa-edit-flyout--instant) {
+    opacity: 0;
+    transform: translateX(var(--pa-edit-flyout-from));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .pa-edit-panel-float .pa-edit-flyout:not(.pa-edit-flyout--instant) {
+      transform: none;
+    }
+  }
 }
 
 .pa-edit-panel-glass .pa-glass-surface-content {
@@ -1546,7 +1603,7 @@
 
 .pa-session-actions {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1;
 }
 
 .pa-session-status {
@@ -1677,4 +1734,15 @@
   padding: 16px;
   text-align: center;
   line-height: 1.5;
+}
+
+[data-pixelagent-root] button:focus-visible,
+[data-pixelagent-toolbar-portal] button:focus-visible,
+[data-pixelagent-picker-portal] button:focus-visible {
+  outline: 2px solid var(--pa-accent-bright);
+  outline-offset: 1px;
+}
+
+.pa-segmented .pa-segmented-btn:focus-visible {
+  outline-offset: -2px;
 }
