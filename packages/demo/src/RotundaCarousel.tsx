@@ -716,6 +716,14 @@ export default function RotundaCarousel(props: Props) {
         const onPaReorder = (e: Event) => {
             shown = (e as CustomEvent).detail.order
         }
+        const onPaScroll = (e: Event) => {
+            const x = host.offsetWidth / 2
+            const y = host.offsetHeight / 2
+            const from = screenTheta(x, y)
+            const to = screenTheta(x - (e as CustomEvent).detail.dx, y)
+            if (from != null && to != null) yaw += wrapPi(to - from)
+        }
+        host.addEventListener("pixelagent:scroll", onPaScroll)
         host.addEventListener("pixelagent:hit", onPaHit)
         host.addEventListener("pixelagent:rects", onPaRects)
         host.addEventListener("pixelagent:reorder", onPaReorder)
@@ -895,6 +903,7 @@ export default function RotundaCarousel(props: Props) {
         return () => {
             cancelAnimationFrame(raf)
             ro.disconnect()
+            host.removeEventListener("pixelagent:scroll", onPaScroll)
             host.removeEventListener("pixelagent:hit", onPaHit)
             host.removeEventListener("pixelagent:rects", onPaRects)
             host.removeEventListener("pixelagent:reorder", onPaReorder)

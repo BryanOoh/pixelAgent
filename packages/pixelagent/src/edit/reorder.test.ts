@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   applyOrder,
   describeReorder,
+  edgePull,
   hitItem,
   isIdentity,
   itemLabel,
@@ -179,6 +180,16 @@ it('reorders items a component draws itself by asking it what is under the point
     ['b.jpg', 2, 9],
     ['c.jpg', 0, 9],
   ]);
+});
+
+it('pulls at a side edge only once an item is dragged outwards into it', () => {
+  const pull = (x: number, startX: number) => edgePull(x, startX, 0, 1000);
+  expect(pull(500, 300)).toBe(0);
+  expect(pull(960, 500)).toBe(0.5);
+  expect(pull(1200, 500)).toBe(1);
+  expect(pull(0, 500)).toBe(-1);
+  expect(pull(30, 30)).toBe(0);
+  expect(pull(-10, 30)).toBe(-0.5);
 });
 
 it('undoes a reorder one step at a time, also after another element is selected', () => {

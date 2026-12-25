@@ -16,6 +16,10 @@ export const HIT_EVENT = 'pixelagent:hit';
 export const REORDER_EVENT = 'pixelagent:reorder';
 /** Asks an items host where its items are; the host sets `detail.rects`, one viewport rect per drawn position. */
 export const RECTS_EVENT = 'pixelagent:rects';
+/** Asks an items host to scroll its items by `detail.dx` pixels, sent every frame while an item is held at a side edge. */
+export const SCROLL_EVENT = 'pixelagent:scroll';
+
+const EDGE_ZONE = 80;
 
 export interface PendingReorder {
   parent: Element;
@@ -54,6 +58,18 @@ export function nearestSlot(
     }
   });
   return best;
+}
+
+/**
+ * How hard a drag at `x` pulls on a side edge: -1 is full speed left, 1 full
+ * speed right. An item grabbed inside the edge zone pulls only once it is
+ * moved further out than `startX`.
+ */
+export function edgePull(x: number, startX: number, left: number, right: number): number {
+  const past =
+    Math.max(0, x - Math.max(right - EDGE_ZONE, startX)) -
+    Math.max(0, Math.min(left + EDGE_ZONE, startX) - x);
+  return Math.max(-1, Math.min(1, past / EDGE_ZONE));
 }
 
 function siblingsOf(parent: Element): HTMLElement[] {
@@ -154,6 +170,10 @@ export function itemRects(host: Element): Array<ItemRect | null> | null {
       ? { ...box, points }
       : box;
   });
+}
+
+export function scrollItems(host: Element, dx: number): void {
+  host.dispatchEvent(new CustomEvent(SCROLL_EVENT, { detail: { dx } }));
 }
 
 export function startItemReorder(host: Element): PendingReorder {

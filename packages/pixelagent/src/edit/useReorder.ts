@@ -3,6 +3,7 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   applyOrder,
+  edgePull,
   hitItem,
   itemRects,
   isIdentity,
@@ -12,6 +13,7 @@ import {
   nearestSlot,
   reorderTarget,
   restoreOrder,
+  scrollItems,
   startItemReorder,
   startReorder,
   type ItemRect,
@@ -20,6 +22,7 @@ import {
 
 const SHIFT_MS = 160;
 const SHIFT_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
+const EDGE_SCROLL_PX_PER_S = 450;
 const FOLLOW_Z = 2147483000;
 
 type PointerLike = Pick<
@@ -354,15 +357,23 @@ export function useReorder(
       beginItem(reorder.order[position], e.pointerId);
       host.setPointerCapture(e.pointerId);
     };
-    const onMove = (e: globalThis.PointerEvent) => {
+    let frame = 0;
+    let lastFrame = performance.now();
+    let shownRects = 'null';
+    let pointer = { x: 0, y: 0 };
+    const trackPointer = (e: globalThis.PointerEvent) => {
+      if ((itemDragRef.current?.pointerId ?? e.pointerId) !== e.pointerId) return;
+      pointer = { x: e.clientX, y: e.clientY };
+    };
+    const follow = () => {
       const drag = itemDragRef.current;
-      if (drag?.pointerId !== e.pointerId) return;
-      let position = hitItem(drag.reorder, e.clientX, e.clientY);
+      if (!drag) return;
+      let position = hitItem(drag.reorder, pointer.x, pointer.y);
       if (drag.picture) {
         const { canvas, rect, grab } = drag.picture;
         const style = {
-          left: e.clientX - grab.x,
-          top: e.clientY - grab.y,
+          left: pointer.x - grab.x,
+          top: pointer.y - grab.y,
           width: rect.width,
           height: rect.height,
         };
@@ -377,6 +388,23 @@ export function useReorder(
       }
       if (position === null) return;
       placeRef.current(drag.reorder, drag.childIndex, position, false);
+    };
+    const onMove = (e: globalThis.PointerEvent) => {
+      if (itemDragRef.current?.pointerId === e.pointerId) follow();
+    };
+    const scrollAtEdge = (seconds: number) => {
+      const picture = itemDragRef.current?.picture;
+      if (!picture) return;
+      const box = host.getBoundingClientRect();
+      const pull = edgePull(
+        pointer.x,
+        picture.rect.left + picture.grab.x,
+        Math.max(box.left, 0),
+        Math.min(box.right, window.innerWidth)
+      );
+      if (pull === 0) return;
+      scrollItems(host, pull * EDGE_SCROLL_PX_PER_S * seconds);
+      follow();
     };
     const onUp = (e: globalThis.PointerEvent) => {
       if (itemDragRef.current?.pointerId !== e.pointerId) return;
@@ -393,11 +421,6 @@ export function useReorder(
       });
       setTimeout(() => setGhost((shown) => (shown?.canvas === canvas ? null : shown)), SHIFT_MS);
     };
-    let frame = 0;
-    let pointer = { x: 0, y: 0 };
-    const trackPointer = (e: globalThis.PointerEvent) => {
-      pointer = { x: e.clientX, y: e.clientY };
-    };
     const measure = () => {
       frame = requestAnimationFrame(measure);
       const next = itemRects(host);
@@ -411,9 +434,14 @@ export function useReorder(
           grab: { x: pointer.x - rect.left, y: pointer.y - rect.top },
         };
       }
-      setRects((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      const drawn = JSON.stringify(next);
+      if (drawn !== shownRects) flushSync(() => setRects(next));
+      shownRects = drawn;
+      const now = performance.now();
+      scrollAtEdge(Math.min(now - lastFrame, 50) / 1000);
+      lastFrame = now;
     };
-    measure();
+    frame = requestAnimationFrame(measure);
     const noScroll = (e: TouchEvent) => {
       const touch = e.touches[0];
       const reorder = reorderFor(host, startItemReorder);

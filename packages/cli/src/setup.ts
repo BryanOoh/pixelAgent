@@ -45,6 +45,7 @@ When you receive a PixelAgent Apply payload or annotation markdown:
   - \`pixelagent:hit\`: set \`event.detail.index\` to the drawn position under \`detail.x\`/\`detail.y\` (viewport pixels); leave it unset where there is no item so the component's own drag still works there
   - \`pixelagent:reorder\`: draw the items in \`event.detail.order\` (source indexes in the order to show)
   - \`pixelagent:rects\` (optional): set \`event.detail.rects\` to one \`{left, top, width, height}\` per drawn position in viewport pixels (the painted shape or its whole slot, either works), \`null\` when it is outside the browser viewport; when an item is not drawn as an upright box (tilted, curved, round), add \`points\`, its outline as \`[[x, y], ...]\` in viewport pixels, in order around the shape
+  - \`pixelagent:scroll\` (optional, for a carousel or any strip with items out of view): move the items by \`event.detail.dx\` pixels right away, without easing; positive brings in what is past the right edge, like \`scrollBy\`. It is sent every frame while a dragged item is held at a side edge
 - If the component moves on its own, skip that motion for 250ms after each \`pixelagent:rects\` request so it holds still while selected; keep the user's own drag working
 - Remove the listeners on unmount
 
