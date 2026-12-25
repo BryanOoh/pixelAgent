@@ -477,9 +477,17 @@ export function useReorder(
   const items = (rects ?? []).flatMap((rect, position) => {
     const index = shownItems?.order[position] ?? position;
     return rect
-      ? [{ rect, label: shownItems?.labels?.[index] ?? '', isSelected: index === selectedItem }]
+      ? [
+          {
+            rect,
+            position,
+            label: shownItems?.labels?.[index] ?? '',
+            isSelected: index === selectedItem,
+          },
+        ]
       : [];
   });
+  const pressedItem = items.find((item) => item.isSelected) ?? null;
   const moving = dragRef.current?.target ?? (isHandleHovered ? target : null);
   const pending = Array.from(pendingRef.current.values()).filter((r) => !isStale(r));
 
@@ -489,6 +497,7 @@ export function useReorder(
     movingAncestor: moving !== selectedElement ? moving : null,
     /** The self-drawn items of the selected component that are in view, when it says where they are. */
     items,
+    pressedItem,
     /** A copy of the dragged self-drawn item, placed under the pointer. */
     ghost,
     itemHandleProps: {

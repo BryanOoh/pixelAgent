@@ -225,32 +225,34 @@ export function EditPanel({
   return (
     <>
       <div className="pa-edit-outlines">
-        <ElementOverlay
-          element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
-          selected={selectedElement}
-          multiSelected={scopeMatchedElements}
-          primarySelected={selectedElement}
-          layoutVersion={reorder.layoutVersion}
-          primaryAction={
-            reorder.canReorder ? (
-              <button
-                type="button"
-                className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
-                aria-label="Drag to reorder"
-                title="Drag to reorder"
-                {...reorder.handleProps}
-              >
-                <span className="pa-edit-panel-grip" aria-hidden="true">
-                  <span /><span /><span /><span /><span /><span />
-                </span>
-              </button>
-            ) : null
-          }
-        />
+        <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
+          <ElementOverlay
+            element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
+            selected={selectedElement}
+            multiSelected={scopeMatchedElements}
+            primarySelected={selectedElement}
+            layoutVersion={reorder.layoutVersion}
+            primaryAction={
+              reorder.canReorder ? (
+                <button
+                  type="button"
+                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                  aria-label="Drag to reorder"
+                  title="Drag to reorder"
+                  {...reorder.handleProps}
+                >
+                  <span className="pa-edit-panel-grip" aria-hidden="true">
+                    <span /><span /><span /><span /><span /><span />
+                  </span>
+                </button>
+              ) : null
+            }
+          />
+        </div>
 
-        {reorder.items.map((item, position) => (
+        {reorder.items.map((item) => (
           <div
-            key={position}
+            key={item.position}
             className={`pa-highlight pa-highlight-selected ${item.isSelected ? 'pa-highlight-primary' : 'pa-highlight-scope'} ${item.isSelected && reorder.ghost ? 'pa-reorder-slot' : ''}`}
             style={item.rect}
           >
@@ -269,6 +271,18 @@ export function EditPanel({
             ) : null}
           </div>
         ))}
+
+        {reorder.pressedItem ? (
+          <div
+            className="pa-tooltip"
+            style={{
+              top: Math.max(0, reorder.pressedItem.rect.top - 28),
+              left: reorder.pressedItem.rect.left,
+            }}
+          >
+            {`${reorder.pressedItem.position + 1}. ${reorder.pressedItem.label}`}
+          </div>
+        ) : null}
       </div>
 
       {reorder.ghost ? (

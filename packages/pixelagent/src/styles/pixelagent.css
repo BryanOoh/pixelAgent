@@ -102,6 +102,27 @@
   background: none;
 }
 
+/* The white hairline keeps the outline readable on artwork close to the accent. */
+.pa-edit-outlines .pa-highlight-primary {
+  border-color: rgb(99, 102, 241);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+
+.pa-edit-outlines .pa-highlight-scope {
+  border-width: 1px;
+  border-color: rgb(129, 140, 248);
+  box-shadow: 0 0 0 1px rgba(12, 12, 18, 0.3);
+}
+
+.pa-edit-outlines .pa-outline-receded .pa-highlight {
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  box-shadow: none;
+}
+
+.pa-outline-receded .pa-tooltip {
+  display: none;
+}
+
 .pa-reorder-target .pa-tooltip {
   display: none;
 }
