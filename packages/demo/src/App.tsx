@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PixelAgent } from 'pixelagent';
 import { CanvasStrip } from './CanvasStrip';
-import RotundaCarousel from './RotundaCarousel';
+import { RingCarousel } from './RingCarousel';
 import './app.css';
 
 const INSTALL_CMD = 'npx pixelagent setup';
@@ -14,7 +14,7 @@ const CAROUSEL_CARDS = [
   'token-snap',
   'source-match',
   'viewports-checked',
-].map((name) => ({ image: `/cards/${name}.svg` }));
+].map((name) => `/cards/${name}.svg`);
 const THEME_STORAGE_KEY = 'pixelagent-demo-theme';
 
 type Theme = 'dark' | 'light';
@@ -227,21 +227,6 @@ export function App() {
               pixelagent <span aria-hidden="true">&bull;</span> edit-mode
             </div>
           </div>
-        </section>
-
-        <hr className="site-divider" aria-hidden="true" />
-
-        <section className="site-gallery">
-          <ul className="site-photos">
-            {PHOTOS.map((photo) => (
-              <li key={photo.src}>
-                <figure>
-                  <img src={photo.src} alt={photo.alt} />
-                  <figcaption>{photo.caption}</figcaption>
-                </figure>
-              </li>
-            ))}
-          </ul>
 
           <div className="site-cards">
             <article className="site-card">
@@ -257,17 +242,51 @@ export function App() {
               <p>Send one bundle with every change and note.</p>
             </article>
           </div>
+        </section>
 
-          <CanvasStrip />
-          <RotundaCarousel
-            images={CAROUSEL_CARDS}
-            panelWidth={800}
-            panelHeight={1000}
-            gap={140}
-            rounded={7}
-            speed={40}
-            style={{ minWidth: 0, minHeight: 0, height: 560 }}
-          />
+        <hr className="site-divider" aria-hidden="true" />
+
+        <section className="site-play">
+          <div className="site-play-head">
+            <h2 className="site-skills-heading">
+              <GripIcon />
+              Playground
+            </h2>
+            <p className="site-skills-body">
+              Select a row in Edit mode, then drag its items into a new order. The order travels
+              with the handoff.
+            </p>
+          </div>
+
+          <div className="site-specimen">
+            <p className="site-specimen-label">
+              <code>flex</code> Elements in a row
+            </p>
+            <ul className="site-photos">
+              {PHOTOS.map((photo) => (
+                <li key={photo.src}>
+                  <figure>
+                    <img src={photo.src} alt={photo.alt} />
+                    <figcaption>{photo.caption}</figcaption>
+                  </figure>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="site-specimen">
+            <p className="site-specimen-label">
+              <code>canvas</code> Tiles painted on one canvas
+            </p>
+            <CanvasStrip />
+          </div>
+
+          <div className="site-specimen">
+            <p className="site-specimen-label">
+              <code>canvas</code> Panels on a ring, most of them out of view
+            </p>
+            <RingCarousel images={CAROUSEL_CARDS} />
+          </div>
         </section>
       </main>
 
@@ -349,6 +368,19 @@ function MoonIcon() {
         strokeWidth="1.25"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+function GripIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <circle cx="4" cy="6" r="1.5" />
+      <circle cx="9" cy="6" r="1.5" />
+      <circle cx="14" cy="6" r="1.5" />
+      <circle cx="4" cy="12" r="1.5" />
+      <circle cx="9" cy="12" r="1.5" />
+      <circle cx="14" cy="12" r="1.5" />
     </svg>
   );
 }

@@ -127,6 +127,7 @@ body {
 }
 
 .site-app {
+  overflow-x: clip;
   min-height: 100vh;
   background: var(--color-surface);
 }
@@ -455,9 +456,61 @@ body {
   color: var(--color-text-subtlest);
 }
 
-.site-gallery {
+.site-play {
   display: grid;
-  gap: var(--space-2xl);
+  gap: var(--space-3xl);
+}
+
+.site-play-head {
+  max-width: 560px;
+}
+
+.site-play-head .site-skills-body {
+  margin-bottom: 0;
+}
+
+.site-specimen {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+
+.site-specimen-label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-subtlest);
+}
+
+.site-specimen-label code {
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-subtle);
+}
+
+.site-ring {
+  margin-inline: calc(50% - 50vw);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+
+.site-ring canvas {
+  display: block;
+  width: 100%;
+  height: clamp(300px, 40vw, 500px);
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.site-ring canvas:active {
+  cursor: grabbing;
 }
 
 .site-photos {
@@ -465,11 +518,12 @@ body {
   padding: 0;
   list-style: none;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-lg);
 }
 
 .site-photos li {
-  flex: 1;
+  flex: 1 1 140px;
   min-width: 0;
 }
 
@@ -490,8 +544,9 @@ body {
 }
 
 .site-cards {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-lg);
 }
 
@@ -679,5 +734,11 @@ body {
 .site-strip canvas {
   display: block;
   width: 100%;
-  height: auto;
+  height: 130px;
+}
+
+@media (max-width: 480px) {
+  .site-nav-actions .site-btn-outline {
+    display: none;
+  }
 }
