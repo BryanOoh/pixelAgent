@@ -13,8 +13,8 @@ export function FontFamilySelect({ value, onChange }: FontFamilySelectProps) {
   );
 
   return (
-    <label className="pa-edit-stack-field">
-      <span className="pa-edit-field-label">Font family</span>
+    <label className="pa-prop-row pa-prop-row--compact">
+      <span className="pa-edit-field-label">Font</span>
       <select
         className="pa-select pa-font-family-select"
         value={selectValue || FONT_FAMILY_PLACEHOLDER}

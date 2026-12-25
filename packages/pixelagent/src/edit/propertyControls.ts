@@ -116,3 +116,16 @@ export function formatSliderValue(_property: string, num: number, config: PropCo
       return String(num);
   }
 }
+
+export function withDefaultUnit(
+  property: string,
+  raw: string,
+  config: PropControlConfig
+): string {
+  const trimmed = raw.trim();
+  const takesPx =
+    config.kind === 'px' ||
+    config.kind === 'uniform-px' ||
+    (config.kind === 'length' && property !== 'line-height');
+  return takesPx && /^-?\d*\.?\d+$/.test(trimmed) ? `${trimmed}px` : raw;
+}

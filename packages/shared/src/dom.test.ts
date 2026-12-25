@@ -4,6 +4,7 @@ import {
   countElementInstances,
   detectStylingSystem,
   formatAnnotation,
+  getApplyStylingSystem,
   formatAllAnnotations,
   elementFromDomPath,
   getAllInstancesSelector,
@@ -139,7 +140,8 @@ describe('getAnnotationSessionDisplay', () => {
     const display = getAnnotationSessionDisplay(entry);
     expect(display.target).toBe('p.site-skills-body');
     expect(display.note).toBe('test');
-    expect(display.meta).toContain('packages/demo/src/App.tsx:151');
+    expect(display.meta).toContain('App.tsx:151');
+    expect(display.meta).not.toContain('packages/');
     expect(display.meta).toContain('Two complementary');
   });
 
@@ -216,6 +218,19 @@ describe('readReactSource (data-pa-src fallback)', () => {
     document.body.appendChild(el);
     const result = readReactSource(el);
     expect(result.sourceFile).toBeNull();
+  });
+});
+
+describe('getApplyStylingSystem', () => {
+  it('writes a this-instance edit inline when the class is shared, and to the class rule otherwise', () => {
+    document.body.innerHTML =
+      '<button class="site-btn">A</button><button class="site-btn">B</button><p class="site-hero-lead">C</p>';
+    const shared = document.querySelector('button')!;
+    const unique = document.querySelector('p')!;
+
+    expect(getApplyStylingSystem(shared, 'this-instance')).toBe('inline');
+    expect(getApplyStylingSystem(shared, 'all-instances')).toBe('global-css');
+    expect(getApplyStylingSystem(unique, 'this-instance')).toBe('global-css');
   });
 });
 

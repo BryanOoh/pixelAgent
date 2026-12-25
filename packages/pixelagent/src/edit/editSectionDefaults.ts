@@ -126,12 +126,32 @@ export function getDefaultOpenSections(
   textKind: TextEditKind,
   values: Record<string, string>
 ): Set<EditSectionId> {
-  return getDefaultOpenSectionsForTag(element.tagName, textKind, values);
+  const open = getDefaultOpenSectionsForTag(element.tagName, textKind, values);
+  // Inside a heading the first thing people adjust is type, not copy. Match by
+  // ancestor too: headings often wrap their text in spans.
+  if (open.has('typography') && element.closest('h1,h2,h3,h4,h5,h6')) {
+    return new Set<EditSectionId>(['typography', ...open]);
+  }
+  return open;
 }
 
-export function isSectionOpen(
-  sections: Set<EditSectionId>,
-  id: EditSectionId
-): boolean {
-  return sections.has(id);
+const TYPOGRAPHY_PROPERTIES = new Set([
+  'font-family',
+  'font-weight',
+  'font-style',
+  'font-size',
+  'line-height',
+  'text-decoration',
+  'text-align',
+  'color',
+]);
+
+/** Section whose controls edit `property`, as recorded in a pending change. */
+export function sectionForProperty(property: string): EditSectionId {
+  // Text edits are recorded under their TextEditKind, not a CSS property.
+  if (property === 'textContent' || property === 'value') return 'content';
+  if (TYPOGRAPHY_PROPERTIES.has(property)) return 'typography';
+  if (property.startsWith('border')) return 'border';
+  if (property === 'background-color' || property === 'opacity') return 'fill';
+  return 'layout';
 }

@@ -7,6 +7,7 @@ import {
 import { GlassButton, GlassPanel } from '../glass';
 import { useElementRect } from '../hooks/useElementRect';
 import { computeAnnotationPopoverPosition } from './popoverPosition';
+import { ElementLabel } from '../ui/ElementLabel';
 
 interface AnnotationPopoverProps {
   elements: Element[];
@@ -75,7 +76,9 @@ export function AnnotationPopover({
         className="pa-popover-body"
       >
         <div className="pa-popover-header">
-          <span className="pa-popover-selector">{selectorLabel}</span>
+          <span className="pa-popover-selector">
+            <ElementLabel label={selectorLabel} />
+          </span>
         </div>
 
         {(selectedText || elementText) && (

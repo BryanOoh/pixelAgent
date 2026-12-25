@@ -1,11 +1,13 @@
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import {
   formatLength,
   formatSliderValue,
   parseLength,
+  parseOpacity,
   PROP_CONTROLS,
   sliderValueForProperty,
   stepForUnit,
+  withDefaultUnit,
 } from './propertyControls';
 import { clamp, useScrub } from './useScrub';
 
@@ -26,13 +28,40 @@ export function PropertyField({
   compact = false,
 }: PropertyFieldProps) {
   const config = PROP_CONTROLS[property] ?? { kind: 'text' as const };
-  const numeric = sliderValueForProperty(property, value, config);
-  const scrubbable = config.kind !== 'text' && numeric !== null;
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
 
   const rowClass = compact ? 'pa-prop-row pa-prop-row--compact' : 'pa-prop-row';
   const labelClass = compact ? 'pa-edit-field-label' : 'pa-prop-label';
 
-  if (!scrubbable) {
+  const min = config.min ?? -Infinity;
+  const max = config.max ?? Infinity;
+  // Length values scrub in their own unit (px/%/em…); step adapts so unitless
+  // line-height nudges by 0.1 while px nudges by 1.
+  const isLength = config.kind === 'length';
+  const step = isLength
+    ? stepForUnit(parseLength(value)?.unit ?? '')
+    : config.step ?? 1;
+
+  const commit = (next: number) => {
+    setDraft(null);
+    onChange(
+      isLength
+        ? formatLength(value, next)
+        : formatSliderValue(property, next, config)
+    );
+  };
+
+  const scrub = useScrub({
+    getValue: () => sliderValueForProperty(property, value, config),
+    min,
+    max,
+    step,
+    onChange: commit,
+    pxPerStep: config.kind === 'opacity' ? 2 : 3,
+  });
+
+  if (config.kind === 'text') {
     return (
       <label className={rowClass}>
         <span className={labelClass}>{label}</span>
@@ -46,30 +75,7 @@ export function PropertyField({
     );
   }
 
-  const min = config.min ?? -Infinity;
-  const max = config.max ?? Infinity;
-  // Length values scrub in their own unit (px/%/em…); step adapts so unitless
-  // line-height nudges by 0.1 while px nudges by 1.
-  const isLength = config.kind === 'length';
-  const step = isLength
-    ? stepForUnit(parseLength(value)?.unit ?? '')
-    : config.step ?? 1;
-
-  const commit = (next: number) =>
-    onChange(
-      isLength
-        ? formatLength(value, next)
-        : formatSliderValue(property, next, config)
-    );
-
-  const scrub = useScrub({
-    getValue: () => sliderValueForProperty(property, value, config),
-    min,
-    max,
-    step,
-    onChange: commit,
-    pxPerStep: config.kind === 'opacity' ? 2 : 3,
-  });
+  const scrubbable = sliderValueForProperty(property, value, config) !== null;
 
   const handleArrows = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -80,20 +86,33 @@ export function PropertyField({
     commit(clamp(base + dir * step, min, max));
   };
 
+  // Opacity reads as a percentage at rest; while typing the raw value stays so
+  // "0.5" is not rewritten under the cursor.
+  const opacity = config.kind === 'opacity' && !focused ? parseOpacity(value) : null;
+  const shown = opacity === null ? value : `${Math.round(opacity * 100)}%`;
+
   return (
     <div className={rowClass}>
       <span
-        className={`${labelClass} pa-scrub-label${scrub.scrubbing ? ' pa-scrub-label--active' : ''}`}
-        title="Drag to adjust"
-        {...scrub.handleProps}
+        className={`${labelClass}${scrubbable ? ' pa-scrub-label' : ''}${scrub.scrubbing ? ' pa-scrub-label--active' : ''}`}
+        title={scrubbable ? 'Drag to adjust' : undefined}
+        {...(scrubbable ? scrub.handleProps : {})}
       >
         {label}
       </span>
       <input
         className="pa-input pa-prop-scrub-value"
         type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={draft ?? shown}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(withDefaultUnit(property, e.target.value, config));
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          setDraft(null);
+        }}
         onKeyDown={handleArrows}
         aria-label={`${label} value`}
         spellCheck={false}

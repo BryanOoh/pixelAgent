@@ -7,7 +7,11 @@ import {
   supportsBackdropSvgRefraction,
   type GlassBackdropIntensity,
 } from './backdropSupport';
-import { REFRACTION_GAIN_DEFAULT, REFRACTION_GAIN_ENHANCED } from './displacementMap';
+import {
+  DISPERSION,
+  REFRACTION_GAIN_DEFAULT,
+  REFRACTION_GAIN_ENHANCED,
+} from './displacementMap';
 
 export type GlassShape = 'capsule' | 'rect';
 export type GlassTint = 'neutral' | 'accent';
@@ -24,6 +28,14 @@ interface GlassSurfaceProps {
 }
 
 let filterCounter = 0;
+
+// Each channel is displaced on its own (red furthest, blue least), masked to
+// that channel, then screen-blended back — disjoint channels make screen an add.
+const DISPERSION_CHANNELS = [
+  { channel: 'r', spread: DISPERSION, matrix: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0' },
+  { channel: 'g', spread: 0, matrix: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0' },
+  { channel: 'b', spread: -DISPERSION, matrix: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0' },
+];
 
 /**
  * True when a record's attribute value actually changed. Re-adding a class
@@ -48,7 +60,7 @@ export function GlassSurface({
   style,
   children,
 }: GlassSurfaceProps) {
-  const radius = cornerRadius ?? (shape === 'capsule' ? 9999 : 20);
+  const radius = cornerRadius ?? (shape === 'capsule' ? 9999 : 12);
   const refractionGain =
     intensity === 'enhanced' ? REFRACTION_GAIN_ENHANCED : REFRACTION_GAIN_DEFAULT;
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -213,15 +225,18 @@ export function GlassSurface({
   }, [usesWebglFallback]);
 
   // Drag tracking — match Chromium's live `backdrop-filter` behavior by
-  // re-cropping the cached snapshot at the surface's new position on every
-  // pointer-move during a drag. ~1 ms per frame keeps refraction stuck to
-  // the page underneath instead of the panel.
+  // re-cropping the cached snapshot at the surface's new position while it
+  // moves under a pressed pointer. ~1 ms per frame keeps refraction stuck to
+  // the page underneath instead of the panel. Keyed on the surface actually
+  // moving, not on where the press started: a surface dragged by a handle that
+  // lives in a sibling surface (the Edit flyout, moved by the rail's grip)
+  // never sees the pointerdown itself.
   useEffect(() => {
     if (!usesWebglFallback) return;
     const surface = surfaceRef.current;
     if (!surface) return;
 
-    let down: { x: number; y: number } | null = null;
+    let origin: { left: number; top: number } | null = null;
     let dragging = false;
     let raf = 0;
     const tick = () => {
@@ -232,16 +247,18 @@ export function GlassSurface({
       if (raf === 0) raf = requestAnimationFrame(tick);
     };
 
-    const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
+    const onDown = () => {
+      const { left, top } = surface.getBoundingClientRect();
+      origin = { left, top };
     };
-    const onMove = (e: PointerEvent) => {
-      if (!down) return;
-      if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) {
-        dragging = true;
-        isDraggingRef.current = true;
-      }
-      if (dragging) scheduleTick();
+    const onMove = () => {
+      if (!origin) return;
+      const { left, top } = surface.getBoundingClientRect();
+      if (left === origin.left && top === origin.top) return;
+      origin = { left, top };
+      dragging = true;
+      isDraggingRef.current = true;
+      scheduleTick();
     };
     const onUp = () => {
       if (dragging) {
@@ -251,16 +268,16 @@ export function GlassSurface({
         // re-captures with whatever DOM changed during the drag.
         scheduleTick();
       }
-      down = null;
+      origin = null;
     };
 
-    surface.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
       if (raf !== 0) cancelAnimationFrame(raf);
-      surface.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -335,13 +352,19 @@ export function GlassSurface({
                   preserveAspectRatio="none"
                   result="map"
                 />
-                <feDisplacementMap
-                  in="SourceGraphic"
-                  in2="map"
-                  scale={map.scale}
-                  xChannelSelector="R"
-                  yChannelSelector="G"
-                />
+                {DISPERSION_CHANNELS.flatMap(({ channel, spread, matrix }) => [
+                  <feDisplacementMap
+                    key={`${channel}-displace`}
+                    in="SourceGraphic"
+                    in2="map"
+                    scale={map.scale * (1 + spread)}
+                    xChannelSelector="R"
+                    yChannelSelector="G"
+                  />,
+                  <feColorMatrix key={channel} type="matrix" values={matrix} result={channel} />,
+                ])}
+                <feBlend in="r" in2="g" mode="screen" result="rg" />
+                <feBlend in="rg" in2="b" mode="screen" />
               </filter>
             </defs>
           </svg>,

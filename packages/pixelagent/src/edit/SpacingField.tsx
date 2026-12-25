@@ -123,10 +123,12 @@ function IconSide({ side }: { side: keyof Sides }) {
 function IconExpand() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <rect x="2" y="2" width="4" height="4" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="8" y="2" width="4" height="4" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="2" y="8" width="4" height="4" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="8" y="8" width="4" height="4" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d="M4.5 2h5M4.5 12h5M2 4.5v5M12 4.5v5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

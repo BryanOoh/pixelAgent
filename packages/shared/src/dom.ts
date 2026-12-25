@@ -126,6 +126,21 @@ export function getScopeSelector(element: Element, scope: TargetScope): string {
   return getAllInstancesSelector(element);
 }
 
+export function getApplyStylingSystem(
+  element: Element,
+  scope: TargetScope
+): import('./types.js').StylingSystem {
+  const detected = detectStylingSystem(element);
+  if (
+    scope === 'this-instance' &&
+    (detected === 'global-css' || detected === 'css-modules') &&
+    countElementInstances(element) > 1
+  ) {
+    return 'inline';
+  }
+  return detected;
+}
+
 const TAILWIND_CLASS_RE =
   /\b(flex|grid|inline|block|hidden|p-|px-|py-|pt-|pr-|pb-|pl-|m-|mx-|my-|mt-|mr-|mb-|ml-|text-|bg-|rounded|w-|h-|gap-|opacity-|border-|items-|justify-|font-|leading-|max-w-|min-h-)/;
 
@@ -502,7 +517,7 @@ export function getAnnotationSessionDisplay(entry: AnnotationEntry): AnnotationS
   const metaParts: string[] = [];
   if (entry.sourceFile) {
     metaParts.push(
-      `${entry.sourceFile}${entry.lineNumber != null ? `:${entry.lineNumber}` : ''}`
+      `${entry.sourceFile.split('/').pop()}${entry.lineNumber != null ? `:${entry.lineNumber}` : ''}`
     );
   }
 

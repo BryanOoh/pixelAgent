@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   applyHostThemeToDocument,
   DEFAULT_PIXEL_AGENT_UI_SETTINGS,
+  detectHostThemeFromDocument,
   pixelAgentRootAttributes,
   readHostThemeFromDocument,
   resolvePixelAgentChrome,
@@ -26,7 +27,11 @@ export function usePixelAgentUi({
   );
 
   const [internalHostTheme, setInternalHostTheme] = useState<HostTheme>(
-    () => controlledHostTheme ?? readHostThemeFromDocument(mergedUi) ?? 'dark'
+    () =>
+      controlledHostTheme ??
+      readHostThemeFromDocument(mergedUi) ??
+      detectHostThemeFromDocument() ??
+      'dark'
   );
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -37,18 +42,33 @@ export function usePixelAgentUi({
     if (controlledHostTheme !== undefined) return;
 
     const sync = () => {
-      const read = readHostThemeFromDocument(mergedUi);
+      const read = readHostThemeFromDocument(mergedUi) ?? detectHostThemeFromDocument();
       if (read) setInternalHostTheme(read);
     };
 
     sync();
-    const attr = mergedUi.hostThemeAttribute;
+    // Hosts without the theme attribute usually switch themes with a class or
+    // inline style on <html> or <body>, or by following the OS setting.
     const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, {
+    const watch = {
       attributes: true,
-      attributeFilter: [attr],
-    });
-    return () => observer.disconnect();
+      attributeFilter: [mergedUi.hostThemeAttribute, 'class', 'style'],
+    };
+    observer.observe(document.documentElement, watch);
+    observer.observe(document.body, watch);
+    // Stylesheets added or rewritten after mount (late <link>, CSS-in-JS style
+    // tags, HMR) change the background with no attribute change. Rules added
+    // through CSSOM insertRule are not observable and are not caught.
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    prefersDark.addEventListener('change', sync);
+    // Stylesheets that set the page background may land after mount.
+    window.addEventListener('load', sync);
+    return () => {
+      observer.disconnect();
+      prefersDark.removeEventListener('change', sync);
+      window.removeEventListener('load', sync);
+    };
   }, [controlledHostTheme, mergedUi]);
 
   const chrome = useMemo(
