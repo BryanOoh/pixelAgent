@@ -10,7 +10,7 @@ import type {
 } from '@pixelagent/shared';
 import {
   copyToClipboard,
-  detectStylingSystem,
+  getApplyStylingSystem,
   formatAllAnnotations,
   formatAnnotation,
   formatHandoff,
@@ -93,6 +93,7 @@ export interface PixelAgentProps {
 }
 
 const AUTO_APPLY_PATH = '/__pixelagent/apply';
+const AUTO_APPLY_PROBE_HEADER = 'x-pixelagent-apply';
 const RUNTIME_STYLE_ELEMENT_ID = 'pixelagent-runtime-styles';
 let runtimeClassCounter = 0;
 const runtimeClassByElement = new WeakMap<Element, string>();
@@ -196,14 +197,18 @@ export function PixelAgent({
   const pixelAgentUi = usePixelAgentUi({ ui, hostTheme, onHostThemeChange });
   const [autoEndpoint, setAutoEndpoint] = useState<string | null>(null);
 
-  // Auto-probe the Vite plugin endpoint. The plugin returns 405 for non-POST,
-  // which uniquely confirms the middleware is mounted. 404 / network error → skip.
+  // Auto-probe the Vite plugin endpoint. The plugin answers HEAD with a marker
+  // header (older plugins answer 405), which confirms the middleware is
+  // mounted. Anything else, including the dev server's HTML fallback → skip.
   useEffect(() => {
     if (applyEndpoint || onApply || handoff) return;
     let cancelled = false;
-    fetch(AUTO_APPLY_PATH, { method: 'GET' })
+    fetch(AUTO_APPLY_PATH, { method: 'HEAD' })
       .then((res) => {
-        if (!cancelled && res.status === 405) setAutoEndpoint(AUTO_APPLY_PATH);
+        if (cancelled) return;
+        if (res.headers.has(AUTO_APPLY_PROBE_HEADER) || res.status === 405) {
+          setAutoEndpoint(AUTO_APPLY_PATH);
+        }
       })
       .catch(() => {
         /* no plugin — clipboard fallback */
@@ -503,7 +508,7 @@ export function PixelAgent({
           lineNumber: source.lineNumber,
           targetScope,
           state,
-          stylingSystem: detectStylingSystem(element),
+          stylingSystem: getApplyStylingSystem(element, targetScope),
           changes,
         };
         results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
@@ -636,6 +641,7 @@ export function PixelAgent({
           applyStatus={mode === 'edit' ? copyStatus : null}
           isToolbarTarget={isPixelAgentElement}
           handoff={handoff}
+          onDeactivate={deactivate}
         />
       )}
 

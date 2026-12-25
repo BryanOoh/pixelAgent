@@ -9,9 +9,9 @@
  * which is what makes the refracted background read as "the real page"
  * instead of a stylesheet-less skeleton.
  *
- * The surface element itself is excluded from the capture so the panel's
- * own glass is not sampled into its background (which would loop visually
- * and amplify refraction artifacts on each scroll-triggered re-capture).
+ * Every glass surface is excluded from the capture: the snapshot is cached per
+ * host and shared, so a surface left in would be refracted into whichever
+ * other surface re-crops it (and into itself on the next re-capture).
  *
  * For drag parity with Chromium's live `backdrop-filter: url(#…)` chain,
  * the full host snapshot is cached per host element. Drag frames re-crop
@@ -24,7 +24,7 @@
 import { domToCanvas } from 'modern-screenshot';
 
 export interface CaptureBehindInputs {
-  /** The glass surface element — excluded from the snapshot. */
+  /** The glass surface element — the snapshot is cropped to its rect. */
   surface: HTMLElement;
   /** Root to capture from. Defaults to document.body. */
   host?: HTMLElement;
@@ -86,8 +86,7 @@ export function invalidateCaptureCache(host: HTMLElement = document.body): void 
 
 async function captureFullHost(
   host: HTMLElement,
-  scale: number,
-  excludeSurface: HTMLElement
+  scale: number
 ): Promise<HTMLCanvasElement | null> {
   for (;;) {
     const cached = fullSnapshotByHost.get(host);
@@ -105,11 +104,8 @@ async function captureFullHost(
       const canvas = await domToCanvas(host, {
         scale,
         backgroundColor: null,
-        filter: (node) => {
-          if (node === excludeSurface) return false;
-          if (node instanceof Element && excludeSurface.contains(node)) return false;
-          return true;
-        },
+        filter: (node) =>
+          !(node instanceof Element && node.classList.contains('pa-glass-surface')),
       });
       if (generationByHost.get(host) === generation) {
         fullSnapshotByHost.set(host, { full: canvas, scale });
@@ -140,7 +136,7 @@ export async function captureBehind(
 ): Promise<CaptureResult | null> {
   const { surface, host = document.body, scale = window.devicePixelRatio || 1 } = inputs;
 
-  const full = await captureFullHost(host, scale, surface);
+  const full = await captureFullHost(host, scale);
   if (!full) return null;
 
   const rect = surface.getBoundingClientRect();
@@ -171,14 +167,6 @@ export async function captureBehind(
   const ctx = out.getContext('2d');
   if (!ctx) return null;
 
-  // Pre-blur + saturate the captured pixels BEFORE handing them to the
-  // displacement shader. Matches Chromium's chain order
-  // (`backdrop-filter: blur(4px) saturate(1.3) url(#…)`) where the
-  // displacement reads a softened image, so the rim doesn't smear the
-  // sharp high-contrast edges of host content (e.g. big hero text)
-  // into white "fingerprint" artifacts. Without this the shader
-  // displaces hard pixel transitions and the result reads as broken.
-  ctx.filter = 'blur(4px) saturate(1.3)';
   ctx.drawImage(
     full,
     sx,
@@ -190,7 +178,6 @@ export async function captureBehind(
     width,
     height
   );
-  ctx.filter = 'none';
 
   return { canvas: out, width, height };
 }

@@ -7,15 +7,23 @@
   --pa-glass-tint: rgba(255, 255, 255, 0.08);
   --pa-glass-tint-accent: rgba(99, 102, 241, 0.32);
 
-  --pa-glass-border: rgba(255, 255, 255, 0.28);
+  /* Rim highlight, and the lamp colours that light the bottom edge. */
+  --pa-glass-rim-light: rgba(255, 255, 255, 0.75);
+  --pa-glass-lit: #4dbdff;
+  --pa-glass-lit-tail: #6b75ff;
+  /* Top-edge sheen on the tint layer */
+  --pa-glass-sheen: rgba(255, 255, 255, 0.1);
+  /* Dark backing under the content area, feathered out before the rim so the
+   * edge still refracts. Sized for text over a pure white element behind the
+   * glass: it resolves to about rgb(65, 65, 69) there. */
+  --pa-glass-scrim: rgba(18, 18, 22, 0.8);
 
-  /* Meniscus rim — multi-layer inset shadow that fakes glass thickness */
+  /* Inner rim: a highlight tucked into the top-left edge, and faint cool and
+     warm reflections along the bottom and left. */
   --pa-glass-rim:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    inset 1px 0 0 rgba(255, 255, 255, 0.18),
-    inset -1px 0 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.18);
+    inset 1.5px 2px 2px -1.5px var(--pa-glass-rim-light),
+    inset 0 -8px 14px -10px rgba(130, 170, 255, 0.4),
+    inset 8px 0 14px -12px rgba(255, 170, 220, 0.4);
 
   /* Drop shadow with attenuation — mimics SDF shadow in the reference */
   --pa-glass-shadow:
@@ -27,17 +35,22 @@
   --pa-glass-specular:
     radial-gradient(
       ellipse 65% 45% at 22% 14%,
-      rgba(255, 255, 255, 0.38) 0%,
-      rgba(255, 255, 255, 0.08) 38%,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.04) 38%,
       transparent 72%
     );
 
-  /* Bottom reflection — soft cool glow */
+  /* Lamp: a tight glow at the middle of the bottom edge with a wider tail. */
   --pa-glass-underglow:
     radial-gradient(
-      ellipse 95% 38% at 50% 100%,
-      rgba(129, 140, 248, 0.18) 0%,
-      transparent 60%
+      min(64px, 70%) 20px at 50% calc(100% + 10px),
+      color-mix(in srgb, var(--pa-glass-lit) 90%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      min(150px, 160%) 34px at 50% calc(100% + 10px),
+      color-mix(in srgb, var(--pa-glass-lit-tail) 60%, transparent),
+      transparent
     );
 
   --pa-glass-radius-bar: 999px;
@@ -63,7 +76,7 @@
   --pa-toolbar-divider-color: rgba(255, 255, 255, 0.12);
 
   --pa-text: rgba(255, 255, 255, 0.92);
-  --pa-text-secondary: rgba(255, 255, 255, 0.62);
+  --pa-text-secondary: rgba(255, 255, 255, 0.72);
   --pa-accent: #818cf8;
   --pa-accent-bright: #a5b4fc;
   --pa-success: #6ee7b7;
@@ -88,10 +101,10 @@
     --pa-glass-opacity: 1;
     --pa-glass-tint: var(--pa-glass-fallback-bg);
     --pa-glass-tint-accent: rgba(99, 102, 241, 0.85);
-    --pa-glass-border: var(--pa-glass-fallback-border);
     --pa-glass-rim: none;
     --pa-glass-specular: none;
     --pa-glass-underglow: none;
+    --pa-glass-scrim: transparent;
   }
 }
 
@@ -101,22 +114,23 @@
   }
 }
 
-/* Bright host — smoky dim gray glass (reference: dark tinted panel, white type) */
+/* Bright host — smoky dark glass (reference: dark tinted panel, white type).
+ * The fill is sized against the worst backdrop, a pure white page: it resolves
+ * to about rgb(77, 77, 80), which keeps primary text above 7:1 and secondary
+ * text above 4.5:1. A lighter fill reads as glassier but drops labels to 2:1. */
 .pa-root[data-pa-chrome='dim'],
 .pa-root--toolbar-portal[data-pa-chrome='dim'] {
   --pa-glass-blur: 16px;
   --pa-glass-saturate: 125%;
   --pa-glass-opacity: 0.88;
-  --pa-glass-tint: rgba(92, 92, 96, 0.68);
+  --pa-glass-tint: rgba(40, 40, 44, 0.84);
   --pa-glass-tint-accent: rgba(100, 100, 104, 0.74);
-  --pa-glass-surface-fill: rgba(96, 96, 100, 0.64);
-  --pa-glass-border: rgba(255, 255, 255, 0.2);
-  --pa-glass-rim:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-    inset 1px 0 0 rgba(255, 255, 255, 0.08),
-    inset -1px 0 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.22);
+  --pa-glass-surface-fill: rgba(40, 40, 44, 0.84);
+  --pa-glass-rim-light: rgba(255, 255, 255, 0.5);
+  --pa-glass-lit: transparent;
+  --pa-glass-sheen: rgba(255, 255, 255, 0.03);
+  /* The dim fill is already dark edge to edge. */
+  --pa-glass-scrim: transparent;
   --pa-glass-shadow:
     0 2px 4px rgba(0, 0, 0, 0.08),
     0 10px 32px rgba(0, 0, 0, 0.14),
@@ -124,8 +138,8 @@
   --pa-glass-specular:
     radial-gradient(
       ellipse 68% 48% at 22% 10%,
-      rgba(255, 255, 255, 0.3) 0%,
-      rgba(255, 255, 255, 0.1) 40%,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.03) 40%,
       transparent 72%
     );
   --pa-glass-underglow: none;
@@ -141,9 +155,9 @@
   --pa-toolbar-divider-color: rgba(255, 255, 255, 0.14);
 
   --pa-text: rgba(255, 255, 255, 0.94);
-  --pa-text-secondary: rgba(255, 255, 255, 0.58);
+  --pa-text-secondary: rgba(255, 255, 255, 0.78);
   --pa-accent: #a5b4fc;
-  --pa-accent-bright: #c7d2fe;
+  --pa-accent-bright: #dbe2ff;
   --pa-success: #6ee7b7;
 
   --pa-field-bg: rgba(255, 255, 255, 0.06);

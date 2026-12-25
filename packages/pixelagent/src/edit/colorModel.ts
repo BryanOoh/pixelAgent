@@ -125,15 +125,18 @@ export function hsvFromCss(value: string): Hsv {
 
 /**
  * Short label for a color field: hex, plus the alpha as a percentage when the
- * color is translucent (`#000000 0%`). `parseCssColor` drops alpha, so a bare
- * hex for `rgba(0, 0, 0, 0)` would read as solid black.
+ * color is translucent (`#0A141E 50%`), or `Transparent` at zero alpha.
+ * `parseCssColor` drops alpha, so a bare hex for `rgba(0, 0, 0, 0)` would read
+ * as solid black.
  */
 export function colorLabel(value: string): string {
   const rgb = parseCssColor(value);
   if (!rgb) return value;
   const hex = rgbToHex(rgb).toUpperCase();
   const alpha = value.match(/^\s*rgba\([^)]*,\s*([\d.]+)\s*\)/i);
-  return alpha ? `${hex} ${Math.round(parseFloat(alpha[1]) * 100)}%` : hex;
+  if (!alpha) return hex;
+  const percent = Math.round(parseFloat(alpha[1]) * 100);
+  return percent === 0 ? 'Transparent' : `${hex} ${percent}%`;
 }
 
 /** @deprecated use parseCssColor + rgbToHex */

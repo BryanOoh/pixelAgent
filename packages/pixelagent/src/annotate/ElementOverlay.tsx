@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { getElementDisplayLabel } from '@pixelagent/shared';
+import { ElementLabel } from '../ui/ElementLabel';
 
 interface ElementOverlayProps {
   element: Element | null;
@@ -9,8 +10,8 @@ interface ElementOverlayProps {
   primarySelected?: Element | null;
   /** Rendered inside the primary outline, e.g. a drag handle. */
   primaryAction?: ReactNode;
-  /** Change it to re-measure after the page moved elements without a scroll or resize. */
-  layoutVersion?: number;
+  /** Ring only on selected elements, so their own colours show untinted. */
+  outlineOnly?: boolean;
 }
 
 const NO_ELEMENTS: Element[] = [];
@@ -21,7 +22,7 @@ export function ElementOverlay({
   multiSelected = NO_ELEMENTS,
   primarySelected = null,
   primaryAction,
-  layoutVersion,
+  outlineOnly = false,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<
     Array<{ rect: DOMRect; label: string; isSelected: boolean; isPrimary: boolean }>
@@ -48,34 +49,31 @@ export function ElementOverlay({
       return;
     }
 
-    const update = () => {
-      setHighlights(
-        Array.from(targets.entries()).map(([el, isSelected]) => ({
-          rect: el.getBoundingClientRect(),
-          label: getElementDisplayLabel(el),
-          isSelected,
-          isPrimary: primary !== null && el === primary,
-        }))
-      );
+    // Poll the rects each frame: an inline element never notifies a
+    // ResizeObserver, so an edit to its font size, a font swap or a reflow
+    // would leave the ring behind. State changes only when a rect moved.
+    let last = '';
+    let frame = 0;
+    const tick = () => {
+      const rects = Array.from(targets.keys(), (el) => el.getBoundingClientRect());
+      const key = rects.map((r) => `${r.left},${r.top},${r.width},${r.height}`).join('|');
+      if (key !== last) {
+        last = key;
+        setHighlights(
+          Array.from(targets.entries()).map(([el, isSelected], i) => ({
+            rect: rects[i],
+            label: getElementDisplayLabel(el),
+            isSelected,
+            isPrimary: primary !== null && el === primary,
+          }))
+        );
+      }
+      frame = requestAnimationFrame(tick);
     };
+    tick();
 
-    update();
-
-    const observers = Array.from(targets.keys()).map((el) => {
-      const observer = new ResizeObserver(update);
-      observer.observe(el);
-      return observer;
-    });
-
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
-
-    return () => {
-      for (const observer of observers) observer.disconnect();
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
-    };
-  }, [element, selected, multiSelected, primary, layoutVersion]);
+    return () => cancelAnimationFrame(frame);
+  }, [element, selected, multiSelected, primary]);
 
   if (highlights.length === 0) return null;
 
@@ -91,6 +89,7 @@ export function ElementOverlay({
           className={[
             'pa-highlight',
             item.isSelected ? 'pa-highlight-selected' : '',
+            item.isSelected && outlineOnly ? 'pa-highlight-outline' : '',
             item.isPrimary ? 'pa-highlight-primary' : '',
             item.isSelected && !item.isPrimary && selectedCount > 1
               ? 'pa-highlight-scope'
@@ -116,8 +115,9 @@ export function ElementOverlay({
         }}
       >
         {selectedCount > 1
-          ? `${selectedCount} instances · ${tooltipAnchor.label}`
-          : tooltipAnchor.label}
+          ? `${selectedCount} instances · `
+          : null}
+        <ElementLabel label={tooltipAnchor.label} />
       </div>
     </>
   );

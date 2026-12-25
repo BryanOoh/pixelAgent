@@ -9,13 +9,44 @@
    * refraction canvas (z-index 0). Leaving the tint on this element kept it
    * buried under the canvas on Safari/Firefox/Zen, washing the panel out on
    * bright host pages where captured pixels are nearly white. */
-  border: 1px solid var(--pa-glass-border);
+  /* No CSS border: the rim is a gradient drawn by ::before in this 1px of
+     padding, which a border cannot be once the corners are rounded. */
+  padding: 1px;
   box-shadow: var(--pa-glass-shadow), var(--pa-glass-rim);
   border-radius: inherit;
   /* Pixel literals — var() and url(#svg) break backdrop-filter in Safari */
   backdrop-filter: blur(4px) saturate(130%);
   -webkit-backdrop-filter: blur(4px) saturate(130%);
   will-change: backdrop-filter;
+}
+
+/* Rim: bright where light lands from the top-left, thin through the middle,
+   brighter again at the far corner, and picking up the lamp's colour along
+   the bottom. The mask keeps only the 1px ring. */
+.pa-glass-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(130px 50px at 50% calc(100% + 10px), var(--pa-glass-lit), transparent),
+    linear-gradient(
+      155deg,
+      var(--pa-glass-rim-light),
+      color-mix(in srgb, var(--pa-glass-rim-light) 22%, transparent) 45%,
+      color-mix(in srgb, var(--pa-glass-rim-light) 22%, transparent) 65%,
+      color-mix(in srgb, var(--pa-glass-rim-light) 70%, transparent)
+    );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
 }
 
 /* Safari / no-SVG-refraction fallback for toolbar frost */
@@ -73,10 +104,21 @@
   z-index: 1;
   border-radius: inherit;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 28%),
+    linear-gradient(180deg, var(--pa-glass-sheen) 0%, rgba(255, 255, 255, 0) 28%),
     linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 22%),
     var(--pa-glass-surface-fill);
   pointer-events: none;
+}
+
+.pa-glass-surface-bg::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: inherit;
+  background: var(--pa-glass-scrim);
+  /* Full strength about 14px in (where content padding starts), a fifth at
+     the edge, so the refracting rim stays clear. */
+  filter: blur(5px);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -84,8 +126,10 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: var(--pa-glass-fallback-bg);
-    border-color: var(--pa-glass-fallback-border);
-    box-shadow: none;
+    box-shadow: inset 0 0 0 1px var(--pa-glass-fallback-border);
+  }
+  .pa-glass-surface::before {
+    display: none;
   }
   .pa-glass-surface-bg {
     filter: none;

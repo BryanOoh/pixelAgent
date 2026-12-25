@@ -16,7 +16,7 @@ describe('colorModel', () => {
 
   it('labels colors as hex and keeps the alpha of translucent ones visible', () => {
     expect(colorLabel('rgb(255, 255, 255)')).toBe('#FFFFFF');
-    expect(colorLabel('rgba(0, 0, 0, 0)')).toBe('#000000 0%');
+    expect(colorLabel('rgba(0, 0, 0, 0)')).toBe('Transparent');
     expect(colorLabel('rgba(10, 20, 30, 0.5)')).toBe('#0A141E 50%');
   });
 });

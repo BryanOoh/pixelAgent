@@ -78,14 +78,17 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
-.pa-reorder-handle .pa-edit-panel-grip {
+.pa-reorder-grip {
+  display: grid;
   grid-template-columns: repeat(3, 3px);
   gap: 2px;
 }
 
-.pa-reorder-handle .pa-edit-panel-grip span {
+.pa-reorder-grip span {
   width: 3px;
   height: 3px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .pa-reorder-handle--dragging {
@@ -216,6 +219,11 @@
 .pa-highlight-scope {
   background: rgba(99, 102, 241, 0.16);
   border-style: dashed;
+}
+
+/* Edit mode: no fill over the selection, so edited colours read true. */
+.pa-highlight.pa-highlight-outline {
+  background: transparent;
 }
 
 .pa-highlight-primary {
@@ -439,10 +447,8 @@
 }
 
 .pa-popover-selector {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--pa-accent-bright);
-  word-break: break-all;
+  display: flex;
+  min-width: 0;
 }
 
 .pa-popover-actions {
@@ -554,20 +560,72 @@
   left: 0;
 }
 
+.pa-edit-rail-tip {
+  position: absolute;
+  z-index: calc(var(--pa-z) + 1);
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--pa-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgb(24, 24, 28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.pa-edit-rail-tip--left {
+  right: calc(100% + 8px);
+}
+
+.pa-edit-rail-tip--right {
+  left: calc(100% + 8px);
+}
+
 /* Flyout hangs off the rail so opening it never moves the rail itself. */
 .pa-edit-panel-float .pa-edit-flyout {
   position: absolute;
-  top: 0;
+  top: var(--pa-edit-flyout-top, 0px);
   width: 272px;
   max-height: var(--pa-edit-flyout-max);
 }
 
 .pa-edit-panel-float .pa-edit-flyout--left {
   right: calc(100% + 8px);
+  --pa-edit-flyout-from: 6px;
 }
 
 .pa-edit-panel-float .pa-edit-flyout--right {
   left: calc(100% + 8px);
+  --pa-edit-flyout-from: -6px;
+}
+
+/* Enter only, sliding out of the rail. It moves instead of scaling because the
+   glass measures its own box on mount and a scaled box gives a wrong lens.
+   Switching sections keeps the flyout mounted, so it does not replay; a
+   keyboard open skips it. */
+.pa-edit-panel-float .pa-edit-flyout {
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .pa-edit-panel-float .pa-edit-flyout:not(.pa-edit-flyout--instant) {
+    opacity: 0;
+    transform: translateX(var(--pa-edit-flyout-from));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .pa-edit-panel-float .pa-edit-flyout:not(.pa-edit-flyout--instant) {
+      transform: none;
+    }
+  }
 }
 
 .pa-edit-panel-glass .pa-glass-surface-content {
@@ -576,6 +634,14 @@
   min-height: 0;
   max-height: var(--pa-edit-flyout-max);
   padding: 14px 14px 12px;
+}
+
+/* Every single-line control in the flyout is 30px tall. */
+.pa-edit-flyout .pa-select,
+.pa-edit-flyout .pa-input {
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .pa-edit-panel-glass.pa-edit-rail-glass .pa-glass-surface-content {
@@ -614,7 +680,7 @@
   cursor: grab;
   touch-action: none;
   flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--pa-text-secondary);
   transition: background 150ms ease, color 150ms ease;
 }
 
@@ -627,25 +693,51 @@
   cursor: grabbing;
 }
 
-.pa-edit-panel-grip {
-  display: grid;
-  grid-template-columns: repeat(2, 4px);
-  gap: 3px;
+.pa-edit-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.pa-edit-panel-grip span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
+.pa-edit-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--pa-glass-radius-control);
+  background: var(--pa-glass-control-hover);
+  color: var(--pa-text);
 }
 
-.pa-edit-hint {
-  font-size: 12px;
-  color: var(--pa-text-secondary);
+.pa-edit-empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pa-edit-empty-title {
   margin: 0;
-  line-height: 1.5;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pa-text);
+}
+
+.pa-edit-empty-sub {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--pa-text-secondary);
+}
+
+.pa-kbd {
+  padding: 0 4px;
+  border: 1px solid var(--pa-field-border-hover);
+  border-radius: 4px;
+  font-family: var(--pa-font-mono);
+  font-size: 10px;
 }
 
 .pa-edit-state-hint {
@@ -663,12 +755,51 @@
 .pa-edit-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-bottom: 4px;
+  gap: 6px;
 }
 
-.pa-edit-meta code,
-.pa-edit-meta-label {
+.pa-edit-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pa-edit-meta-row--spread {
+  justify-content: space-between;
+}
+
+.pa-el-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.pa-el-tag,
+.pa-edit-meta-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--pa-glass-control-hover);
+  font-size: 11px;
+}
+
+.pa-el-tag {
+  font-family: var(--pa-font-mono);
+  font-weight: 500;
+  color: var(--pa-text);
+}
+
+.pa-edit-meta-badge {
+  color: var(--pa-text);
+}
+
+.pa-el-name {
+  min-width: 0;
+  font-family: var(--pa-font-mono);
   font-size: 12px;
   font-weight: 500;
   color: var(--pa-accent-bright);
@@ -677,9 +808,38 @@
   white-space: nowrap;
 }
 
+/* The hover label keeps its own text color and size; only the chip is added. */
+.pa-tooltip .pa-el-name {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.pa-tooltip .pa-el-tag {
+  font-size: inherit;
+}
+
 .pa-edit-source {
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
   color: var(--pa-text-secondary);
+}
+
+.pa-edit-source code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-edit-source-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .pa-edit-source--warn {
@@ -688,7 +848,10 @@
 }
 
 .pa-edit-text-input {
-  min-height: 72px;
+  /* Grows with its content where the browser supports it; two rows elsewhere. */
+  field-sizing: content;
+  min-height: 0;
+  max-height: 160px;
   font-size: 13px;
   line-height: 1.55;
 }
@@ -714,8 +877,11 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 10px 2px 8px;
-  color: rgba(255, 255, 255, 0.72);
+  /* The hairline separates the element header from the section below it. */
+  margin-top: 2px;
+  padding: 8px 2px 6px;
+  border-top: 1px solid var(--pa-divider);
+  color: var(--pa-text-secondary);
 }
 
 .pa-edit-section-title {
@@ -758,7 +924,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 0 2px 12px;
+  padding: 0 2px 4px;
 }
 
 .pa-edit-field-label {
@@ -770,11 +936,6 @@
   margin-bottom: 5px;
 }
 
-.pa-edit-stack-field {
-  display: flex;
-  flex-direction: column;
-}
-
 .pa-edit-inline-hint {
   font-size: 10px;
   line-height: 1.45;
@@ -782,15 +943,18 @@
   margin: 0;
 }
 
+/* Two fields on one row. The first label takes the same 72px column as
+   single-field rows so its input starts on the shared control edge. */
 .pa-edit-split-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 10px;
+  grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
 }
 
 .pa-edit-split-fields .pa-prop-row {
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
+  display: contents;
 }
 
 /* Segmented control bar (Figma / AI Studio style) */
@@ -811,8 +975,8 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: 34px;
-  color: rgba(255, 255, 255, 0.5);
+  height: 28px;
+  color: var(--pa-text-secondary);
   border-right: 1px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
   transition:
@@ -862,17 +1026,6 @@
   text-underline-offset: 2px;
 }
 
-.pa-font-family-select {
-  width: 100%;
-  font-size: 13px;
-  padding: 9px 32px 9px 10px;
-  color: rgba(255, 255, 255, 0.88);
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffffff99' d='M3 4.5 6 8l3-3.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-}
-
 .pa-font-family-select:invalid,
 .pa-font-family-select option[value=''] {
   color: rgba(255, 255, 255, 0.45);
@@ -892,9 +1045,10 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 6px;
+  height: 30px;
+  padding: 0 4px;
   border-radius: var(--pa-glass-radius-control);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(0, 0, 0, 0.22);
@@ -921,12 +1075,21 @@
   border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  /* The color over a checkerboard, so translucent and transparent values
+     show as such instead of as whatever sits behind the panel. */
+  background:
+    linear-gradient(var(--pa-swatch), var(--pa-swatch)),
+    repeating-conic-gradient(#b8b8b8 0% 25%, #f2f2f2 0% 50%) 50% / 8px 8px;
 }
 
 .pa-color-field-hex {
   flex: 1;
   min-width: 0;
   pointer-events: none;
+  height: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
   font-family: var(--pa-font-mono);
   font-size: 11px;
   overflow: hidden;
@@ -1548,7 +1711,7 @@
   cursor: grab;
   touch-action: none;
   flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--pa-text-secondary);
   transition:
     background 150ms ease,
     color 150ms ease;
@@ -1561,20 +1724,6 @@
 
 .pa-session-panel-float--dragging .pa-session-drag {
   cursor: grabbing;
-}
-
-.pa-session-grip {
-  display: grid;
-  grid-template-columns: repeat(2, 4px);
-  gap: 3px;
-}
-
-.pa-session-grip span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 .pa-session-header {
@@ -1611,7 +1760,7 @@
 
 .pa-session-actions {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1;
 }
 
 .pa-session-status {
@@ -1630,14 +1779,13 @@
 }
 
 .pa-session-target {
+  display: flex;
+  min-width: 0;
+}
+
+.pa-session-target .pa-el-name {
   font-size: 11px;
   font-weight: 600;
-  font-family: var(--pa-font-mono, ui-monospace, monospace);
-  color: var(--pa-accent-bright);
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pa-session-note {
@@ -1743,4 +1891,15 @@
   padding: 16px;
   text-align: center;
   line-height: 1.5;
+}
+
+[data-pixelagent-root] button:focus-visible,
+[data-pixelagent-toolbar-portal] button:focus-visible,
+[data-pixelagent-picker-portal] button:focus-visible {
+  outline: 2px solid var(--pa-accent-bright);
+  outline-offset: 1px;
+}
+
+.pa-segmented .pa-segmented-btn:focus-visible {
+  outline-offset: -2px;
 }

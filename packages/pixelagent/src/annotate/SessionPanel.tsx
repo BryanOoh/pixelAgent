@@ -3,8 +3,10 @@ import type { AnnotationEntry } from '@pixelagent/shared';
 import { getAnnotationSessionDisplay } from '@pixelagent/shared';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
+import { IconContent } from '../edit/EditActionIcons';
 import { CopyFeedbackSlot } from '../ui/CopyFeedbackSlot';
-import { TrashIcon } from '../ui/icons';
+import { ElementLabel } from '../ui/ElementLabel';
+import { MoveIcon, TrashIcon } from '../ui/icons';
 
 interface SessionPanelProps {
   annotations: AnnotationEntry[];
@@ -78,9 +80,7 @@ export function SessionPanel({
             title="Drag to move"
             {...dragHandleProps}
           >
-            <span className="pa-session-grip" aria-hidden="true">
-              <span /><span /><span /><span /><span /><span />
-            </span>
+            <MoveIcon />
           </button>
           <h3 className="pa-session-title">Session ({annotations.length})</h3>
         </div>
@@ -151,7 +151,9 @@ export function SessionPanel({
             ) : (
               <>
                 <div className="pa-session-content">
-                  <span className="pa-session-target">{display.target}</span>
+                  <span className="pa-session-target">
+                    <ElementLabel label={display.target} />
+                  </span>
                   <p className="pa-session-note">{display.note}</p>
                   {display.meta && (
                     <p className="pa-session-meta-line">{display.meta}</p>
@@ -182,7 +184,7 @@ export function SessionPanel({
                     onClick={() => startEdit(entry)}
                     aria-label="Edit annotation note"
                   >
-                    ✎
+                    <IconContent />
                   </GlassButton>
                   <GlassButton
                     variant="ghost"

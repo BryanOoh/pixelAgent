@@ -106,7 +106,7 @@ export function useReorder(
 ) {
   const pendingRef = useRef(new Map<Element, PendingReorder>());
   const dragRef = useRef<DragState | null>(null);
-  const [layoutVersion, setLayoutVersion] = useState(0);
+  const [, setLayoutVersion] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isHandleHovered, setIsHandleHovered] = useState(false);
   const bump = useCallback(() => setLayoutVersion((v) => v + 1), []);
@@ -553,7 +553,6 @@ export function useReorder(
       onKeyDown: onItemKeyDown,
     },
     isDragging,
-    layoutVersion,
     pending,
     reset,
     handleProps: {
