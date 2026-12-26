@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
 import { EditPanel } from './EditPanel';
 
@@ -122,4 +122,33 @@ it('finds the tag in a stored label only when there is one', () => {
   expect(tagOfLabel('#save')).toBeNull();
   expect(tagOfLabel('HeroTitle')).toBeNull();
   expect(tagOfLabel('close')).toBeNull();
+});
+
+it('drops the outline and label of a selected element the page has removed', async () => {
+  const target = document.createElement('p');
+  Object.defineProperty(target, 'innerText', { value: 'Hello' });
+  document.body.append(target);
+
+  const { container, findByRole } = render(
+    <EditPanel
+      selectedElement={target}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={async () => ({ applied: false })}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  await findByRole('button', { name: 'Layout' });
+  expect(container.querySelector('.pa-tooltip')).not.toBeNull();
+
+  target.remove();
+  await waitFor(() => expect(container.querySelector('.pa-tooltip')).toBeNull());
+  expect(container.querySelector('.pa-highlight')).toBeNull();
 });

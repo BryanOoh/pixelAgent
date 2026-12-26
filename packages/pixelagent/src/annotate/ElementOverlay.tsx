@@ -52,15 +52,16 @@ export function ElementOverlay({
     // Poll the rects each frame: an inline element never notifies a
     // ResizeObserver, so an edit to its font size, a font swap or a reflow
     // would leave the ring behind. State changes only when a rect moved.
-    let last = '';
+    let last: string | null = null;
     let frame = 0;
     const tick = () => {
-      const rects = Array.from(targets.keys(), (el) => el.getBoundingClientRect());
+      const shown = Array.from(targets.entries()).filter(([el]) => el.isConnected);
+      const rects = shown.map(([el]) => el.getBoundingClientRect());
       const key = rects.map((r) => `${r.left},${r.top},${r.width},${r.height}`).join('|');
       if (key !== last) {
         last = key;
         setHighlights(
-          Array.from(targets.entries()).map(([el, isSelected], i) => ({
+          shown.map(([el, isSelected], i) => ({
             rect: rects[i],
             label: getElementDisplayLabel(el),
             isSelected,
