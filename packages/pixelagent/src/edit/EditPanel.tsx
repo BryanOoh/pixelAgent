@@ -45,8 +45,11 @@ import {
   type EditSectionId,
 } from './editSectionDefaults.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
+import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
+import { handleTop, ItemOutline, labelTop } from './ItemOutline';
+import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -69,11 +72,13 @@ interface EditPanelProps {
   elementState: ElementState;
   onElementStateChange: (state: ElementState) => void;
   onApply: (
-    pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>
+    pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>,
+    reorders: PendingReorder[]
   ) => Promise<{ applied: boolean; skipRevert?: boolean }>;
   applyStatus: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
+  handoff?: boolean;
   onDeactivate: () => void;
 }
 
@@ -90,6 +95,7 @@ export function EditPanel({
   applyStatus,
   isToolbarTarget,
   onPreviewApi,
+  handoff,
   onDeactivate,
 }: EditPanelProps) {
   const {
@@ -98,9 +104,10 @@ export function EditPanel({
     textValue,
     pendingChanges,
     pendingByElement,
-    totalPendingCount,
+    totalPendingCount: stylePendingCount,
     clearAllPending,
     canUndo,
+    pushUndo,
     updateProperty,
     updateProperties,
     updateText,
@@ -109,6 +116,9 @@ export function EditPanel({
     clearPreviews,
     revertPreviews,
   } = useEditPreview(selectedElement, targetScope, elementState);
+
+  const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
+  const totalPendingCount = stylePendingCount + reorder.pending.length;
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -235,7 +245,7 @@ export function EditPanel({
 
   const handleApply = async () => {
     if (totalPendingCount === 0) return;
-    const result = await onApply(pendingByElement);
+    const result = await onApply(pendingByElement, reorder.pending);
     if (!result.applied) return;
     clearAllPending();
     // Runtime mode commits the inline preview as the final resting style,
@@ -335,13 +345,86 @@ export function EditPanel({
 
   return (
     <>
-      <ElementOverlay
-        element={targetScope === 'all-instances' ? null : hoveredElement}
-        selected={selectedElement}
-        multiSelected={scopeMatchedElements}
-        primarySelected={selectedElement}
-        outlineOnly
-      />
+      <div className="pa-edit-outlines">
+        <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
+          <ElementOverlay
+            element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
+            selected={selectedElement}
+            multiSelected={scopeMatchedElements}
+            primarySelected={selectedElement}
+            outlineOnly
+            primaryAction={
+              reorder.canReorder ? (
+                <button
+                  type="button"
+                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                  aria-label="Drag to reorder"
+                  title="Drag to reorder"
+                  {...reorder.handleProps}
+                >
+                  <span className="pa-reorder-grip" aria-hidden="true">
+                    <span /><span /><span /><span /><span /><span />
+                  </span>
+                </button>
+              ) : null
+            }
+          />
+        </div>
+
+        {reorder.items.map((item) => (
+          <ItemOutline
+            key={item.position}
+            rect={item.rect}
+            isSelected={item.isSelected}
+            isEmptySlot={item.isSelected && reorder.ghost !== null}
+          >
+            {item.isSelected ? (
+              <button
+                type="button"
+                className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                style={{ top: handleTop(item.rect) }}
+                aria-label={`Drag to reorder ${item.label}`}
+                title="Drag to reorder"
+                {...reorder.itemHandleProps}
+              >
+                <span className="pa-reorder-grip" aria-hidden="true">
+                  <span /><span /><span /><span /><span /><span />
+                </span>
+              </button>
+            ) : null}
+          </ItemOutline>
+        ))}
+
+        {reorder.pressedItem ? (
+          <div
+            className="pa-tooltip"
+            style={{
+              top: Math.max(0, labelTop(reorder.pressedItem.rect)),
+              left: reorder.pressedItem.rect.left,
+            }}
+          >
+            {`${reorder.pressedItem.position + 1}. ${reorder.pressedItem.label}`}
+          </div>
+        ) : null}
+      </div>
+
+      {reorder.ghost ? (
+        <div
+          className={`pa-reorder-ghost ${reorder.ghost.isSettling ? 'pa-reorder-ghost--settling' : ''}`}
+          style={reorder.ghost.style}
+          ref={(el) => el?.replaceChildren(reorder.ghost!.canvas)}
+        />
+      ) : null}
+
+      {reorder.movingAncestor ? (
+        <div className="pa-reorder-target">
+          <ElementOverlay
+            element={null}
+            selected={reorder.movingAncestor}
+            outlineOnly
+          />
+        </div>
+      ) : null}
 
       <div
         ref={panelRef}
@@ -415,19 +498,28 @@ export function EditPanel({
               className="pa-edit-rail-btn"
               aria-label="Reset"
               data-tip="Reset"
-              onClick={reset}
-              disabled={pendingChanges.length === 0}
+              onClick={() => {
+                reset();
+                reorder.reset();
+              }}
+              disabled={pendingChanges.length === 0 && reorder.pending.length === 0}
             >
               <IconReset />
             </GlassButton>
             <GlassButton
               variant="glass-primary"
               className="pa-edit-rail-btn"
-              aria-label={`Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
+              aria-label={
+                handoff
+                  ? `Copy handoff (${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''})`
+                  : `Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`
+              }
               onClick={handleApply}
               disabled={totalPendingCount === 0}
               data-tip={
-                source?.sourceFile
+                handoff
+                  ? 'Copy handoff'
+                  : source?.sourceFile
                   ? 'Apply'
                   : 'No source file — Apply copies selector + changes to clipboard'
               }

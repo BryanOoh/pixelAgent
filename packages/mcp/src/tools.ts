@@ -267,7 +267,7 @@ function patchValueAttribute(
 // Subsequent Applies on the same element reuse the existing `pa-*` class so
 // new properties get added to the same rule instead of orphaning the old one.
 
-const SIDECAR_FILENAME = 'pixelagent-styles.css';
+export const SIDECAR_FILENAME = 'pixelagent-styles.css';
 
 const PA_CLASS_RE = /\bpa-[A-Za-z0-9_-]+\b/g;
 

@@ -58,6 +58,163 @@
     0 0 20px rgba(99, 102, 241, 0.15);
 }
 
+.pa-reorder-handle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  color: #fff;
+  background: rgb(99, 102, 241);
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.pa-reorder-grip {
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  gap: 2px;
+}
+
+.pa-reorder-grip span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pa-reorder-handle--dragging {
+  cursor: grabbing;
+}
+
+.pa-reorder-handle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.pa-edit-outlines .pa-highlight-selected,
+.pa-reorder-target .pa-highlight {
+  background: none;
+}
+
+/* The white hairline keeps the outline readable on artwork close to the accent. */
+.pa-edit-outlines .pa-highlight-primary {
+  border-color: rgb(99, 102, 241);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+
+.pa-edit-outlines .pa-highlight-scope {
+  border-width: 1px;
+  border-color: rgb(129, 140, 248);
+  box-shadow: 0 0 0 1px rgba(12, 12, 18, 0.3);
+}
+
+.pa-edit-outlines .pa-outline-receded .pa-highlight {
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  box-shadow: none;
+}
+
+.pa-outline-receded .pa-tooltip {
+  display: none;
+}
+
+.pa-reorder-target .pa-tooltip {
+  display: none;
+}
+
+.pa-reorder-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: calc(var(--pa-z) - 1);
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.35));
+  transform: scale(1.03);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .pa-reorder-ghost {
+    transform: scale(1);
+  }
+}
+
+.pa-reorder-ghost--settling {
+  transform: scale(1);
+  filter: none;
+  transition:
+    transform 160ms cubic-bezier(0.2, 0, 0, 1),
+    left 160ms cubic-bezier(0.2, 0, 0, 1),
+    top 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.pa-highlight.pa-reorder-slot {
+  background: rgba(12, 12, 18, 0.78);
+  transition: none;
+}
+
+.pa-edit-outlines .pa-highlight-shaped {
+  background: none;
+  border: none;
+  box-shadow: none;
+  transition: none;
+}
+
+.pa-highlight-shaped svg {
+  position: absolute;
+  overflow: hidden;
+}
+
+.pa-highlight-shaped polygon {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.pa-highlight-scope .pa-shape-halo {
+  stroke: rgba(12, 12, 18, 0.3);
+  stroke-width: 3px;
+}
+
+.pa-highlight-scope .pa-shape-line {
+  stroke: rgb(129, 140, 248);
+  stroke-width: 1px;
+  stroke-dasharray: 3 3;
+}
+
+.pa-highlight-primary .pa-shape-halo {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4px;
+}
+
+.pa-highlight-primary .pa-shape-line {
+  stroke: rgb(99, 102, 241);
+  stroke-width: 2px;
+}
+
+.pa-reorder-slot .pa-shape-halo {
+  fill: rgba(12, 12, 18, 0.78);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-reorder-ghost,
+  .pa-reorder-ghost--settling {
+    transform: none;
+    transition: none;
+  }
+}
+
+.pa-reorder-ghost canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* Sibling instances in “all instances” scope (clicked one uses --primary). */
 .pa-highlight-scope {
   background: rgba(99, 102, 241, 0.16);

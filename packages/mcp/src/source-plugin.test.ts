@@ -101,8 +101,18 @@ describe('pixelagentSourcePlugin', () => {
     expect(result!.code).toContain(`${PIXELAGENT_SOURCE_ATTR}="src/A.tsx:3"`);
   });
 
-  it('only runs in serve mode (apply: serve)', () => {
-    const plugin = pixelagentSourcePlugin({ projectRoot });
-    expect(plugin.apply).toBe('serve');
+  it('stays serve-only unless build is requested', () => {
+    expect(pixelagentSourcePlugin({ projectRoot }).apply).toBe('serve');
+    expect(pixelagentSourcePlugin({ projectRoot, build: true }).apply).toBeUndefined();
+  });
+
+  it('emits the commit meta tag only when a commit is given', () => {
+    expect(pixelagentSourcePlugin({ projectRoot }).transformIndexHtml).toBeUndefined();
+    const hook = pixelagentSourcePlugin({ projectRoot, commit: 'a1b2c3d' }).transformIndexHtml;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const run = typeof hook === 'function' ? hook : (hook as any).handler;
+    expect(run('<html></html>', {})).toEqual([
+      { tag: 'meta', attrs: { name: 'pixelagent-commit', content: 'a1b2c3d' }, injectTo: 'head' },
+    ]);
   });
 });

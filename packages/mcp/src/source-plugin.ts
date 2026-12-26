@@ -13,6 +13,7 @@ const traverse: typeof _traverse = (_traverse as any).default ?? _traverse;
 const generate: typeof _generate = (_generate as any).default ?? _generate;
 
 export const PIXELAGENT_SOURCE_ATTR = 'data-pa-src';
+export const PIXELAGENT_COMMIT_META = 'pixelagent-commit';
 
 export interface PixelagentSourcePluginOptions {
   /** Project root used to compute relative source paths. Defaults to Vite config root. */
@@ -22,17 +23,27 @@ export interface PixelagentSourcePluginOptions {
    * `.ts`/`.js` are skipped — no JSX, faster builds.
    */
   include?: RegExp;
+  /**
+   * Also transform production builds. Off by default. Ships relative source
+   * paths in the bundle, so enable it for preview deployments only.
+   */
+  build?: boolean;
+  /**
+   * Commit the build was made from. Written to the built HTML as
+   * `<meta name="pixelagent-commit">` so a handoff can name it.
+   */
+  commit?: string;
 }
 
 const DEFAULT_INCLUDE = /\.(tsx|jsx)$/;
 
 /**
- * Dev-only Vite plugin: walks JSX opening elements and injects
+ * Vite plugin: walks JSX opening elements and injects
  * `data-pa-src="relative/path.tsx:42"` so PixelAgent can resolve the source
  * file & line for any DOM node without relying on React fiber `_debugSource`
  * (removed in React 19).
  *
- * Production builds are never transformed (`apply: 'serve'`).
+ * Runs on the dev server only unless `build: true` is passed.
  */
 export function pixelagentSourcePlugin(
   options: PixelagentSourcePluginOptions = {}
@@ -42,8 +53,17 @@ export function pixelagentSourcePlugin(
 
   return {
     name: 'pixelagent-source-inject',
-    apply: 'serve',
+    apply: options.build ? undefined : 'serve',
     enforce: 'pre',
+    transformIndexHtml: options.commit
+      ? () => [
+          {
+            tag: 'meta',
+            attrs: { name: PIXELAGENT_COMMIT_META, content: options.commit },
+            injectTo: 'head',
+          },
+        ]
+      : undefined,
     configResolved(config) {
       if (!options.projectRoot) {
         projectRoot = resolve(config.root);
