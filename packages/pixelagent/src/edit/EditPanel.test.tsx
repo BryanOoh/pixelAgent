@@ -123,3 +123,60 @@ it('finds the tag in a stored label only when there is one', () => {
   expect(tagOfLabel('HeroTitle')).toBeNull();
   expect(tagOfLabel('close')).toBeNull();
 });
+
+it('records one object-position change when a cropped image is dragged inside its frame', async () => {
+  const img = document.createElement('img');
+  img.style.cssText = 'object-fit: cover; object-position: 50% 50%';
+  Object.defineProperties(img, {
+    naturalWidth: { value: 400 },
+    naturalHeight: { value: 200 },
+    clientWidth: { value: 200 },
+    clientHeight: { value: 200 },
+  });
+  document.body.append(img);
+  const onApply = vi.fn(async (_pending: Map<Element, Map<string, unknown>>) => ({ applied: false }));
+  const { findByRole, getByRole } = render(
+    <EditPanel
+      selectedElement={img}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+
+  const handle = await findByRole('button', { name: 'Drag to reposition image' });
+  handle.setPointerCapture = () => {};
+  const pointer = (type: string, clientX: number, clientY: number) =>
+    fireEvent(
+      handle,
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX, clientY }), { pointerId: 1 })
+    );
+  pointer('pointerdown', 100, 100);
+  pointer('pointermove', 130, 140);
+  expect(img.style.objectPosition).toBe('35% 50%');
+  pointer('pointermove', 150, 140);
+  pointer('pointerup', 150, 140);
+  expect(img.style.objectPosition).toBe('25% 50%');
+
+  fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true });
+  expect(img.style.objectPosition).toBe('35% 50%');
+
+  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  expect(onApply.mock.calls[0][0].get(img)?.get('normal')).toEqual([
+    { property: 'object-position', oldValue: '50% 50%', newValue: '35% 50%' },
+  ]);
+
+  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  expect(img.style.objectPosition).toBe('25% 50%');
+  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  expect(img.style.objectPosition).toBe('50% 50%');
+  img.remove();
+});

@@ -49,6 +49,7 @@ import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
 import { handleTop, ItemOutline, labelTop } from './ItemOutline';
+import { ImageFocusHandle } from './ImageFocusHandle';
 import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
@@ -354,7 +355,9 @@ export function EditPanel({
             primarySelected={selectedElement}
             outlineOnly
             primaryAction={
-              reorder.canReorder ? (
+              <>{selectedElement ? (
+                <ImageFocusHandle element={selectedElement} values={values} onChange={updateProperties} />
+              ) : null}{reorder.canReorder ? (
                 <button
                   type="button"
                   className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
@@ -366,7 +369,7 @@ export function EditPanel({
                     <span /><span /><span /><span /><span /><span />
                   </span>
                 </button>
-              ) : null
+              ) : null}</>
             }
           />
         </div>

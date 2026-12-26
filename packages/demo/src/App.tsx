@@ -282,6 +282,14 @@ export function App() {
           >
             <RingCarousel images={CAROUSEL_CARDS} />
           </Specimen>
+
+          <div className="site-specimen">
+            <p className="site-specimen-label">Cropped pictures, drag the centre handle to reposition</p>
+            <div className="site-crops">
+              <img className="site-crop" src="/photos/harbor.svg" alt="Harbor at dusk, cropped" />
+              <div className="site-crop site-crop--background" role="img" aria-label="Glacier, cropped" />
+            </div>
+          </div>
         </section>
       </main>
 

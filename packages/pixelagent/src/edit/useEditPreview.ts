@@ -41,6 +41,8 @@ const STYLE_PROP_KEYS = [
   'border-color',
   'border-radius',
   'opacity',
+  'object-position',
+  'background-position',
 ] as const;
 
 interface HistoryFrame {
