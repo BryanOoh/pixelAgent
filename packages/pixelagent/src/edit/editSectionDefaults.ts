@@ -1,4 +1,5 @@
 import type { TextEditKind } from '@pixelagent/shared';
+import { isMotionProperty } from './motion.js';
 import { hasPositiveBorderWidth } from './propertyControls.js';
 
 export type EditSectionId =
@@ -7,7 +8,8 @@ export type EditSectionId =
   | 'typography'
   | 'layout'
   | 'fill'
-  | 'border';
+  | 'border'
+  | 'motion';
 
 const TYPOGRAPHY_TAGS = new Set([
   'h1',
@@ -151,6 +153,7 @@ export function sectionForProperty(property: string): EditSectionId {
   // Text edits are recorded under their TextEditKind, not a CSS property.
   if (property === 'textContent' || property === 'value') return 'content';
   if (TYPOGRAPHY_PROPERTIES.has(property)) return 'typography';
+  if (isMotionProperty(property)) return 'motion';
   if (property.startsWith('border')) return 'border';
   if (property === 'background-color' || property === 'opacity') return 'fill';
   return 'layout';

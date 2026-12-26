@@ -33,6 +33,7 @@ import {
   IconFile,
   IconFill,
   IconLayout,
+  IconMotion,
   IconPointer,
   IconReset,
   IconTargeting,
@@ -58,6 +59,7 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
   { id: 'layout', label: 'Layout', Icon: IconLayout },
   { id: 'fill', label: 'Fill', Icon: IconFill },
   { id: 'border', label: 'Border', Icon: IconBorder },
+  { id: 'motion', label: 'Motion', Icon: IconMotion },
 ];
 
 const FLYOUT_WIDTH = 272;

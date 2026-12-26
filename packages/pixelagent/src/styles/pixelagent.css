@@ -943,6 +943,22 @@
   margin: 0;
 }
 
+.pa-motion-replay {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--pa-text-primary);
+  background: var(--pa-divider);
+}
+
+.pa-motion-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* Two fields on one row. The first label takes the same 72px column as
    single-field rows so its input starts on the shared control edge. */
 .pa-edit-split-fields {

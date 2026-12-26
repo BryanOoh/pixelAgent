@@ -107,6 +107,55 @@ it('switches sections with digit keys and steps back on Escape', async () => {
   el.remove();
 });
 
+it('records a scrubbed transition duration as one pending change', async () => {
+  Element.prototype.getAnimations = () => [];
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.hasPointerCapture = () => false;
+  const sheet = document.createElement('style');
+  sheet.textContent =
+    '.fade { transition-property: opacity; transition-duration: 0.15s; transition-delay: 0s; transition-timing-function: ease; }';
+  const el = document.createElement('div');
+  el.className = 'fade';
+  Object.defineProperty(el, 'innerText', { value: '' });
+  document.body.append(sheet, el);
+  const onApply = vi.fn(async () => ({ applied: false }));
+  const { findByRole, getByRole, getByText, getByLabelText } = render(
+    <EditPanel
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  await findByRole('heading');
+  fireEvent.click(getByRole('button', { name: 'Motion' }));
+  expect((getByLabelText('Duration value') as HTMLInputElement).value).toBe('150ms');
+
+  const label = getByText('Duration');
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(label, Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1 }));
+  pointer('pointerdown', 0);
+  pointer('pointermove', 45);
+  pointer('pointerup', 45);
+
+  expect(el.style.getPropertyValue('transition-duration')).toBe('300ms');
+  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  const [[pending]] = onApply.mock.calls as unknown as [[Map<Element, Map<string, unknown>>]];
+  expect(pending.get(el)?.get('normal')).toEqual([
+    { property: 'transition-duration', oldValue: '0.15s', newValue: '300ms' },
+  ]);
+  sheet.remove();
+  el.remove();
+});
+
 it('drops the tag from an element label, since the tag has its own chip', () => {
   expect(labelWithoutTag('span', 'span.site-hero-title')).toBe('.site-hero-title');
   expect(labelWithoutTag('button', 'button · Get started')).toBe('Get started');

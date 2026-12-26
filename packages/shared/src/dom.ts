@@ -21,6 +21,14 @@ const RELEVANT_STYLE_PROPS = [
   'opacity',
   'display',
   'gap',
+  'transition-property',
+  'transition-duration',
+  'transition-delay',
+  'transition-timing-function',
+  'animation-name',
+  'animation-duration',
+  'animation-delay',
+  'animation-timing-function',
 ] as const;
 
 function escapeCssIdent(value: string): string {

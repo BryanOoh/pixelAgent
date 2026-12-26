@@ -1,3 +1,5 @@
+import { formatTime, parseTime } from './motion.js';
+
 /** Parse a single px length from computed CSS (e.g. "72px"). */
 export function parsePx(value: string): number | null {
   const match = value.trim().match(/^(-?\d+(?:\.\d+)?)px$/i);
@@ -62,7 +64,7 @@ export function formatLength(currentValue: string, num: number): string {
   return `${rounded}${unit}`;
 }
 
-export type PropControlKind = 'text' | 'opacity' | 'px' | 'uniform-px' | 'length';
+export type PropControlKind = 'text' | 'opacity' | 'px' | 'uniform-px' | 'length' | 'ms';
 
 export interface PropControlConfig {
   kind: PropControlKind;
@@ -84,6 +86,10 @@ export const PROP_CONTROLS: Record<string, PropControlConfig> = {
   'border-width': { kind: 'uniform-px', min: 0, max: 24, step: 1 },
   'border-radius': { kind: 'px', min: 0, max: 48, step: 1 },
   opacity: { kind: 'opacity', min: 0, max: 1, step: 0.01 },
+  'transition-duration': { kind: 'ms', min: 0, step: 10 },
+  'transition-delay': { kind: 'ms', step: 10 },
+  'animation-duration': { kind: 'ms', min: 0, step: 10 },
+  'animation-delay': { kind: 'ms', step: 10 },
 };
 
 export function sliderValueForProperty(
@@ -100,6 +106,8 @@ export function sliderValueForProperty(
       return parseUniformPx(cssValue);
     case 'length':
       return parseLength(cssValue)?.num ?? null;
+    case 'ms':
+      return parseTime(cssValue);
     default:
       return null;
   }
@@ -112,6 +120,8 @@ export function formatSliderValue(_property: string, num: number, config: PropCo
     case 'px':
     case 'uniform-px':
       return `${Math.round(num)}px`;
+    case 'ms':
+      return formatTime(num);
     default:
       return String(num);
   }
@@ -123,6 +133,7 @@ export function withDefaultUnit(
   config: PropControlConfig
 ): string {
   const trimmed = raw.trim();
+  if (config.kind === 'ms') return /^-?\d*\.?\d+$/.test(trimmed) ? `${trimmed}ms` : raw;
   const takesPx =
     config.kind === 'px' ||
     config.kind === 'uniform-px' ||

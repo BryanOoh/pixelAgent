@@ -5,6 +5,7 @@ import type { EditSectionId } from './editSectionDefaults.js';
 import { ColorField } from './ColorField';
 import { EditSection } from './EditSection';
 import { FontFamilySelect } from './FontFamilySelect';
+import { MotionSection } from './MotionSection';
 import { PropertyField } from './PropertyField';
 import { SpacingField } from './SpacingField';
 import { TextStylesPopover } from './TextStylesPopover';
@@ -429,6 +430,17 @@ export function EditPropertiesPanel({
           onChange={(v) => onPropertyChange('border-radius', v)}
         />
       </EditSection>
+
+      {activeSection === 'motion' ? (
+        <MotionSection
+          selectedElement={selectedElement}
+          values={values}
+          onChange={onApplyPreset}
+          targetScope={targetScope}
+          elementState={elementState}
+          onElementStateChange={onElementStateChange}
+        />
+      ) : null}
     </div>
   );
 }

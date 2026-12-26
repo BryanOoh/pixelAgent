@@ -6,6 +6,10 @@ export function IconUndo(props: IconProps) {
   return <StrokeIcon {...props} d="M6 9.33 2.67 6 6 2.67M2.67 6h7a3.67 3.67 0 0 1 0 7.33H7.33" />;
 }
 
+export function IconMotion(props: IconProps) {
+  return <StrokeIcon {...props} d="M2 13c5 0 4-10 12-10M2 13h2.5M11.5 3H14" />;
+}
+
 export function IconReset(props: IconProps) {
   return (
     <StrokeIcon

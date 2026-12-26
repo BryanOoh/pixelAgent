@@ -16,6 +16,7 @@ import {
   type TextEditKind,
   type TextSnapshot,
 } from '@pixelagent/shared';
+import { isMotionProperty, MOTION_PROPERTIES } from './motion.js';
 import { hasPositiveBorderWidth } from './propertyControls.js';
 
 const MAX_UNDO = 50;
@@ -41,6 +42,7 @@ const STYLE_PROP_KEYS = [
   'border-color',
   'border-radius',
   'opacity',
+  ...MOTION_PROPERTIES,
 ] as const;
 
 interface HistoryFrame {
@@ -232,6 +234,15 @@ export function useEditPreview(
     restoreInlineStyles(
       initialInlineRef.current.filter((s) => targets.includes(s.element))
     );
+
+    const statePending = pendingByElement.get(selectedElement);
+    const pendingTiming = [
+      ...(elementState === 'normal' ? [] : (statePending?.get('normal') ?? [])),
+      ...(statePending?.get(elementState) ?? []),
+    ].filter((change) => isMotionProperty(change.property));
+    for (const change of pendingTiming) {
+      for (const el of targets) el.style.setProperty(change.property, change.newValue);
+    }
 
     // Read the resting baseline AFTER the revert but BEFORE we apply any
     // state overlay, so the panel display starts from real computed styles

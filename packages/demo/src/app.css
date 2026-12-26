@@ -690,6 +690,19 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  animation: site-status-pulse 1600ms ease-in-out infinite alternate;
+}
+
+@keyframes site-status-pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-status-dot {
+    animation: none;
+  }
 }
 
 .site-status-dot--blue {
