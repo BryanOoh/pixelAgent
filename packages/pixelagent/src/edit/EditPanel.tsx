@@ -49,6 +49,7 @@ import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
 import { handleTop, ItemOutline, labelTop } from './ItemOutline';
+import { useGridResize } from './useGridResize';
 import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
@@ -61,6 +62,10 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
 ];
 
 const FLYOUT_WIDTH = 272;
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
 
 interface EditPanelProps {
   selectedElement: Element | null;
@@ -119,6 +124,7 @@ export function EditPanel({
 
   const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
   const totalPendingCount = stylePendingCount + reorder.pending.length;
+  const gridResize = useGridResize(selectedElement, values, pendingChanges, updateProperties);
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -354,19 +360,30 @@ export function EditPanel({
             primarySelected={selectedElement}
             outlineOnly
             primaryAction={
-              reorder.canReorder ? (
-                <button
-                  type="button"
-                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
-                  aria-label="Drag to reorder"
-                  title="Drag to reorder"
-                  {...reorder.handleProps}
-                >
-                  <span className="pa-reorder-grip" aria-hidden="true">
-                    <span /><span /><span /><span /><span /><span />
-                  </span>
-                </button>
-              ) : null
+              <>
+                {reorder.canReorder ? (
+                  <button
+                    type="button"
+                    className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                    aria-label="Drag to reorder"
+                    title="Drag to reorder"
+                    {...reorder.handleProps}
+                  >
+                    <span className="pa-reorder-grip" aria-hidden="true">
+                      <span /><span /><span /><span /><span /><span />
+                    </span>
+                  </button>
+                ) : null}
+                {gridResize.spans ? (
+                  <button
+                    type="button"
+                    className="pa-resize-handle"
+                    aria-label={`Grid span ${plural(gridResize.spans.column, 'column')} by ${plural(gridResize.spans.row, 'row')}. Drag or use arrow keys to resize`}
+                    title="Drag to resize"
+                    {...gridResize.handleProps}
+                  />
+                ) : null}
+              </>
             }
           />
         </div>

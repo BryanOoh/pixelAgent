@@ -100,6 +100,35 @@
   outline-offset: 1px;
 }
 
+.pa-resize-handle {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: nwse-resize;
+  background: #fff;
+  border: 2px solid rgb(99, 102, 241);
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+/* A 14px square is a small target; this widens it without drawing more. */
+.pa-resize-handle::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+.pa-resize-handle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+  background: rgb(99, 102, 241);
+}
+
 .pa-edit-outlines .pa-highlight-selected,
 .pa-reorder-target .pa-highlight {
   background: none;

@@ -21,6 +21,8 @@ const RELEVANT_STYLE_PROPS = [
   'opacity',
   'display',
   'gap',
+  'grid-column',
+  'grid-row',
 ] as const;
 
 function escapeCssIdent(value: string): string {
