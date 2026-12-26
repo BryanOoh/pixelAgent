@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Merged after 0.1.30 was published; not in the 0.1.30 package on npm.
+
+### Added
+
+- **Review before Apply.** The count on the Apply button is a button. It opens
+  a Changes flyout that lists every pending change by element and state as
+  property, old value and new value, lists pending reorders, and ends in a
+  labelled Apply button. Apply on the rail still applies in one click.
+- Escape with unapplied changes shows "N unapplied · Apply or Reset" in the
+  status chip. Before, it did nothing once the flyout was closed.
+- An element with no source file says "No source · Apply copies" in the flyout
+  header. Before, only the Apply tooltip said so.
+
+### Changed
+
+- Text that was 9–10px is 11px: field labels, hints, key hints, the annotate
+  popover's context label and hint, and the session panel's subtitle, meta line
+  and badge.
+- Border rows read Style, Width, Color, Radius.
+
+### Fixed
+
+- Typing a bare number above 1 into Opacity is read as a percentage (80 is
+  0.8, capped at 1). It was stored as `opacity: 80`, which the browser clamps
+  to 1, so the page did not change.
+- The colour field button is named for assistive tech as `Color: #FFFFFF`
+  instead of the raw computed colour.
+
 ## [0.1.30] - 2026-12-26
 
 ### Added
@@ -105,6 +135,9 @@ All notable changes to this project will be documented in this file.
   elements rendered from one `.map()` share that line, so they still change
   together.
 - The apply-endpoint probe no longer logs two 405 errors on page load.
+- Panel text and the drag handles meet WCAG AA (4.5:1 for text) when a panel
+  sits over bright page content: secondary text is brighter on dark pages, and
+  the styling badge and both drag handles use the text tokens.
 
 ## [0.1.25] - 2026-06-06
 
