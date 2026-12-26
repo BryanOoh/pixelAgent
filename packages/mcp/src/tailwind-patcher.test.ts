@@ -18,6 +18,12 @@ describe('toTailwindClass', () => {
   it('always uses an arbitrary value for colors', () => {
     expect(toTailwindClass('color', '#0000ff')).toBe('text-[#0000ff]');
   });
+
+  it('maps object-position to a keyword on the edges and an arbitrary pair elsewhere', () => {
+    expect(toTailwindClass('object-position', '50% 50%')).toBe('object-center');
+    expect(toTailwindClass('object-position', '0% 100%')).toBe('object-left-bottom');
+    expect(toTailwindClass('object-position', '32% 70%')).toBe('object-[32%_70%]');
+  });
 });
 
 describe('patchTailwindLine — normal state', () => {
@@ -92,6 +98,15 @@ describe('patchTailwindLine — pseudo-state (anti-pollution)', () => {
 });
 
 describe('patchTailwindLine — precision & guards', () => {
+  it('editing object-position replaces the old position and keeps object-cover', () => {
+    const { line: out } = patchTailwindLine(
+      '<img className="md:hover:object-top md:hover:object-cover" />',
+      { property: 'object-position', oldValue: '50% 0%', newValue: '32% 70%' },
+      hover
+    );
+    expect(out).toContain('className="md:hover:object-cover md:hover:object-[32%_70%]"');
+  });
+
   it('editing font-size does not strip a text color utility sharing the text- prefix', () => {
     const line = '<p className="text-blue-500 text-sm">';
     const { line: out } = patchTailwindLine(

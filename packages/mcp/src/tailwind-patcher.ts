@@ -22,7 +22,15 @@ import {
 
 interface PropertyMeta {
   prefix: string;
-  scale: 'spacing' | 'fontSize' | 'radius' | 'opacity' | 'color' | 'fontWeight' | 'lineHeight';
+  scale:
+    | 'spacing'
+    | 'fontSize'
+    | 'radius'
+    | 'opacity'
+    | 'color'
+    | 'fontWeight'
+    | 'lineHeight'
+    | 'position';
 }
 
 const PROPERTY_MAP: Record<string, PropertyMeta> = {
@@ -50,6 +58,8 @@ const PROPERTY_MAP: Record<string, PropertyMeta> = {
   color: { prefix: 'text', scale: 'color' },
   'background-color': { prefix: 'bg', scale: 'color' },
   'border-color': { prefix: 'border', scale: 'color' },
+
+  'object-position': { prefix: 'object', scale: 'position' },
 };
 
 const SPACING_SCALE: Record<string, string> = {
@@ -156,6 +166,18 @@ const LINE_HEIGHT_SCALE: Record<string, string> = {
   '2': 'loose',
 };
 
+const POSITION_SCALE: Record<string, string> = {
+  '50%50%': 'center',
+  '50%0%': 'top',
+  '50%100%': 'bottom',
+  '0%50%': 'left',
+  '100%50%': 'right',
+  '0%0%': 'left-top',
+  '0%100%': 'left-bottom',
+  '100%0%': 'right-top',
+  '100%100%': 'right-bottom',
+};
+
 function normalize(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, '');
 }
@@ -181,6 +203,8 @@ function lookupScale(scale: PropertyMeta['scale'], value: string): string | null
       if (pct % 5 === 0 && pct >= 0 && pct <= 100) return String(pct);
       return null;
     }
+    case 'position':
+      return POSITION_SCALE[v] ?? null;
     case 'color':
       return null; // always use arbitrary value for colors
   }
@@ -306,6 +330,9 @@ function shouldRemove(cls: string, property: string): boolean {
     case 'color': return colorClass('text');
     case 'background-color': return colorClass('bg');
     case 'border-color': return colorClass('border');
+    case 'object-position':
+      // object-cover, object-contain and the other object-fit utilities stay.
+      return /^object-(\[[^\]]+\]|(left|right|top|bottom|center)(-(left|right|top|bottom))?)$/.test(cls);
     default: return false;
   }
 }
