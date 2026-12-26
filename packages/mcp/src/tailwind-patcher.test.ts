@@ -18,11 +18,11 @@ describe('toTailwindClass', () => {
   it('maps a single gap axis to gap-x / gap-y', () => {
     expect(toTailwindClass('column-gap', '24px')).toBe('gap-x-6');
     const { line } = patchTailwindLine(
-      '<div className="grid gap-4 md:gap-y-2">',
+      '<div className="grid gap-4 gap-y-2">',
       { property: 'row-gap', oldValue: '8px', newValue: '24px' },
       normal
     );
-    expect(line).toBe('<div className="grid gap-4 md:gap-y-6">');
+    expect(line).toBe('<div className="grid gap-4 gap-y-6">');
   });
 
   it('always uses an arbitrary value for colors', () => {
@@ -40,23 +40,17 @@ describe('patchTailwindLine — normal state', () => {
     );
     expect(changed).toBe(true);
     expect(out).toContain('bg-white'); // unrelated utility untouched
-    expect(out).toContain('md:p-4'); // new padding utility added
+    expect(out).toBe('<div className="bg-white p-4">');
   });
 
-  // KNOWN LIMITATION: prefixTailwindUtility() hard-codes an `md:` breakpoint
-  // prefix (ignoring payload.viewport), so a normal-state edit does NOT replace
-  // the un-prefixed base utility — it keeps `p-2` and adds `md:p-4`. Below the
-  // md breakpoint the old value still applies. Captured here so the behavior is
-  // visible; flagged separately from the pseudo-state work.
-  it('currently keeps the un-prefixed base utility (md: responsive prefix quirk)', () => {
-    const line = '<div className="p-2">';
-    const { line: out } = patchTailwindLine(
-      line,
+  it('leaves a breakpoint utility for the same property alone and says so', () => {
+    const { line: out, warning } = patchTailwindLine(
+      '<div className="p-2 md:p-6">',
       { property: 'padding', oldValue: '8px', newValue: '16px' },
       normal
     );
-    expect(out).toContain('p-2');
-    expect(out).toContain('md:p-4');
+    expect(out).toBe('<div className="md:p-6 p-4">');
+    expect(warning).toMatch(/md:p-6/);
   });
 });
 
@@ -72,11 +66,11 @@ describe('patchTailwindLine — pseudo-state (anti-pollution)', () => {
     // The normal-state color class survives — hover must not bleed into resting.
     expect(out).toContain('text-white');
     expect(out).toContain('p-4');
-    expect(out).toContain('md:hover:text-[#0000ff]');
+    expect(out).toContain(' hover:text-[#0000ff]');
   });
 
   it('replaces an existing hover utility for the same property instead of duplicating', () => {
-    const line = '<button className="text-white md:hover:text-red-500 p-4">';
+    const line = '<button className="text-white hover:text-red-500 p-4">';
     const { line: out } = patchTailwindLine(
       line,
       { property: 'color', oldValue: 'rgb(255,0,0)', newValue: '#0000ff' },
@@ -84,9 +78,9 @@ describe('patchTailwindLine — pseudo-state (anti-pollution)', () => {
     );
     expect(out).toContain('text-white'); // resting kept
     expect(out).not.toContain('text-red-500'); // old hover color replaced
-    expect(out).toContain('md:hover:text-[#0000ff]');
+    expect(out).toContain(' hover:text-[#0000ff]');
     // exactly one hover color utility
-    expect(out.match(/md:hover:text-/g)?.length).toBe(1);
+    expect(out.match(/hover:text-/g)?.length).toBe(1);
   });
 
   it('uses the focus: variant for the focus state', () => {
@@ -97,7 +91,7 @@ describe('patchTailwindLine — pseudo-state (anti-pollution)', () => {
       focus
     );
     expect(out).toContain('bg-white'); // resting kept
-    expect(out).toContain('md:focus:bg-[#000]');
+    expect(out).toContain(' focus:bg-[#000]');
   });
 });
 
@@ -110,7 +104,7 @@ describe('patchTailwindLine — precision & guards', () => {
       normal
     );
     expect(out).toContain('text-blue-500'); // color survives (precision matcher)
-    expect(out).toContain('md:text-base'); // new font-size utility added
+    expect(out).toBe('<p className="text-blue-500 text-base">');
   });
 
   it('warns and does not change a className that is a JS expression', () => {

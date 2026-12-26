@@ -15,6 +15,7 @@
 import type { StyleChange } from '@pixelagent/shared';
 import {
   prefixTailwindUtility,
+  stripBreakpoints,
   stripTailwindVariants,
   tailwindClassMatchesContext,
   type PatchContext,
@@ -377,6 +378,13 @@ export function patchTailwindLine(
   });
   filtered.push(newClass);
 
+  const atBreakpoint = classes.filter(
+    (c) =>
+      stripBreakpoints(c) !== c &&
+      tailwindClassMatchesContext(stripBreakpoints(c), patchCtx) &&
+      shouldRemove(stripTailwindVariants(c), change.property)
+  );
+
   const newClassStr = filtered.join(' ');
   return {
     line: line.replace(
@@ -384,5 +392,10 @@ export function patchTailwindLine(
       `${attr}=${quote}${newClassStr}${quote}`
     ),
     changed: true,
+    ...(atBreakpoint.length > 0
+      ? {
+          warning: `${atBreakpoint.join(' ')} also sets ${change.property} at its breakpoint and was left as it is; ${newClass} applies below it`,
+        }
+      : null),
   };
 }

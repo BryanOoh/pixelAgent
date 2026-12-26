@@ -9,29 +9,19 @@ const STATE_VARIANT: Partial<Record<ElementState, string>> = {
   disabled: 'disabled',
 };
 
-/** Tailwind patches use md: breakpoint prefix for responsive utilities. */
-export function prefixTailwindUtility(className: string, ctx: PatchContext): string {
-  let cls = className;
+/** State variant only: the payload names no breakpoint, so the base utility is the one to change. */
+export function expectedVariantPrefix(ctx: PatchContext): string {
   const variant = STATE_VARIANT[ctx.state];
-  if (variant) {
-    cls = `${variant}:${cls}`;
-  }
-  cls = `md:${cls}`;
-  return cls;
+  return variant ? `${variant}:` : '';
 }
 
-const VARIANT_PREFIXES = [
-  'hover:',
-  'focus:',
-  'active:',
-  'disabled:',
-  'md:',
-  'max-md:',
-  'sm:',
-  'lg:',
-  'xl:',
-  '2xl:',
-] as const;
+export function prefixTailwindUtility(className: string, ctx: PatchContext): string {
+  return `${expectedVariantPrefix(ctx)}${className}`;
+}
+
+const BREAKPOINT_PREFIXES = ['md:', 'max-md:', 'sm:', 'lg:', 'xl:', '2xl:'] as const;
+
+const VARIANT_PREFIXES = ['hover:', 'focus:', 'active:', 'disabled:', ...BREAKPOINT_PREFIXES] as const;
 
 export function stripTailwindVariants(className: string): string {
   let cls = className;
@@ -49,18 +39,16 @@ export function stripTailwindVariants(className: string): string {
   return cls;
 }
 
-/** Prefix chain Tailwind expects (e.g. `md:hover:` for hover state). */
-export function expectedVariantPrefix(ctx: PatchContext): string {
-  let prefix = 'md:';
-  const stateVariant = STATE_VARIANT[ctx.state];
-  if (stateVariant) prefix += `${stateVariant}:`;
-  return prefix;
+/** True when the class carries exactly the context's variants: `p-4` for normal, `hover:p-4` for hover. */
+export function tailwindClassMatchesContext(className: string, ctx: PatchContext): boolean {
+  const variants = className.slice(0, className.length - stripTailwindVariants(className).length);
+  return variants === expectedVariantPrefix(ctx);
 }
 
-export function tailwindClassMatchesContext(className: string, ctx: PatchContext): boolean {
-  const expected = expectedVariantPrefix(ctx);
-  if (expected) return className.startsWith(expected);
-  return !VARIANT_PREFIXES.some((p) => className.startsWith(p));
+/** The class without its leading breakpoint variants: `md:hover:p-4` becomes `hover:p-4`. */
+export function stripBreakpoints(className: string): string {
+  const prefix = BREAKPOINT_PREFIXES.find((p) => className.startsWith(p));
+  return prefix ? stripBreakpoints(className.slice(prefix.length)) : className;
 }
 
 /** CSS rule key inside a stylesheet (class + optional pseudo). */
