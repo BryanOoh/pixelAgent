@@ -24,6 +24,11 @@ describe('toTailwindClass', () => {
     expect(toTailwindClass('object-position', '0% 100%')).toBe('object-left-bottom');
     expect(toTailwindClass('object-position', '32% 70%')).toBe('object-[32%_70%]');
   });
+
+  it('hints an arbitrary background-position so bg- is not read as a colour or size', () => {
+    expect(toTailwindClass('background-position', '100% 0%')).toBe('bg-right-top');
+    expect(toTailwindClass('background-position', '32% 70%')).toBe('bg-[position:32%_70%]');
+  });
 });
 
 describe('patchTailwindLine — normal state', () => {
@@ -98,6 +103,17 @@ describe('patchTailwindLine — pseudo-state (anti-pollution)', () => {
 });
 
 describe('patchTailwindLine — precision & guards', () => {
+  it('editing background-position replaces the old position and keeps colour, size and image', () => {
+    const { line: out } = patchTailwindLine(
+      '<div className="md:hover:bg-center md:hover:bg-[position:1%_2%] md:hover:bg-cover md:hover:bg-red-500 md:hover:bg-[url(/a.png)]" />',
+      { property: 'background-position', oldValue: '50% 50%', newValue: '32% 70%' },
+      hover
+    );
+    expect(out).toContain(
+      'className="md:hover:bg-cover md:hover:bg-red-500 md:hover:bg-[url(/a.png)] md:hover:bg-[position:32%_70%]"'
+    );
+  });
+
   it('editing object-position replaces the old position and keeps object-cover', () => {
     const { line: out } = patchTailwindLine(
       '<img className="md:hover:object-top md:hover:object-cover" />',

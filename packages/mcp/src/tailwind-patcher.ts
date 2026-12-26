@@ -31,6 +31,8 @@ interface PropertyMeta {
     | 'fontWeight'
     | 'lineHeight'
     | 'position';
+  /** Type hint for an arbitrary value where the prefix is shared, e.g. `bg-[position:…]`. */
+  hint?: string;
 }
 
 const PROPERTY_MAP: Record<string, PropertyMeta> = {
@@ -60,6 +62,7 @@ const PROPERTY_MAP: Record<string, PropertyMeta> = {
   'border-color': { prefix: 'border', scale: 'color' },
 
   'object-position': { prefix: 'object', scale: 'position' },
+  'background-position': { prefix: 'bg', scale: 'position', hint: 'position:' },
 };
 
 const SPACING_SCALE: Record<string, string> = {
@@ -221,7 +224,7 @@ export function toTailwindClass(property: string, value: string): string | null 
 
   // Arbitrary value fallback: bg-[#fff], p-[13px], text-[2.1rem]
   const arbValue = value.trim().replace(/\s+/g, '_');
-  return `${meta.prefix}-[${arbValue}]`;
+  return `${meta.prefix}-[${meta.hint ?? ''}${arbValue}]`;
 }
 
 const FONT_SIZE_TOKENS = new Set([
@@ -333,6 +336,8 @@ function shouldRemove(cls: string, property: string): boolean {
     case 'object-position':
       // object-cover, object-contain and the other object-fit utilities stay.
       return /^object-(\[[^\]]+\]|(left|right|top|bottom|center)(-(left|right|top|bottom))?)$/.test(cls);
+    case 'background-position':
+      return /^bg-(\[position:[^\]]+\]|position-\[[^\]]+\]|(left|right|top|bottom|center)(-(left|right|top|bottom))?)$/.test(cls);
     default: return false;
   }
 }
