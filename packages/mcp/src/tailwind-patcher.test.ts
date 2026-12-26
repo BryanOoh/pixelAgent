@@ -15,6 +15,16 @@ describe('toTailwindClass', () => {
     expect(toTailwindClass('padding', '13px')).toBe('p-[13px]');
   });
 
+  it('maps a single gap axis to gap-x / gap-y', () => {
+    expect(toTailwindClass('column-gap', '24px')).toBe('gap-x-6');
+    const { line } = patchTailwindLine(
+      '<div className="grid gap-4 md:gap-y-2">',
+      { property: 'row-gap', oldValue: '8px', newValue: '24px' },
+      normal
+    );
+    expect(line).toBe('<div className="grid gap-4 md:gap-y-6">');
+  });
+
   it('always uses an arbitrary value for colors', () => {
     expect(toTailwindClass('color', '#0000ff')).toBe('text-[#0000ff]');
   });

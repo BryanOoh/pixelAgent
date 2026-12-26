@@ -39,6 +39,8 @@ const PROPERTY_MAP: Record<string, PropertyMeta> = {
   width: { prefix: 'w', scale: 'spacing' },
   height: { prefix: 'h', scale: 'spacing' },
   gap: { prefix: 'gap', scale: 'spacing' },
+  'row-gap': { prefix: 'gap-y', scale: 'spacing' },
+  'column-gap': { prefix: 'gap-x', scale: 'spacing' },
 
   'font-size': { prefix: 'text', scale: 'fontSize' },
   'font-weight': { prefix: 'font', scale: 'fontWeight' },
@@ -264,6 +266,8 @@ function shouldRemove(cls: string, property: string): boolean {
     case 'width': return spacingClass('w');
     case 'height': return spacingClass('h');
     case 'gap': return spacingClass('gap');
+    case 'row-gap': return spacingClass('gap-y');
+    case 'column-gap': return spacingClass('gap-x');
 
     case 'font-size': {
       const m = cls.match(/^text-(.+)$/);
