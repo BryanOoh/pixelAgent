@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.30] - 2026-12-26
+
+### Added
+
+- **Preview handoff.** `<PixelAgent handoff />` is for reviewers who do not
+  have the repository. Apply becomes **Copy handoff**: every pending edit and
+  note goes to the clipboard as one bundle (markdown plus JSON) and the edits
+  stay on the page. The developer's agent applies it with the new
+  `apply_handoff` MCP tool, which checks every target line first and restores a
+  source file if one of its edits fails. The source plugin takes `build: true`
+  to run in a preview build and `commit` to stamp the bundle. See
+  "Preview handoff" in the README.
+- **Drag to reorder, in handoff mode.** Select an item in a flex or grid row,
+  or anything inside it, then drag any item in that row or the handle on the
+  outline. The page previews the new order with CSS `order` only; no element is
+  moved. Arrow keys move the item from the handle, Escape cancels a drag, and
+  Undo takes back one drag at a time. The handoff lists the new order per item
+  under `reorders`. `apply_handoff` does not apply it: it is an instruction for
+  the developer's agent, and `npx pixelagent setup` tells the agent what to do
+  with it.
+- **Reorder for components that draw their own items** (canvas, WebGL). A
+  component opts in with DOM events on its root element and no import:
+  `data-pa-items`, `pixelagent:hit` and `pixelagent:reorder`, plus optionally
+  `pixelagent:rects` (with `points` for an item that is not a box) and
+  `pixelagent:scroll`, which turns a carousel while an item is held at its
+  edge. The README and the agent prompt describe the events.
+
+### Changed
+
+- In Edit mode the element under the pointer, the selection and other
+  instances are outlined with different weights. A selected canvas item is
+  labelled with its position and name (`5. photo.jpg`).
+
+### Known limits
+
+- Reorder needs a flex or grid parent. Layouts that position items with
+  transforms or absolute coordinates (masonry, virtualised lists) do not
+  respond to CSS `order`.
+- Touch was checked with browser emulation only, not on a device.
+
 ## [0.1.29] - 2026-12-23
 
 ### Changed
