@@ -123,6 +123,10 @@ export function withDefaultUnit(
   config: PropControlConfig
 ): string {
   const trimmed = raw.trim();
+  // Opacity shows as a percentage at rest, so a bare number above 1 is one.
+  if (config.kind === 'opacity' && /^\d*\.?\d+$/.test(trimmed) && Number(trimmed) > 1) {
+    return String(Math.min(Number(trimmed), 100) / 100);
+  }
   const takesPx =
     config.kind === 'px' ||
     config.kind === 'uniform-px' ||
