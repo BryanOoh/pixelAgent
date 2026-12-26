@@ -364,9 +364,10 @@ export function useEditPreview(
 
       const shown = { ...batch };
       const computed = getComputedStyle(selectedElement);
-      for (const prop of Object.keys(batch)) {
+      for (const [prop, val] of Object.entries(batch)) {
         const shorthand = shorthandOf(prop);
         if (shorthand) shown[shorthand] = computed.getPropertyValue(shorthand);
+        else if (val.startsWith('var(')) shown[prop] = computed.getPropertyValue(prop) || val;
       }
       setValues((prev) => ({ ...prev, ...shown }));
     },
