@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyTailwindStatePreview,
+  captureTextSnapshot,
   clearTailwindStatePreview,
   getPreviewTargets,
   PA_PREVIEW_CLASSES_ATTR,
   PA_PREVIEW_DISABLED_CLASS,
+  restoreTextSnapshot,
 } from './edit-preview.js';
 import { readStateRuleDeclarations } from './dom.js';
 
@@ -199,5 +201,16 @@ describe('readStateRuleDeclarations', () => {
     document.body.appendChild(el);
 
     expect(readStateRuleDeclarations(el, 'hover')).toEqual({});
+  });
+});
+
+describe('restoreTextSnapshot', () => {
+  it('keeps child elements when the text was never edited', () => {
+    const card = document.createElement('div');
+    card.innerHTML = '<strong>Title</strong><span>Body</span>';
+
+    restoreTextSnapshot(captureTextSnapshot(card, 'textContent'));
+
+    expect(card.querySelector('strong')?.textContent).toBe('Title');
   });
 });

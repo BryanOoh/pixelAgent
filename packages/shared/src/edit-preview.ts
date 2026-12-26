@@ -152,5 +152,7 @@ export function restoreTextSnapshot(snapshot: TextSnapshot): void {
     }
     return;
   }
-  snapshot.element.textContent = snapshot.value;
+  if (snapshot.element.textContent !== snapshot.value) {
+    snapshot.element.textContent = snapshot.value;
+  }
 }
