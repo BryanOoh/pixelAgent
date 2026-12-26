@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { GlassButton } from '../glass';
 
 export interface FindingRow {
   /** Rendered as a heading above the first row that carries a new value. */
   section?: string;
-  target: string;
-  detail: string;
+  target: ReactNode;
+  detail: ReactNode;
+  /** Shown beside the element label on the page while the row is highlighted. */
+  caption?: string;
   elements: Element[];
   note: string;
 }
@@ -16,8 +18,8 @@ interface FindingListProps {
   rows: FindingRow[];
   ariaLabel: string;
   empty: string;
-  /** Receives the elements of the hovered row, else of the last clicked one. */
-  onHighlight: (elements: Element[]) => void;
+  /** Receives the elements and caption of the hovered row, else of the last clicked one. */
+  onHighlight: (elements: Element[], caption?: string) => void;
   onAdd: (row: FindingRow) => void;
 }
 
@@ -29,25 +31,27 @@ export function FindingList({ rows, ariaLabel, empty, onHighlight, onAdd }: Find
 
   const active = hovered ?? pinned;
   const activeElements = active === null ? NO_ELEMENTS : rows[active].elements;
+  const activeCaption = active === null ? undefined : rows[active].caption;
 
   useEffect(() => {
-    onHighlight(activeElements);
+    onHighlight(activeElements, activeCaption);
     return () => onHighlight(NO_ELEMENTS);
-  }, [activeElements, onHighlight]);
+  }, [activeElements, activeCaption, onHighlight]);
 
   return (
-    <ul className="pa-session-list" aria-label={ariaLabel}>
+    <ul className="pa-session-list pa-check-list" aria-label={ariaLabel}>
       {rows.length === 0 && <li className="pa-session-empty">{empty}</li>}
       {rows.flatMap((row, index) => [
         row.section && row.section !== rows[index - 1]?.section && (
           <li key={row.section} className="pa-check-section">
             {row.section}
+            <span>{rows.filter((other) => other.section === row.section).length}</span>
           </li>
         ),
         (
           <li
             key={index}
-            className={active === index ? 'pa-session-item pa-session-item--active' : 'pa-session-item'}
+            className={active === index ? 'pa-check-row pa-check-row--active' : 'pa-check-row'}
             onMouseEnter={() => setHovered(index)}
             onMouseLeave={() => setHovered(null)}
             onFocus={() => setHovered(index)}
@@ -57,23 +61,25 @@ export function FindingList({ rows, ariaLabel, empty, onHighlight, onAdd }: Find
               row.elements[0].scrollIntoView({ block: 'nearest' });
             }}
           >
-            <div className="pa-session-content">
-              <span className="pa-session-target">{row.target}</span>
-              <p className="pa-session-note">{row.detail}</p>
+            <div className="pa-check-main">
+              <span className="pa-check-target">{row.target}</span>
+              <span className="pa-check-detail">{row.detail}</span>
             </div>
-            <div className="pa-session-item-actions">
-              <GlassButton
-                variant="glass-primary"
-                className="pa-glass-btn--sm"
-                disabled={added.has(index)}
-                onClick={() => {
-                  onAdd(row);
-                  setAdded((prev) => new Set(prev).add(index));
-                }}
-              >
-                {added.has(index) ? 'Added' : 'Add note'}
-              </GlassButton>
-            </div>
+            {row.elements.length > 1 && (
+              <span className="pa-check-count" title={`${row.elements.length} elements`}>
+                ×{row.elements.length}
+              </span>
+            )}
+            <GlassButton
+              className="pa-glass-btn--sm"
+              disabled={added.has(index)}
+              onClick={() => {
+                onAdd(row);
+                setAdded((prev) => new Set(prev).add(index));
+              }}
+            >
+              {added.has(index) ? 'Added' : 'Add note'}
+            </GlassButton>
           </li>
         ),
       ])}

@@ -7,6 +7,8 @@ interface ElementOverlayProps {
   multiSelected?: Element[];
   /** Which element was clicked (stronger ring when multiple are selected). */
   primarySelected?: Element | null;
+  /** Appended to the tooltip, e.g. what a check found on these elements. */
+  caption?: string;
 }
 
 const NO_ELEMENTS: Element[] = [];
@@ -16,6 +18,7 @@ export function ElementOverlay({
   selected,
   multiSelected = NO_ELEMENTS,
   primarySelected = null,
+  caption,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<
     Array<{ rect: DOMRect; label: string; isSelected: boolean; isPrimary: boolean }>
@@ -110,6 +113,7 @@ export function ElementOverlay({
         {selectedCount > 1
           ? `${selectedCount} instances · ${tooltipAnchor.label}`
           : tooltipAnchor.label}
+        {caption && <span className="pa-tooltip-caption">{caption}</span>}
       </div>
     </>
   );

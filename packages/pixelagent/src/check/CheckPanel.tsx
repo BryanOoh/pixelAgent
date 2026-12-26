@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { SegmentedControl, type SegmentOption } from '../edit/SegmentedControl';
 import { GlassPanel } from '../glass';
@@ -29,6 +29,11 @@ interface CheckPanelProps {
 export function CheckPanel({ onAddNote }: CheckPanelProps) {
   const [tab, setTab] = useState<CheckTab>('stress');
   const [highlight, setHighlight] = useState<Element[]>(NO_ELEMENTS);
+  const [caption, setCaption] = useState<string>();
+  const onHighlight = useCallback((elements: Element[], next?: string) => {
+    setHighlight(elements);
+    setCaption(next);
+  }, []);
 
   const { elementRef, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -45,6 +50,7 @@ export function CheckPanel({ onAddNote }: CheckPanelProps) {
         element={highlight.length === 1 ? highlight[0] : null}
         selected={null}
         multiSelected={highlight.length > 1 ? highlight : NO_ELEMENTS}
+        caption={caption}
       />
       <div
         ref={elementRef}
@@ -74,7 +80,7 @@ export function CheckPanel({ onAddNote }: CheckPanelProps) {
             <SegmentedControl options={TAB_OPTIONS} value={tab} ariaLabel="Check" onChange={setTab} />
           </div>
 
-          <Section onAddNote={onAddNote} onHighlight={setHighlight} />
+          <Section onAddNote={onAddNote} onHighlight={onHighlight} />
         </GlassPanel>
       </div>
     </>
