@@ -4,6 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   applyOrder,
+  blockMoveTarget,
   describeReorder,
   edgePull,
   hitItem,
@@ -230,4 +231,53 @@ it('undoes a reorder one step at a time, also after another element is selected'
   expect([a, b, c].map((el) => el.hasAttribute('style'))).toEqual([false, false, false]);
   expect(result.current.reorder.pending).toHaveLength(0);
   expect(result.current.preview.canUndo).toBe(false);
+});
+
+function page(lines: number[]): HTMLElement[] {
+  document.body.innerHTML = `<div data-pa-src="src/App.tsx:3">${lines
+    .map((line, i) => `<div data-pa-src="src/App.tsx:${line}">Section ${i}</div>`)
+    .join('')}</div>`;
+  return Array.from(document.body.firstElementChild!.children) as HTMLElement[];
+}
+
+it('moves a block among its siblings in the DOM, and undo and reset put it back', () => {
+  const [hero, features, pricing] = page([4, 9, 13]);
+  const shown = () => Array.from(hero.parentElement!.children);
+  const { result } = renderHook(() => {
+    const preview = useEditPreview(hero, 'this-instance', 'normal');
+    return { preview, reorder: useReorder(hero, true, preview.pushUndo, () => {}) };
+  });
+  expect(result.current.reorder.blockMove).toMatchObject({ canMoveUp: false, canMoveDown: true });
+
+  act(() => result.current.reorder.blockMove!.move(1));
+  act(() => result.current.reorder.blockMove!.move(1));
+  expect(shown()).toEqual([features, pricing, hero]);
+  expect(result.current.reorder.blockMove).toMatchObject({ canMoveUp: true, canMoveDown: false });
+  expect(result.current.reorder.pending).toHaveLength(1);
+  expect(
+    describeReorder(result.current.reorder.pending[0]).items.map((item) => [
+      item.lineNumber,
+      item.newIndex,
+    ])
+  ).toEqual([
+    [4, 2],
+    [9, 0],
+    [13, 1],
+  ]);
+
+  act(() => result.current.preview.undo());
+  expect(shown()).toEqual([features, hero, pricing]);
+
+  act(() => result.current.reorder.reset());
+  expect(shown()).toEqual([hero, features, pricing]);
+  expect(result.current.reorder.pending).toHaveLength(0);
+  expect(hero.hasAttribute('style')).toBe(false);
+});
+
+it('offers no block move when the siblings share a source line or one has none', () => {
+  expect(blockMoveTarget(page([4, 4])[0])).toBeNull();
+  const [first, second] = page([4, 9]);
+  second.removeAttribute('data-pa-src');
+  expect(blockMoveTarget(first)).toBeNull();
+  expect(blockMoveTarget(page([4, 9])[0])).not.toBeNull();
 });

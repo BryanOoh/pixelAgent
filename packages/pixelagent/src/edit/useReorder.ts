@@ -3,6 +3,7 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   applyOrder,
+  blockMoveTarget,
   edgePull,
   hitItem,
   itemRects,
@@ -14,6 +15,7 @@ import {
   reorderTarget,
   restoreOrder,
   scrollItems,
+  startBlockReorder,
   startItemReorder,
   startReorder,
   type ItemRect,
@@ -113,6 +115,7 @@ export function useReorder(
 
   const host = enabled && selectedElement ? itemsHost(selectedElement) : null;
   const target = enabled && selectedElement && !host ? reorderTarget(selectedElement) : null;
+  const block = enabled && selectedElement && !host ? blockMoveTarget(selectedElement) : null;
   const itemDragRef = useRef<{
     pointerId: number;
     reorder: PendingReorder;
@@ -275,18 +278,42 @@ export function useReorder(
     return Boolean(drag || itemDrag);
   }, [setOrder]);
 
+  const moveBlock = useCallback(
+    (step: -1 | 1): boolean => {
+      if (!block?.parentElement) return false;
+      const reorder = reorderFor(block.parentElement, startBlockReorder);
+      const childIndex = reorder.children.indexOf(block);
+      const position = reorder.order.indexOf(childIndex) + step;
+      if (position >= 0 && position < reorder.order.length) {
+        place(reorder, childIndex, position, true);
+        block.scrollIntoView?.({ block: 'nearest' });
+      }
+      return true;
+    },
+    [block, reorderFor, place]
+  );
+
   const [rects, setRects] = useState<Array<ItemRect | null> | null>(null);
   const [selectedItem, setSelectedItem] = useState<number | null>(null);
   const placeRef = useRef(place);
   placeRef.current = place;
-  const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp, recordMove, cancelDrag });
-  dragHandlersRef.current = { begin, onPointerMove, onPointerUp, recordMove, cancelDrag };
+  const dragHandlersRef = useRef({ begin, onPointerMove, onPointerUp, recordMove, cancelDrag, moveBlock });
+  dragHandlersRef.current = { begin, onPointerMove, onPointerUp, recordMove, cancelDrag, moveBlock };
 
   useEffect(() => {
     const onMove = (e: globalThis.PointerEvent) => dragHandlersRef.current.onPointerMove(e);
     const onUp = (e: globalThis.PointerEvent) => dragHandlersRef.current.onPointerUp(e);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || !dragHandlersRef.current.cancelDrag()) return;
+      const step = !e.altKey ? 0 : e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      const field = e.composedPath()[0];
+      const typing =
+        field instanceof HTMLElement &&
+        (field.matches('input, textarea, select') || field.isContentEditable);
+      const handled =
+        step !== 0 && !typing
+          ? dragHandlersRef.current.moveBlock(step)
+          : e.key === 'Escape' && dragHandlersRef.current.cancelDrag();
+      if (!handled) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -553,6 +580,14 @@ export function useReorder(
       onKeyDown: onItemKeyDown,
     },
     isDragging,
+    /** Moves the selected block one place up (-1) or down (1) among its siblings; null when it cannot move as a block. */
+    blockMove: block
+      ? {
+          canMoveUp: block.previousElementSibling !== null,
+          canMoveDown: block.nextElementSibling !== null,
+          move: moveBlock,
+        }
+      : null,
     pending,
     reset,
     handleProps: {

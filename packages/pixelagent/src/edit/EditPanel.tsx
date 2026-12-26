@@ -119,6 +119,7 @@ export function EditPanel({
 
   const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
   const totalPendingCount = stylePendingCount + reorder.pending.length;
+  const { blockMove } = reorder;
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -354,19 +355,47 @@ export function EditPanel({
             primarySelected={selectedElement}
             outlineOnly
             primaryAction={
-              reorder.canReorder ? (
-                <button
-                  type="button"
-                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
-                  aria-label="Drag to reorder"
-                  title="Drag to reorder"
-                  {...reorder.handleProps}
-                >
-                  <span className="pa-reorder-grip" aria-hidden="true">
-                    <span /><span /><span /><span /><span /><span />
-                  </span>
-                </button>
-              ) : null
+              <>
+                {reorder.canReorder ? (
+                  <button
+                    type="button"
+                    className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                    aria-label="Drag to reorder"
+                    title="Drag to reorder"
+                    {...reorder.handleProps}
+                  >
+                    <span className="pa-reorder-grip" aria-hidden="true">
+                      <span /><span /><span /><span /><span /><span />
+                    </span>
+                  </button>
+                ) : null}
+                {blockMove ? (
+                  <div className="pa-block-move">
+                    <button
+                      type="button"
+                      aria-label="Move up"
+                      title="Move up (Alt+↑)"
+                      disabled={!blockMove.canMoveUp}
+                      onClick={() => blockMove.move(-1)}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M6 10V2M2.5 5.5 6 2l3.5 3.5" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move down"
+                      title="Move down (Alt+↓)"
+                      disabled={!blockMove.canMoveDown}
+                      onClick={() => blockMove.move(1)}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M6 2v8M2.5 6.5 6 10l3.5-3.5" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : null}
+              </>
             }
           />
         </div>

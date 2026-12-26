@@ -1,8 +1,14 @@
 import type { HandoffReorder } from '@pixelagent/shared';
-import { getCssSelector, getSourceTagName, readReactSource } from '@pixelagent/shared';
+import {
+  getCssSelector,
+  getSourceTagName,
+  PIXELAGENT_SOURCE_ATTR,
+  readReactSource,
+} from '@pixelagent/shared';
 import { PA_OWN_SELECTOR } from '../annotate/pickElement';
 
 const REORDERABLE_DISPLAYS = new Set(['flex', 'inline-flex', 'grid', 'inline-grid']);
+const BLOCK_DISPLAYS = new Set(['block', 'flow-root']);
 const LABEL_MAX = 40;
 
 /**
@@ -31,6 +37,8 @@ export interface PendingReorder {
   order: number[];
   /** Item names when `parent` is an items host that draws them itself; `children` is then empty. */
   labels?: string[];
+  /** True when the preview moves `children` in the DOM: in block flow CSS `order` does nothing. */
+  movesNodes?: boolean;
 }
 
 export function moveItem(order: number[], from: number, to: number): number[] {
@@ -100,6 +108,35 @@ export function reorderTarget(selected: Element): HTMLElement | null {
     }
   }
   return null;
+}
+
+/**
+ * `selected` when it can move among its siblings as a block of source: its
+ * parent lays out in block flow, and the parent's child nodes are all elements
+ * written in the parent's file, each on a source line of its own.
+ */
+export function blockMoveTarget(selected: Element): HTMLElement | null {
+  const parent = selected.parentElement;
+  if (
+    !parent ||
+    selected.closest(PA_OWN_SELECTOR) ||
+    !parent.hasAttribute(PIXELAGENT_SOURCE_ATTR) ||
+    !BLOCK_DISPLAYS.has(getComputedStyle(parent).display)
+  ) {
+    return null;
+  }
+  const { sourceFile } = readReactSource(parent);
+  const nodes = Array.from(parent.childNodes).filter(
+    (node) => !(node instanceof Text && node.data.trim() === '') && !(node instanceof Comment)
+  );
+  const lines = nodes.map((node) => {
+    if (!(node instanceof HTMLElement) || !node.hasAttribute(PIXELAGENT_SOURCE_ATTR)) return null;
+    const source = readReactSource(node);
+    return source.sourceFile === sourceFile ? source.lineNumber : null;
+  });
+  return nodes.length >= 2 && !lines.includes(null) && new Set(lines).size === lines.length
+    ? (selected as HTMLElement)
+    : null;
 }
 
 function readItems(host: Element): string[] | null {
@@ -198,6 +235,22 @@ export function startReorder(parent: Element): PendingReorder {
   };
 }
 
+export function startBlockReorder(parent: Element): PendingReorder {
+  const children = Array.from(parent.children) as HTMLElement[];
+  return { parent, children, previous: [], order: children.map((_, index) => index), movesNodes: true };
+}
+
+/** Puts the children that are still in the parent into `order`, touching only the ones out of place. */
+function placeNodes({ parent, children }: PendingReorder, order: number[]): void {
+  let next: Node | null = null;
+  for (const index of [...order].reverse()) {
+    const child = children[index];
+    if (child.parentNode !== parent) continue;
+    if (child.nextElementSibling !== next) parent.insertBefore(child, next);
+    next = child;
+  }
+}
+
 /** True when the page re-rendered the row with different elements since the drag. */
 export function isStale(reorder: PendingReorder): boolean {
   if (reorder.labels) {
@@ -216,6 +269,7 @@ function drawOrder(host: Element, order: number[]): void {
 
 export function applyOrder(reorder: PendingReorder): void {
   if (reorder.labels) return drawOrder(reorder.parent, reorder.order);
+  if (reorder.movesNodes) return placeNodes(reorder, reorder.order);
   reorder.order.forEach((childIndex, position) => {
     reorder.children[childIndex].style.order = String(position);
   });
@@ -223,6 +277,7 @@ export function applyOrder(reorder: PendingReorder): void {
 
 export function restoreOrder(reorder: PendingReorder): void {
   if (reorder.labels) return drawOrder(reorder.parent, reorder.labels.map((_, index) => index));
+  if (reorder.movesNodes) return placeNodes(reorder, reorder.children.map((_, index) => index));
   reorder.children.forEach((child, index) => {
     child.style.order = reorder.previous[index];
     if (child.getAttribute('style') === '') child.removeAttribute('style');

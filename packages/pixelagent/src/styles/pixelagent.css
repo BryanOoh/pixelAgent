@@ -100,6 +100,48 @@
   outline-offset: 1px;
 }
 
+.pa-block-move {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.pa-block-move button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  cursor: pointer;
+  color: #fff;
+  background: rgb(99, 102, 241);
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.pa-block-move button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.pa-block-move button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.pa-block-move svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .pa-edit-outlines .pa-highlight-selected,
 .pa-reorder-target .pa-highlight {
   background: none;
