@@ -107,6 +107,44 @@ it('switches sections with digit keys and steps back on Escape', async () => {
   el.remove();
 });
 
+it('lists pending changes from the count badge and explains a blocked Escape', async () => {
+  const el = document.createElement('p');
+  Object.defineProperty(el, 'innerText', { value: 'Hello', writable: true });
+  document.body.append(el);
+  const onSelectElement = vi.fn();
+  const { findByRole, getByRole, queryByRole } = render(
+    <EditPanel
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={onSelectElement}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={async () => ({ applied: false })}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  await findByRole('heading', { name: 'Content' });
+  expect(queryByRole('button', { name: /Review/ })).toBeNull();
+
+  fireEvent.change(getByRole('textbox'), { target: { value: 'Goodbye' } });
+  fireEvent.click(await findByRole('button', { name: 'Review 1 pending change' }));
+  expect(getByRole('heading', { name: 'Changes' })).toBeTruthy();
+  expect(getByRole('listitem').textContent).toBe('textHelloGoodbye');
+  expect(getByRole('button', { name: 'Apply 1 change' })).toBeTruthy();
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(queryByRole('heading')).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(getByRole('status').textContent).toBe('1 unapplied · Apply or Reset');
+  expect(onSelectElement).not.toHaveBeenCalled();
+  el.remove();
+});
+
 it('drops the tag from an element label, since the tag has its own chip', () => {
   expect(labelWithoutTag('span', 'span.site-hero-title')).toBe('.site-hero-title');
   expect(labelWithoutTag('button', 'button · Get started')).toBe('Get started');

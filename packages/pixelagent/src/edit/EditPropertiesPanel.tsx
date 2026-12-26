@@ -387,19 +387,6 @@ export function EditPropertiesPanel({
       </EditSection>
 
       <EditSection title="Border" active={activeSection === 'border'}>
-        <ColorField
-          label="Color"
-          value={values['border-color'] ?? ''}
-          onChange={(v) => onPropertyChange('border-color', v)}
-          labelAction={
-            <ColorTokenPopover
-              title="Border color"
-              presets={colorPresets}
-              value={values['border-color'] ?? ''}
-              onApply={(v) => onPropertyChange('border-color', v)}
-            />
-          }
-        />
         <label className="pa-prop-row pa-prop-row--compact">
           <span className="pa-edit-field-label">Style</span>
           <select
@@ -420,6 +407,19 @@ export function EditPropertiesPanel({
           label="Width"
           value={values['border-width'] ?? ''}
           onChange={(v) => onPropertyChange('border-width', v)}
+        />
+        <ColorField
+          label="Color"
+          value={values['border-color'] ?? ''}
+          onChange={(v) => onPropertyChange('border-color', v)}
+          labelAction={
+            <ColorTokenPopover
+              title="Border color"
+              presets={colorPresets}
+              value={values['border-color'] ?? ''}
+              onApply={(v) => onPropertyChange('border-color', v)}
+            />
+          }
         />
         <PropertyField
           compact
