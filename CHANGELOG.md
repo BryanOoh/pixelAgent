@@ -2,9 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
-
-Merged after 0.1.30 was published; not in the 0.1.30 package on npm.
+## [0.1.31] - 2026-12-26
 
 ### Added
 
