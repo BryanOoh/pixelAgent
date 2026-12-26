@@ -124,7 +124,13 @@ export function EditPanel({
 
   const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
   const totalPendingCount = stylePendingCount + reorder.pending.length;
-  const gridResize = useGridResize(selectedElement, values, pendingChanges, updateProperties);
+  const gridResize = useGridResize(
+    selectedElement,
+    values,
+    pendingChanges,
+    updateProperties,
+    onSelectElement
+  );
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -360,30 +366,19 @@ export function EditPanel({
             primarySelected={selectedElement}
             outlineOnly
             primaryAction={
-              <>
-                {reorder.canReorder ? (
-                  <button
-                    type="button"
-                    className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
-                    aria-label="Drag to reorder"
-                    title="Drag to reorder"
-                    {...reorder.handleProps}
-                  >
-                    <span className="pa-reorder-grip" aria-hidden="true">
-                      <span /><span /><span /><span /><span /><span />
-                    </span>
-                  </button>
-                ) : null}
-                {gridResize.spans ? (
-                  <button
-                    type="button"
-                    className="pa-resize-handle"
-                    aria-label={`Grid span ${plural(gridResize.spans.column, 'column')} by ${plural(gridResize.spans.row, 'row')}. Drag or use arrow keys to resize`}
-                    title="Drag to resize"
-                    {...gridResize.handleProps}
-                  />
-                ) : null}
-              </>
+              reorder.canReorder ? (
+                <button
+                  type="button"
+                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                  aria-label="Drag to reorder"
+                  title="Drag to reorder"
+                  {...reorder.handleProps}
+                >
+                  <span className="pa-reorder-grip" aria-hidden="true">
+                    <span /><span /><span /><span /><span /><span />
+                  </span>
+                </button>
+              ) : null
             }
           />
         </div>
@@ -431,6 +426,25 @@ export function EditPanel({
           style={reorder.ghost.style}
           ref={(el) => el?.replaceChildren(reorder.ghost!.canvas)}
         />
+      ) : null}
+
+      {gridResize.target && gridResize.spans ? (
+        <div className="pa-reorder-target">
+          <ElementOverlay
+            element={null}
+            selected={gridResize.target}
+            outlineOnly
+            primaryAction={
+              <button
+                type="button"
+                className="pa-resize-handle"
+                aria-label={`Grid span ${plural(gridResize.spans.column, 'column')} by ${plural(gridResize.spans.row, 'row')}. Drag or use arrow keys to resize`}
+                title="Drag to resize"
+                {...gridResize.handleProps}
+              />
+            }
+          />
+        </div>
       ) : null}
 
       {reorder.movingAncestor ? (

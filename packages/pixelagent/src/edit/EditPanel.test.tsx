@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
@@ -125,16 +125,20 @@ it('finds the tag in a stored label only when there is one', () => {
   expect(tagOfLabel('close')).toBeNull();
 });
 
-it('records a drag on a grid item\'s corner handle as a pending span change', async () => {
+it('resizes the grid item around the selected element and records its span as pending', async () => {
   const sheet = document.createElement('style');
   sheet.textContent = `
     .bento { display: grid; grid-template-columns: 100px 100px 100px; grid-template-rows: 80px 80px; column-gap: 10px; row-gap: 10px; }
     .bento > div { grid-column: auto; grid-row: auto; grid-column-start: auto; grid-column-end: auto; grid-row-start: auto; grid-row-end: auto; }
+    .bento > div:first-child { display: grid; grid-template-columns: 20px 60px; grid-template-rows: 20px; }
+    .bento strong { grid-column-start: auto; grid-column-end: auto; grid-row-start: auto; grid-row-end: auto; }
   `;
   const grid = document.createElement('div');
   grid.className = 'bento';
   const card = document.createElement('div');
-  Object.defineProperty(card, 'innerText', { value: 'Card' });
+  const title = document.createElement('strong');
+  card.append(title);
+  for (const el of [card, title]) Object.defineProperty(el, 'innerText', { value: 'Card' });
   grid.append(card, document.createElement('div'));
   document.body.append(sheet, grid);
   Element.prototype.setPointerCapture = () => {};
@@ -152,22 +156,26 @@ it('records a drag on a grid item\'s corner handle as a pending span change', as
     applied: false,
   }));
 
-  const { findByRole, getByRole } = render(
-    <EditPanel
-      selectedElement={card}
-      hoveredElement={null}
-      onSelectElement={() => {}}
-      onHoverElement={() => {}}
-      targetScope="this-instance"
-      onTargetScopeChange={() => {}}
-      elementState="normal"
-      onElementStateChange={() => {}}
-      onApply={onApply}
-      applyStatus={null}
-      isToolbarTarget={() => true}
-      onDeactivate={() => {}}
-    />
-  );
+  function Harness() {
+    const [selected, setSelected] = useState<Element | null>(title);
+    return (
+      <EditPanel
+        selectedElement={selected}
+        hoveredElement={null}
+        onSelectElement={setSelected}
+        onHoverElement={() => {}}
+        targetScope="this-instance"
+        onTargetScopeChange={() => {}}
+        elementState="normal"
+        onElementStateChange={() => {}}
+        onApply={onApply}
+        applyStatus={null}
+        isToolbarTarget={() => true}
+        onDeactivate={() => {}}
+      />
+    );
+  }
+  const { findByRole, getByRole } = render(<Harness />);
 
   const handle = await findByRole('button', { name: /^Grid span 1 column by 1 row/ });
   fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });

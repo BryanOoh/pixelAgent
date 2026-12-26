@@ -109,3 +109,29 @@ export function readGridItem(item: Element): GridItem | null {
   const row = readAxis(item, parent, 'row');
   return column && row ? { column, row } : null;
 }
+
+/** A grid whose columns are several tracks of one size: made for items to span, not for aligning a row's parts. */
+function hasEvenColumns({ column }: GridItem): boolean {
+  return (
+    column.tracks.length > 1 && column.tracks.every((size) => Math.abs(size - column.tracks[0]) < 1)
+  );
+}
+
+/**
+ * The grid item a resize on `selected` changes. A click on a tile lands on
+ * its text or picture, often inside a small grid that only lines a row up,
+ * so the nearest item of an even-column grid wins; without one, `selected`
+ * itself when it is a grid item.
+ */
+// ponytail: even columns stand in for "a grid meant to be spanned"; a bento on uneven tracks (240px 1fr 1fr) is only reachable by selecting the tile itself. Add a pick-parent step if that shows up.
+export function gridItemOf(selected: Element): HTMLElement | null {
+  for (
+    let current: Element | null = selected;
+    current && current !== document.body;
+    current = current.parentElement
+  ) {
+    const item = readGridItem(current);
+    if (item && hasEvenColumns(item)) return current as HTMLElement;
+  }
+  return readGridItem(selected) ? (selected as HTMLElement) : null;
+}
