@@ -29,8 +29,29 @@ const ApplyPayloadSchema = z.object({
   ),
 });
 
+const SourceLocationSchema = z.object({
+  sourceFile: z.string().nullable(),
+  lineNumber: z.number().nullable(),
+});
+
 const HandoffSchema = z.object({
   edits: z.array(ApplyPayloadSchema.extend({ tagName: z.string() })),
+  reorders: z
+    .array(
+      SourceLocationSchema.extend({
+        parentSelector: z.string(),
+        tagName: z.string(),
+        sharedSource: z.boolean(),
+        items: z.array(
+          SourceLocationSchema.extend({
+            index: z.number().int(),
+            newIndex: z.number().int(),
+            label: z.string(),
+          })
+        ),
+      })
+    )
+    .optional(),
 });
 
 const server = new Server(
@@ -58,7 +79,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: 'apply_handoff',
       description:
-        'Apply every edit in a PixelAgent handoff. Checks each target line first. Edits to one source file are all-or-nothing: if one fails the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.',
+        'Apply every edit in a PixelAgent handoff. Checks each target line first. Edits to one source file are all-or-nothing: if one fails the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one. Then applies each reorder by moving the sibling JSX elements as whole blocks, and refuses one with a structured error when the siblings are not plain JSX elements on their own lines in one file or the file no longer matches the handoff.',
       inputSchema: {
         type: 'object',
         properties: {

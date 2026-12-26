@@ -4,13 +4,20 @@ import type {
   ApplyVisualDiffResult,
   Handoff,
   HandoffEdit,
+  HandoffReorder,
+  McpError,
   StyleChange,
 } from '@pixelagent/shared';
+import { moveJsxChildren } from './move-jsx.js';
 import { applyVisualDiff, assertWithinProject, SIDECAR_FILENAME } from './tools.js';
 
 export type HandoffEditResult =
   | { index: number; ok: true; result: ApplyVisualDiffResult }
   | { index: number; ok: false; error: string };
+
+export type HandoffReorderResult =
+  | { index: number; ok: true; patchedFile: string; linesChanged: number[] }
+  | { index: number; ok: false; error: McpError };
 
 type Indexed = { index: number; edit: HandoffEdit };
 type Outcome = { result: ApplyVisualDiffResult } | { error: string };
@@ -86,11 +93,45 @@ async function applyPart(
   return result;
 }
 
+async function applyReorder(
+  projectRoot: string,
+  reorder: HandoffReorder,
+  index: number,
+  lineOffsets: Map<string, number>
+): Promise<HandoffReorderResult> {
+  const refuse = (code: string, message: string): HandoffReorderResult => ({
+    index,
+    ok: false,
+    error: { code, message, retryable: false },
+  });
+  const { sourceFile } = reorder;
+  if (!sourceFile) {
+    return refuse('SOURCE_NOT_FOUND', `no source location for ${reorder.parentSelector}`);
+  }
+  if (!/\.(tsx|jsx)$/.test(sourceFile)) {
+    return refuse('INVALID_REORDER', `${sourceFile} is not a .tsx or .jsx file`);
+  }
+  let filePath: string;
+  try {
+    filePath = assertWithinProject(projectRoot, sourceFile);
+  } catch (error) {
+    return refuse('INVALID_REORDER', errorMessage(error));
+  }
+  const original = await readIfPresent(filePath);
+  if (original === null) return refuse('SOURCE_NOT_FOUND', `cannot read ${sourceFile}`);
+
+  const moved = moveJsxChildren(original, reorder, lineOffsets.get(filePath) ?? 0);
+  if ('error' in moved) return { index, ok: false, error: moved.error };
+  if (moved.linesChanged.length > 0) await writeFile(filePath, moved.source, 'utf-8');
+  return { index, ok: true, patchedFile: sourceFile, linesChanged: moved.linesChanged };
+}
+
 export async function applyHandoff(
   projectRoot: string,
-  handoff: Pick<Handoff, 'edits'>
-): Promise<{ results: HandoffEditResult[] }> {
+  handoff: Pick<Handoff, 'edits' | 'reorders'>
+): Promise<{ results: HandoffEditResult[]; reorders: HandoffReorderResult[] }> {
   const results: HandoffEditResult[] = [];
+  const lineOffsets = new Map<string, number>();
   const fail = (index: number, error: string) => {
     results[index] = { index, ok: false, error };
   };
@@ -199,6 +240,8 @@ export async function applyHandoff(
               : `PATCH_CONFLICT: not applied, another edit in ${sourceFile} failed`,
         });
       }
+    } else {
+      lineOffsets.set(filePath, offset);
     }
 
     for (const { index } of group) {
@@ -215,5 +258,11 @@ export async function applyHandoff(
     }
   }
 
-  return { results };
+  // ponytail: reorders run after the edits, one at a time, each against the file as it then is. Only import lines the edits added above are compensated for; any other shift, or a reorder inside a block an earlier reorder moved, is refused as PATCH_CONFLICT.
+  const reorders: HandoffReorderResult[] = [];
+  for (const [index, reorder] of (handoff.reorders ?? []).entries()) {
+    reorders.push(await applyReorder(projectRoot, reorder, index, lineOffsets));
+  }
+
+  return { results, reorders };
 }

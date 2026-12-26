@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { Handoff, HandoffEdit } from '@pixelagent/shared';
+import type { Handoff, HandoffEdit, HandoffReorder } from '@pixelagent/shared';
 import { applyHandoff } from './apply-handoff.js';
 
 const CARD = `import { useState } from 'react';
@@ -170,7 +170,7 @@ it('rejects values that could write code, and files that are not JSX', async () 
   expect(await readFile(cardPath(), 'utf-8')).toBe(CARD);
 });
 
-it('applies the edits and leaves reorders to the agent', async () => {
+it('applies the edits, then the reorder', async () => {
   const handoff: Handoff = {
     kind: 'pixelagent-handoff',
     schemaVersion: 1,
@@ -195,10 +195,156 @@ it('applies the edits and leaves reorders to the agent', async () => {
     annotations: [],
   };
 
-  const { results } = await applyHandoff(root, handoff);
+  const { results, reorders } = await applyHandoff(root, handoff);
 
   expect(results.map((r) => r.ok)).toEqual([true]);
+  expect(reorders.map((r) => r.ok)).toEqual([true]);
   const out = await readFile(cardPath(), 'utf-8');
-  expect(out.indexOf('Save')).toBeLessThan(out.indexOf('More'));
+  expect(out.indexOf('More')).toBeLessThan(out.indexOf('Save'));
   expect(out).toContain("color: 'red'");
+});
+
+const LANDING = `export function Landing() {
+  return (
+    <main>
+      <section className="hero">
+        <h1>Hero</h1>
+      </section>
+
+      {/* Features */}
+      <section className="features">
+        <p>Features</p>
+      </section>
+
+      <section className="pricing">
+        <p>Pricing</p>
+      </section>
+      <footer>
+        {links.map((link) => (
+          <a key={link}>{link}</a>
+        ))}
+      </footer>
+    </main>
+  );
+}
+`;
+const LANDING_LINES = [4, 9, 13, 16];
+const landingPath = () => join(root, 'src/Landing.tsx');
+
+/** A reorder of the children at `lines`; `order[position]` is the original index shown there. */
+function reorder(
+  order: number[],
+  over: Partial<HandoffReorder> = {},
+  lines = LANDING_LINES
+): HandoffReorder {
+  return {
+    parentSelector: 'main',
+    tagName: 'main',
+    sourceFile: 'src/Landing.tsx',
+    lineNumber: 3,
+    sharedSource: false,
+    items: lines.map((lineNumber, index) => ({
+      index,
+      newIndex: order.indexOf(index),
+      label: `item ${index}`,
+      sourceFile: 'src/Landing.tsx',
+      lineNumber,
+    })),
+    ...over,
+  };
+}
+
+function blocksIn(source: string): string[] {
+  return [...source.matchAll(/^ {6}<(?:section className="(\w+)|(footer))/gm)].map(
+    (match) => match[1] ?? match[2]
+  );
+}
+
+it('swaps two adjacent sections, the comment above one travelling with it', async () => {
+  await writeFile(landingPath(), LANDING, 'utf-8');
+  const { reorders } = await applyHandoff(root, { edits: [], reorders: [reorder([1, 0, 2, 3])] });
+  expect(reorders).toEqual([
+    { index: 0, ok: true, patchedFile: 'src/Landing.tsx', linesChanged: [4, 5, 6, 7, 8, 9, 10] },
+  ]);
+  expect(await readFile(landingPath(), 'utf-8')).toBe(
+    LANDING.replace(
+      /      <section className="hero">[^]*?Features<\/p>\n      <\/section>\n/,
+      `      {/* Features */}
+      <section className="features">
+        <p>Features</p>
+      </section>
+
+      <section className="hero">
+        <h1>Hero</h1>
+      </section>
+`
+    )
+  );
+});
+
+it('moves a section past two others and loses no line', async () => {
+  await writeFile(landingPath(), LANDING, 'utf-8');
+  const { reorders } = await applyHandoff(root, { edits: [], reorders: [reorder([1, 2, 0, 3])] });
+  expect(reorders[0].ok).toBe(true);
+  const out = await readFile(landingPath(), 'utf-8');
+  expect(blocksIn(out)).toEqual(['features', 'pricing', 'hero', 'footer']);
+  expect(out.split('\n').sort()).toEqual(LANDING.split('\n').sort());
+  expect(out).toContain('      </section>\n\n      <section className="hero">');
+});
+
+it('moves a section after an edit in the same handoff added an import above it', async () => {
+  await writeFile(landingPath(), LANDING, 'utf-8');
+  const { results, reorders } = await applyHandoff(root, {
+    edits: [edit(13, 'section', { sourceFile: 'src/Landing.tsx', state: 'hover' })],
+    reorders: [reorder([1, 0, 2, 3])],
+  });
+  expect(results[0].ok).toBe(true);
+  expect(reorders[0].ok).toBe(true);
+  expect(blocksIn(await readFile(landingPath(), 'utf-8'))).toEqual([
+    'features',
+    'hero',
+    'pricing',
+    'footer',
+  ]);
+});
+
+const ONE_LINE_END = `export const Row = () => (
+  <p>
+    <b>a</b>
+    <i>b</i></p>
+);
+`;
+
+it.each<[string, string, string, HandoffReorder]>([
+  [
+    'the siblings come from a .map()',
+    LANDING,
+    'REORDER_UNSUPPORTED',
+    reorder([1, 0], { tagName: 'footer', lineNumber: 16, sharedSource: true }, [18, 18]),
+  ],
+  [
+    'a sibling comes from another file',
+    LANDING,
+    'REORDER_UNSUPPORTED',
+    ((r) => ((r.items[1].sourceFile = 'src/Card.tsx'), r))(reorder([1, 0, 2, 3])),
+  ],
+  [
+    'the file changed since the locations were read',
+    `// a new first line\n${LANDING}`,
+    'PATCH_CONFLICT',
+    reorder([1, 0, 2, 3]),
+  ],
+  [
+    'an element does not end on a line of its own',
+    ONE_LINE_END,
+    'REORDER_UNSUPPORTED',
+    reorder([1, 0], { tagName: 'p', lineNumber: 2 }, [3, 4]),
+  ],
+])('refuses and leaves the file untouched when %s', async (_, source, code, move) => {
+  await writeFile(landingPath(), source, 'utf-8');
+  const { reorders } = await applyHandoff(root, { edits: [], reorders: [move] });
+  expect(reorders).toEqual([
+    { index: 0, ok: false, error: { code, message: expect.any(String), retryable: false } },
+  ]);
+  expect(await readFile(landingPath(), 'utf-8')).toBe(source);
 });

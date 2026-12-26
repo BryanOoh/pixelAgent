@@ -86,7 +86,7 @@ export interface Handoff {
   commit?: string;
   createdAt: number;
   edits: HandoffEdit[];
-  /** Intents for the developer's agent; `apply_handoff` does not apply them. */
+  /** `apply_handoff` moves the JSX when the items are sibling elements in one file, and otherwise leaves the reorder to the developer's agent. */
   reorders?: HandoffReorder[];
   annotations: AnnotationEntry[];
 }
