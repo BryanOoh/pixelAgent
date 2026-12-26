@@ -103,6 +103,24 @@ describe('patchTailwindLine — pseudo-state (anti-pollution)', () => {
 });
 
 describe('patchTailwindLine — precision & guards', () => {
+  it('editing a colour keeps the non-colour utilities that share its prefix', () => {
+    const edit = (line: string, property: string) =>
+      patchTailwindLine(line, { property, oldValue: 'red', newValue: '#0000ff' }, hover).line;
+
+    expect(
+      edit(
+        '<div className="md:hover:bg-center md:hover:bg-cover md:hover:bg-no-repeat md:hover:bg-red-500 md:hover:bg-primary" />',
+        'background-color'
+      )
+    ).toContain('className="md:hover:bg-center md:hover:bg-cover md:hover:bg-no-repeat md:hover:bg-[#0000ff]"');
+    expect(
+      edit('<p className="md:hover:text-center md:hover:text-white" />', 'color')
+    ).toContain('className="md:hover:text-center md:hover:text-[#0000ff]"');
+    expect(
+      edit('<p className="md:hover:border-dashed md:hover:border-t-2 md:hover:border-black" />', 'border-color')
+    ).toContain('className="md:hover:border-dashed md:hover:border-t-2 md:hover:border-[#0000ff]"');
+  });
+
   it('editing background-position replaces the old position and keeps colour, size and image', () => {
     const { line: out } = patchTailwindLine(
       '<div className="md:hover:bg-center md:hover:bg-[position:1%_2%] md:hover:bg-cover md:hover:bg-red-500 md:hover:bg-[url(/a.png)]" />',

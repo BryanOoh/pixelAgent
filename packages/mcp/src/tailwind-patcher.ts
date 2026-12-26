@@ -251,6 +251,29 @@ const SIZE_KEYWORDS = new Set([
 ]);
 
 /**
+ * One-word utilities that share a colour prefix but set something else. A
+ * custom theme colour (`bg-primary`) is also one word, so these are listed
+ * and every other word counts as a colour.
+ */
+const NON_COLOR_WORDS: Record<string, Set<string>> = {
+  bg: new Set([
+    'center', 'top', 'bottom', 'left', 'right',
+    'cover', 'contain', 'auto',
+    'fixed', 'local', 'scroll',
+    'repeat', 'none', 'linear', 'radial', 'conic',
+  ]),
+  text: new Set([
+    'left', 'center', 'right', 'justify', 'start', 'end',
+    'wrap', 'nowrap', 'balance', 'pretty', 'ellipsis', 'clip',
+  ]),
+  border: new Set([
+    'solid', 'dashed', 'dotted', 'double', 'hidden', 'none',
+    'collapse', 'separate',
+    't', 'r', 'b', 'l', 'x', 'y', 's', 'e',
+  ]),
+};
+
+/**
  * Should a given Tailwind class be removed when patching `property`?
  * Precise per-property matchers so e.g. patching `font-size` doesn't strip
  * `text-blue-500` (a color utility that shares the `text-` prefix).
@@ -265,7 +288,8 @@ function shouldRemove(cls: string, property: string): boolean {
       const arb = m[1].slice(1, -1);
       return !/(px|rem|em|%|vh|vw)$/.test(arb);
     }
-    return /^[a-z]+(-\d+)?$/.test(m[1]); // red-500, white, current
+    const word = /^([a-z]+)(-\d+)?$/.exec(m[1])?.[1]; // red-500, white, current
+    return word !== undefined && !NON_COLOR_WORDS[prefix].has(word);
   };
 
   const spacingClass = (prefix: string): boolean => {
