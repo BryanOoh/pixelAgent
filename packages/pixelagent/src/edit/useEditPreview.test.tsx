@@ -85,6 +85,24 @@ describe('useEditPreview — scope', () => {
     expect(a.style.fontSize).toBe('');
     expect(b.style.fontSize).toBe('');
   });
+  it('previews a grid span on the selected item only, whatever the scope', () => {
+    const a = document.createElement('div');
+    a.className = 'card';
+    const b = document.createElement('div');
+    b.className = 'card';
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'all-instances', state: 'normal' });
+
+    act(() => result.current.updateProperties({ 'grid-column': 'span 2', color: 'red' }));
+    expect([a.style.getPropertyValue('grid-column'), a.style.color]).toEqual(['span 2', 'red']);
+    expect([b.style.getPropertyValue('grid-column'), b.style.color]).toEqual(['', 'red']);
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    rerender({ el: a, scope: 'all-instances', state: 'normal' });
+    expect(a.style.getPropertyValue('grid-column')).toBe('span 2');
+    expect(b.style.getPropertyValue('grid-column')).toBe('');
+  });
 });
 
 describe('useEditPreview — state', () => {

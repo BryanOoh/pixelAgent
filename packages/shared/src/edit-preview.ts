@@ -1,4 +1,4 @@
-import type { ElementState, TargetScope } from './types.js';
+import type { ElementState, StyleChange, TargetScope } from './types.js';
 import { getAllInstancesSelector } from './dom.js';
 
 export const PA_PREVIEW_CLASSES_ATTR = 'data-pa-preview-classes';
@@ -10,6 +10,23 @@ const TAILWIND_VARIANT_PREFIX: Partial<Record<ElementState, string>> = {
   active: 'active:',
   disabled: 'disabled:',
 };
+
+/** Properties that place one item among its siblings, so they never go to every instance. */
+export const INSTANCE_ONLY_PROPERTIES: ReadonlySet<string> = new Set(['grid-column', 'grid-row']);
+
+/** One element's pending changes, grouped by the scope each group goes out under. */
+export function changesByScope(
+  changes: StyleChange[],
+  scope: TargetScope
+): Array<{ scope: TargetScope; changes: StyleChange[] }> {
+  if (scope === 'this-instance') return [{ scope, changes }];
+  const own = changes.filter((change) => INSTANCE_ONLY_PROPERTIES.has(change.property));
+  const shared = changes.filter((change) => !INSTANCE_ONLY_PROPERTIES.has(change.property));
+  return [
+    { scope, changes: shared },
+    { scope: 'this-instance' as const, changes: own },
+  ].filter((group) => group.changes.length > 0);
+}
 
 /** Elements that receive live style/text preview for the current scope. */
 export function getPreviewTargets(element: Element, scope: TargetScope): HTMLElement[] {

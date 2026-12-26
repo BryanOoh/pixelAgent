@@ -9,6 +9,7 @@ import type {
   TargetScope,
 } from '@pixelagent/shared';
 import {
+  changesByScope,
   copyToClipboard,
   getApplyStylingSystem,
   formatAllAnnotations,
@@ -501,17 +502,19 @@ export function PixelAgent({
       const results = [];
       for (const [element, state, changes] of entries) {
         const source = readReactSource(element);
-        const payload: ApplyPayload = {
-          schemaVersion: 1,
-          elementSelector: getScopeSelector(element, targetScope),
-          sourceFile: source.sourceFile,
-          lineNumber: source.lineNumber,
-          targetScope,
-          state,
-          stylingSystem: getApplyStylingSystem(element, targetScope),
-          changes,
-        };
-        results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
+        for (const group of changesByScope(changes, targetScope)) {
+          const payload: ApplyPayload = {
+            schemaVersion: 1,
+            elementSelector: getScopeSelector(element, group.scope),
+            sourceFile: source.sourceFile,
+            lineNumber: source.lineNumber,
+            targetScope: group.scope,
+            state,
+            stylingSystem: getApplyStylingSystem(element, group.scope),
+            changes: group.changes,
+          };
+          results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
+        }
       }
 
       const allApplied = results.every(

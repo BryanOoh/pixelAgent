@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyTailwindStatePreview,
   captureTextSnapshot,
+  changesByScope,
   clearTailwindStatePreview,
   getPreviewTargets,
   PA_PREVIEW_CLASSES_ATTR,
@@ -212,5 +213,23 @@ describe('restoreTextSnapshot', () => {
     restoreTextSnapshot(captureTextSnapshot(card, 'textContent'));
 
     expect(card.querySelector('strong')?.textContent).toBe('Title');
+  });
+});
+
+describe('changesByScope', () => {
+  const color = { property: 'color', oldValue: 'red', newValue: 'blue' };
+  const span = { property: 'grid-column', oldValue: 'auto', newValue: 'span 2' };
+
+  it('sends an item\'s grid placement for this instance even when the rest goes to all', () => {
+    expect(changesByScope([color, span], 'all-instances')).toEqual([
+      { scope: 'all-instances', changes: [color] },
+      { scope: 'this-instance', changes: [span] },
+    ]);
+    expect(changesByScope([span], 'all-instances')).toEqual([
+      { scope: 'this-instance', changes: [span] },
+    ]);
+    expect(changesByScope([color, span], 'this-instance')).toEqual([
+      { scope: 'this-instance', changes: [color, span] },
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import type {
   TargetScope,
 } from '@pixelagent/shared';
 import {
+  changesByScope,
   detectStylingSystem,
   getScopeSelector,
   getSourceTagName,
@@ -23,19 +24,20 @@ export function buildHandoff(
   const edits: HandoffEdit[] = [];
   for (const [element, stateMap] of pendingByElement) {
     for (const [state, changes] of stateMap) {
-      if (changes.length === 0) continue;
       const source = readReactSource(element);
-      edits.push({
-        schemaVersion: 1,
-        elementSelector: getScopeSelector(element, targetScope),
-        tagName: getSourceTagName(element),
-        sourceFile: source.sourceFile,
-        lineNumber: source.lineNumber,
-        targetScope,
-        state,
-        stylingSystem: detectStylingSystem(element),
-        changes,
-      });
+      for (const group of changesByScope(changes, targetScope)) {
+        edits.push({
+          schemaVersion: 1,
+          elementSelector: getScopeSelector(element, group.scope),
+          tagName: getSourceTagName(element),
+          sourceFile: source.sourceFile,
+          lineNumber: source.lineNumber,
+          targetScope: group.scope,
+          state,
+          stylingSystem: detectStylingSystem(element),
+          changes: group.changes,
+        });
+      }
     }
   }
 

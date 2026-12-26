@@ -8,6 +8,7 @@ import {
   getEditableTextInfo,
   getPreviewTargets,
   getRelevantComputedStyles,
+  INSTANCE_ONLY_PROPERTIES,
   readStateRuleDeclarations,
   restoreInlineStyles,
   restoreTextSnapshot,
@@ -44,6 +45,10 @@ const STYLE_PROP_KEYS = [
   'grid-column',
   'grid-row',
 ] as const;
+
+function targetsOf(property: string, selected: Element, targets: HTMLElement[]): HTMLElement[] {
+  return INSTANCE_ONLY_PROPERTIES.has(property) ? [selected as HTMLElement] : targets;
+}
 
 interface HistoryFrame {
   inline: InlineStyleSnapshot[];
@@ -160,7 +165,7 @@ export function useEditPreview(
               setEditableTextPreview(el, change.property as TextEditKind, change.newValue);
             }
           } else {
-            for (const el of targets) {
+            for (const el of targetsOf(change.property, selectedElement, targets)) {
               el.style.setProperty(change.property, change.newValue);
             }
           }
@@ -256,7 +261,7 @@ export function useEditPreview(
       pendingByElement.get(selectedElement)?.get(elementState) ?? [];
     for (const change of pendingForState) {
       if (change.property === 'textContent' || change.property === 'value') continue;
-      for (const el of targets) {
+      for (const el of targetsOf(change.property, selectedElement, targets)) {
         el.style.setProperty(change.property, change.newValue);
       }
     }
@@ -330,7 +335,7 @@ export function useEditPreview(
       setValues((prev) => ({ ...prev, ...batch }));
       for (const [prop, val] of Object.entries(batch)) {
         const oldValue = originalValues[prop] ?? '';
-        for (const el of targetsRef.current) {
+        for (const el of targetsOf(prop, selectedElement, targetsRef.current)) {
           el.style.setProperty(prop, val);
           touchedRef.current.add(el);
         }

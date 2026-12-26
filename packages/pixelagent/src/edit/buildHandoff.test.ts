@@ -79,3 +79,19 @@ it('leaves the query string and hash out of the url', () => {
     `${location.origin}/pricing`
   );
 });
+
+it('hands a grid span over for the one item it was dragged on', () => {
+  document.body.innerHTML = '<div class="card"></div><div class="card"></div>';
+  const card = document.querySelector('.card')!;
+  const pending = new Map<Element, Map<ElementState, StyleChange[]>>([
+    [card, new Map<ElementState, StyleChange[]>([['normal', [...change('gap'), ...change('grid-column')]]])],
+  ]);
+
+  const { edits } = buildHandoff(pending, [], 'all-instances')!;
+
+  expect(edits.map((e) => [e.targetScope, e.changes[0].property])).toEqual([
+    ['all-instances', 'gap'],
+    ['this-instance', 'grid-column'],
+  ]);
+  expect(edits[1].elementSelector).not.toBe(edits[0].elementSelector);
+});
