@@ -154,6 +154,20 @@ describe('clearTailwindStatePreview', () => {
     expect(div.getAttribute('aria-disabled')).toBeNull();
     expect(div.classList.contains(PA_PREVIEW_DISABLED_CLASS)).toBe(false);
   });
+
+  it('takes focus back off an element the focus preview focused, and only that one', () => {
+    const previewed = document.createElement('button');
+    const own = document.createElement('button');
+    document.body.append(previewed, own);
+
+    applyTailwindStatePreview([previewed], 'focus');
+    clearTailwindStatePreview([previewed]);
+    expect(document.activeElement).not.toBe(previewed);
+
+    own.focus();
+    clearTailwindStatePreview([own]);
+    expect(document.activeElement).toBe(own);
+  });
 });
 
 describe('readStateRuleDeclarations', () => {

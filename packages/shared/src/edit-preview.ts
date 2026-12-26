@@ -3,6 +3,7 @@ import { getAllInstancesSelector } from './dom.js';
 
 export const PA_PREVIEW_CLASSES_ATTR = 'data-pa-preview-classes';
 export const PA_PREVIEW_DISABLED_CLASS = 'pa-preview-disabled';
+const PA_PREVIEW_FOCUS_ATTR = 'data-pa-preview-focus';
 
 const TAILWIND_VARIANT_PREFIX: Partial<Record<ElementState, string>> = {
   hover: 'hover:',
@@ -40,6 +41,7 @@ export function applyTailwindStatePreview(
   for (const el of elements) {
     if (state === 'focus' && typeof el.focus === 'function') {
       el.focus({ preventScroll: true });
+      el.setAttribute(PA_PREVIEW_FOCUS_ATTR, '');
       continue;
     }
 
@@ -80,6 +82,11 @@ export function clearTailwindStatePreview(elements: HTMLElement[]): void {
         el.classList.remove(cls);
       }
       el.removeAttribute(PA_PREVIEW_CLASSES_ATTR);
+    }
+
+    if (el.hasAttribute(PA_PREVIEW_FOCUS_ATTR)) {
+      el.removeAttribute(PA_PREVIEW_FOCUS_ATTR);
+      el.blur();
     }
 
     el.removeAttribute('aria-disabled');

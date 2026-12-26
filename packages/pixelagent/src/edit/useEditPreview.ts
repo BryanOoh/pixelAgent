@@ -92,6 +92,8 @@ export function useEditPreview(
     Map<Element, Map<ElementState, StyleChange[]>>
   >(() => new Map());
   const [canUndo, setCanUndo] = useState(false);
+  const pendingRef = useRef(pendingByElement);
+  pendingRef.current = pendingByElement;
 
   const captureFrame = useCallback((): HistoryFrame => {
     const elements = Array.from(touchedRef.current);
@@ -188,23 +190,43 @@ export function useEditPreview(
     const targets = getPreviewTargets(selectedElement, targetScope);
     targetsRef.current = targets;
     touchedRef.current = new Set(targets);
-    initialInlineRef.current = captureInlineStyles(targets, [...STYLE_PROP_KEYS]);
+    const kept = pendingByElement.size > 0 ? initialInlineRef.current : [];
+    const known = new Set(kept.map((s) => s.element));
+    const fresh = targets.filter((el) => !known.has(el));
+    initialInlineRef.current = [...kept, ...captureInlineStyles(fresh, [...STYLE_PROP_KEYS])];
     undoStackRef.current = withoutStyleFrames(undoStackRef.current);
     setCanUndo(undoStackRef.current.length > 0);
 
+    restoreInlineStyles(kept.filter((s) => targets.includes(s.element)));
     const styles = getRelevantComputedStyles(selectedElement);
-    setValues(styles);
+    const pendingStates = pendingByElement.get(selectedElement);
+    const previewed: Record<string, string> = {};
+    for (const change of pendingStates?.get(elementState) ?? []) {
+      if (change.property !== 'textContent' && change.property !== 'value') {
+        previewed[change.property] = change.newValue;
+      }
+    }
+    setValues({ ...styles, ...previewed });
     setOriginalValues(styles);
 
     const textInfo = getEditableTextInfo(selectedElement);
+    const pendingText = [...(pendingStates?.values() ?? [])]
+      .flat()
+      .find((change) => change.property === textInfo.kind);
     setTextKind(textInfo.kind);
     setTextValue(textInfo.value);
-    setOriginalText(textInfo.value);
+    setOriginalText(pendingText?.oldValue ?? textInfo.value);
     const textKindAtSelect = textInfo.kind;
-    initialTextRef.current =
-      textKindAtSelect !== 'none'
-        ? targets.map((el) => captureTextSnapshot(el, textKindAtSelect))
-        : [];
+    const keptText = pendingByElement.size > 0 ? initialTextRef.current : [];
+    const knownText = new Set(keptText.map((s) => s.element));
+    initialTextRef.current = [
+      ...keptText,
+      ...(textKindAtSelect !== 'none'
+        ? targets
+            .filter((el) => !knownText.has(el))
+            .map((el) => captureTextSnapshot(el, textKindAtSelect))
+        : []),
+    ];
 
     // Intentionally NOT clearing pendingByElement on element switch — pending
     // edits on other elements stay tracked so the badge accumulates across
@@ -246,8 +268,12 @@ export function useEditPreview(
       elementState === 'normal'
         ? {}
         : readStateRuleDeclarations(selectedElement, elementState);
+    const overlaid: Array<[HTMLElement, string, string]> = [];
     for (const [prop, val] of Object.entries(stateRules)) {
-      for (const el of targets) el.style.setProperty(prop, val);
+      for (const el of targets) {
+        overlaid.push([el, prop, el.style.getPropertyValue(prop)]);
+        el.style.setProperty(prop, val);
+      }
     }
 
     const pendingForState =
@@ -282,6 +308,19 @@ export function useEditPreview(
     clearTailwindStatePreview(Array.from(touchedRef.current));
     applyTailwindStatePreview(targets, elementState);
     touchedRef.current = new Set(targets);
+
+    if (elementState === 'normal') return;
+    return () => {
+      restoreInlineStyles(initialInlineRef.current.filter((s) => targets.includes(s.element)));
+      for (const [el, prop, prior] of overlaid) {
+        if (prior) el.style.setProperty(prop, prior);
+        else el.style.removeProperty(prop);
+      }
+      for (const change of pendingRef.current.get(selectedElement)?.get('normal') ?? []) {
+        if (change.property === 'textContent' || change.property === 'value') continue;
+        for (const el of targets) el.style.setProperty(change.property, change.newValue);
+      }
+    };
     // pendingByElement intentionally omitted — updateProperty applies new
     // edits inline directly, so re-running this effect on every keystroke
     // would just flicker.
@@ -374,9 +413,16 @@ export function useEditPreview(
     }
   }, [selectedElement]);
 
-  const reset = useCallback(() => {
+  const revertPreviews = useCallback(() => {
     restoreInlineStyles(initialInlineRef.current);
     for (const snap of initialTextRef.current) restoreTextSnapshot(snap);
+    const current = (s: { element: HTMLElement }) => targetsRef.current.includes(s.element);
+    initialInlineRef.current = initialInlineRef.current.filter(current);
+    initialTextRef.current = initialTextRef.current.filter(current);
+  }, []);
+
+  const reset = useCallback(() => {
+    revertPreviews();
     undoStackRef.current = [];
     setCanUndo(false);
     setPendingByElement(new Map());
@@ -385,12 +431,7 @@ export function useEditPreview(
       const textInfo = getEditableTextInfo(selectedElement);
       setTextValue(textInfo.value);
     }
-  }, [selectedElement]);
-
-  const revertPreviews = useCallback(() => {
-    restoreInlineStyles(initialInlineRef.current);
-    for (const snap of initialTextRef.current) restoreTextSnapshot(snap);
-  }, []);
+  }, [selectedElement, revertPreviews]);
 
   const clearPreviews = useCallback(() => {
     revertPreviews();

@@ -167,3 +167,91 @@ describe('useEditPreview — text', () => {
     expect(b.textContent).toBe('Two');
   });
 });
+
+describe('useEditPreview — several elements', () => {
+  it('revertPreviews reverts every edited element, not only the selected one', () => {
+    const a = document.createElement('p');
+    a.textContent = 'First';
+    const b = document.createElement('button');
+    b.style.fontSize = '12px';
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-weight', '700'));
+    act(() => result.current.updateText('Changed'));
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '30px'));
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    expect(result.current.totalPendingCount).toBe(3);
+
+    act(() => {
+      result.current.clearAllPending();
+      result.current.revertPreviews();
+    });
+
+    expect(a.style.fontWeight).toBe('');
+    expect(a.textContent).toBe('First');
+    expect(b.style.fontSize).toBe('12px');
+  });
+
+  it('keeps the original value as oldValue when an edited element is selected again', () => {
+    const a = document.createElement('p');
+    a.textContent = 'First';
+    a.style.fontSize = '12px';
+    const b = document.createElement('button');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateText('Changed'));
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(result.current.values['font-size']).toBe('22px');
+    expect(a.style.fontSize).toBe('22px');
+
+    act(() => result.current.updateProperty('font-size', '30px'));
+    act(() => result.current.updateText('Again'));
+    expect(result.current.pendingChanges).toEqual([
+      { property: 'font-size', oldValue: '12px', newValue: '30px' },
+      { property: 'textContent', oldValue: 'First', newValue: 'Again' },
+    ]);
+
+    act(() => result.current.updateProperty('font-size', '12px'));
+    expect(result.current.pendingChanges.map((c) => c.property)).toEqual(['textContent']);
+  });
+
+  it('takes the state overlay off an element when another one is selected', () => {
+    const style = document.createElement('style');
+    style.textContent = '.hov:hover { opacity: 0.5; cursor: pointer; }';
+    document.head.appendChild(style);
+    const a = document.createElement('button');
+    a.className = 'hov';
+    const b = document.createElement('button');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    rerender({ el: a, scope: 'this-instance', state: 'hover' });
+    act(() => result.current.updateProperty('color', 'rgb(255, 0, 0)'));
+    expect(a.style.opacity).toBe('0.5');
+
+    rerender({ el: b, scope: 'this-instance', state: 'hover' });
+    expect(a.style.opacity).toBe('');
+    expect(a.style.cursor).toBe('');
+    expect(a.style.color).toBe('');
+    expect(a.style.fontSize).toBe('22px');
+
+    rerender({ el: a, scope: 'this-instance', state: 'hover' });
+    expect(a.style.opacity).toBe('0.5');
+    expect(a.style.color).toBe('rgb(255, 0, 0)');
+    expect(result.current.totalPendingCount).toBe(2);
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(a.style.cursor).toBe('');
+    expect(a.style.fontSize).toBe('22px');
+  });
+});
