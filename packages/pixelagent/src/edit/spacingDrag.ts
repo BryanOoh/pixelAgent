@@ -67,17 +67,17 @@ export function axisDelta(side: BandSide, dx: number, dy: number): number {
 /**
  * Turn a dragged value into the one to write: the nearest token (or 0) while
  * the value is within the token scale, otherwise whole px (Shift: multiples of 8).
- * Alt skips the tokens.
+ * `free` skips the tokens.
  */
 export function snapSpacing(
   raw: number,
   tokens: SpacingToken[],
-  { alt, shift }: { alt: boolean; shift: boolean }
+  { free, shift }: { free: boolean; shift: boolean }
 ): { px: number; token: SpacingToken | null } {
   const value = Math.max(0, raw);
   const stops = [0, ...tokens.map((t) => t.px)];
   let px: number;
-  if (!alt && value <= Math.max(...stops)) {
+  if (!free && value <= Math.max(...stops)) {
     px = stops.reduce((best, stop) =>
       Math.abs(stop - value) < Math.abs(best - value) ? stop : best
     );

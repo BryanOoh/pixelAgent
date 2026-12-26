@@ -6,7 +6,7 @@ const TOKENS = [
   { name: '--space-lg', px: 16 },
   { name: '--space-xl', px: 24 },
 ];
-const PLAIN = { alt: false, shift: false };
+const PLAIN = { free: false, shift: false };
 
 it('grows a band when its handle is dragged away from the edge it sits on', () => {
   expect(axisDelta('top', 5, 12)).toBe(12);
@@ -19,16 +19,16 @@ it('grows a band when its handle is dragged away from the edge it sits on', () =
 
 it('steps by 1px without tokens, by 8px with Shift, and never goes below 0', () => {
   expect(snapSpacing(16 + 3.4, [], PLAIN)).toEqual({ px: 19, token: null });
-  expect(snapSpacing(16 + 5, [], { alt: false, shift: true })).toEqual({ px: 24, token: null });
+  expect(snapSpacing(16 + 5, [], { free: false, shift: true })).toEqual({ px: 24, token: null });
   expect(snapSpacing(16 - 40, [], PLAIN)).toEqual({ px: 0, token: null });
   expect(snapSpacing(16 - 40, TOKENS, PLAIN)).toEqual({ px: 0, token: null });
 });
 
-it('snaps to the nearest token and names it, unless Alt is held', () => {
+it('snaps to the nearest token and names it, unless the tokens are bypassed', () => {
   expect(snapSpacing(21, TOKENS, PLAIN)).toEqual({ px: 24, token: TOKENS[2] });
   expect(snapSpacing(11, TOKENS, PLAIN)).toEqual({ px: 8, token: TOKENS[0] });
-  expect(snapSpacing(21, TOKENS, { alt: true, shift: false })).toEqual({ px: 21, token: null });
-  expect(snapSpacing(16.2, TOKENS, { alt: true, shift: false })).toEqual({ px: 16, token: TOKENS[1] });
+  expect(snapSpacing(21, TOKENS, { free: true, shift: false })).toEqual({ px: 21, token: null });
+  expect(snapSpacing(16.2, TOKENS, { free: true, shift: false })).toEqual({ px: 16, token: TOKENS[1] });
 });
 
 it('steps by px past the largest token, so a big value does not jump down to it', () => {

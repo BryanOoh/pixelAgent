@@ -135,8 +135,8 @@ it('records a whole padding drag as one pending change and one undo step', async
   );
 
   const band = await findByTitle('padding-top');
-  const pointer = (type: string, clientY: number) => {
-    const event = new MouseEvent(type, { bubbles: true, clientX: 200, clientY });
+  const pointer = (type: string, clientY: number, altKey = false) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX: 200, clientY, altKey });
     Object.defineProperty(event, 'pointerId', { value: 1 });
     fireEvent(band, event);
   };
@@ -154,6 +154,13 @@ it('records a whole padding drag as one pending change and one undo step', async
   fireEvent.click(getByRole('button', { name: 'Undo' }));
   expect(el.style.padding).toBe('16px');
   expect(getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true);
+
+  pointer('pointerdown', 108);
+  pointer('pointermove', 116, true);
+  expect(el.style.padding).toBe('24px 16px');
+  pointer('pointermove', 116);
+  expect(el.style.padding).toBe('24px 16px 16px');
+  pointer('pointerup', 116);
   el.remove();
 });
 

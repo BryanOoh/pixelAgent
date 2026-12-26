@@ -62,8 +62,16 @@ function measure(element: Element): Band[] {
   ];
 }
 
-/** How a drag on this band becomes a style change, read from the element as the drag starts. */
-function writerFor(element: Element, band: Band): (value: number) => Record<string, string> {
+const OPPOSITE = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const;
+
+/**
+ * How a drag on this band becomes a style change, read from the element as the
+ * drag starts. `mirror` gives the opposite padding side the same value.
+ */
+function writerFor(
+  element: Element,
+  band: Band
+): (value: number, mirror: boolean) => Record<string, string> {
   const cs = getComputedStyle(element);
   if (band.side === 'row' || band.side === 'column') {
     const row = px(cs.rowGap);
@@ -81,7 +89,14 @@ function writerFor(element: Element, band: Band): (value: number) => Record<stri
     bottom: cs.paddingBottom,
     left: cs.paddingLeft,
   };
-  return (value) => ({ padding: formatShorthand({ ...sides, [band.side]: `${value}px` }) });
+  const opposite = OPPOSITE[band.side];
+  return (value, mirror) => ({
+    padding: formatShorthand({
+      ...sides,
+      [band.side]: `${value}px`,
+      ...(mirror ? { [opposite]: `${value}px` } : null),
+    }),
+  });
 }
 
 function bandName(band: Band): string {
@@ -94,9 +109,9 @@ interface Drag {
   band: Band;
   startX: number;
   startY: number;
-  lastPx: number;
+  last: string;
   recorded: boolean;
-  write: (value: number) => Record<string, string>;
+  write: (value: number, mirror: boolean) => Record<string, string>;
 }
 
 /** Padding and gap of the selected element as hatched bands that drag to change the value. */
@@ -135,12 +150,13 @@ export function SpacingOverlay({ element, onChange }: SpacingOverlayProps) {
     const { px: next } = snapSpacing(
       drag.band.px + axisDelta(drag.band.side, e.clientX - drag.startX, e.clientY - drag.startY),
       tokens,
-      { alt: e.altKey, shift: e.shiftKey }
+      { free: e.metaKey || e.ctrlKey, shift: e.shiftKey }
     );
-    if (next !== drag.lastPx) {
-      onChange(drag.write(next), !drag.recorded);
+    const state = `${next} ${e.altKey}`;
+    if (state !== drag.last) {
+      onChange(drag.write(next, e.altKey), !drag.recorded);
       drag.recorded = true;
-      drag.lastPx = next;
+      drag.last = state;
     }
     setReadout({ key, x: e.clientX, y: e.clientY, text: label(next) });
   };
@@ -174,7 +190,7 @@ export function SpacingOverlay({ element, onChange }: SpacingOverlayProps) {
                 band,
                 startX: e.clientX,
                 startY: e.clientY,
-                lastPx: band.px,
+                last: `${band.px} false`,
                 recorded: false,
                 write: writerFor(element, band),
               };
