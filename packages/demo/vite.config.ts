@@ -10,7 +10,11 @@ export default defineConfig({
   plugins: [
     // Must run before `@vitejs/plugin-react` so we annotate JSX before
     // react-refresh / TSX transform reshape it.
-    pixelagentSourcePlugin({ projectRoot: monorepoRoot }),
+    pixelagentSourcePlugin({
+      projectRoot: monorepoRoot,
+      build: process.env.PIXELAGENT_HANDOFF === '1',
+      commit: process.env.PIXELAGENT_COMMIT,
+    }),
     react(),
     pixelagentVitePlugin({ projectRoot: monorepoRoot }),
   ],

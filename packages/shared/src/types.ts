@@ -25,6 +25,31 @@ export interface ApplyPayload {
   changes: StyleChange[];
 }
 
+export interface HandoffEdit extends ApplyPayload {
+  tagName: string;
+}
+
+export interface HandoffReorderItem {
+  /** Zero-based position among the parent's children before the reorder. */
+  index: number;
+  /** Zero-based position after the reorder. */
+  newIndex: number;
+  label: string;
+  sourceFile: string | null;
+  lineNumber: number | null;
+}
+
+export interface HandoffReorder {
+  parentSelector: string;
+  tagName: string;
+  sourceFile: string | null;
+  lineNumber: number | null;
+  /** True when every item reports the same source line: one `.map()` call, so the order lives in data. */
+  sharedSource: boolean;
+  /** One per child, in the original order. */
+  items: HandoffReorderItem[];
+}
+
 export type AnnotateCaptureMode = 'element' | 'area' | 'multi';
 
 export interface AnnotationEntry {
@@ -50,6 +75,19 @@ export interface AnnotationEntry {
 }
 
 export interface AnnotationSessionState {
+  annotations: AnnotationEntry[];
+}
+
+export interface Handoff {
+  kind: 'pixelagent-handoff';
+  schemaVersion: 1;
+  url: string;
+  viewport: { width: number; height: number };
+  commit?: string;
+  createdAt: number;
+  edits: HandoffEdit[];
+  /** Intents for the developer's agent; `apply_handoff` does not apply them. */
+  reorders?: HandoffReorder[];
   annotations: AnnotationEntry[];
 }
 

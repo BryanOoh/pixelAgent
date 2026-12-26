@@ -7,6 +7,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { resolve } from 'node:path';
+import { applyHandoff } from './apply-handoff.js';
 import { applyVisualDiff, getDesignTokens, resolveElement } from './tools.js';
 
 const PROJECT_ROOT = resolve(process.env.PIXELAGENT_PROJECT_ROOT ?? process.cwd());
@@ -26,6 +27,10 @@ const ApplyPayloadSchema = z.object({
       newValue: z.string(),
     })
   ),
+});
+
+const HandoffSchema = z.object({
+  edits: z.array(ApplyPayloadSchema.extend({ tagName: z.string() })),
 });
 
 const server = new Server(
@@ -48,6 +53,21 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           },
         },
         required: ['payload'],
+      },
+    },
+    {
+      name: 'apply_handoff',
+      description:
+        'Apply every edit in a PixelAgent handoff. Checks each target line first. Edits to one source file are all-or-nothing: if one fails the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          handoff: {
+            type: 'object',
+            description: 'The json object from a PixelAgent handoff ("kind": "pixelagent-handoff")',
+          },
+        },
+        required: ['handoff'],
       },
     },
     {
@@ -86,6 +106,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'apply_visual_diff': {
         const { payload } = z.object({ payload: ApplyPayloadSchema }).parse(args);
         const result = await applyVisualDiff(PROJECT_ROOT, payload);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'apply_handoff': {
+        const { handoff } = z.object({ handoff: HandoffSchema }).parse(args);
+        const result = await applyHandoff(PROJECT_ROOT, handoff);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };

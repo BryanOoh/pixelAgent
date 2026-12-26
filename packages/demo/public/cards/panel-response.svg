@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#2a0416"/><stop offset="0.6" stop-color="#c2185b"/><stop offset="1" stop-color="#ff3d7f"/></linearGradient>
+<radialGradient id="glow" cx="0.92" cy="0.78" r="0.6"><stop offset="0" stop-color="#ff8fb8" stop-opacity="0.95"/><stop offset="1" stop-color="#ff8fb8" stop-opacity="0"/></radialGradient>
+<radialGradient id="shade" cx="0.4" cy="0.2" r="0.55"><stop offset="0" stop-color="#000" stop-opacity="0.75"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="pool" cx="0.6" cy="0.98" r="0.4"><stop offset="0" stop-color="#2a0416" stop-opacity="0.9"/><stop offset="1" stop-color="#2a0416" stop-opacity="0"/></radialGradient>
+<radialGradient id="halo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="1000" fill="url(#bg)"/>
+<rect width="800" height="1000" fill="url(#glow)"/>
+<rect width="800" height="1000" fill="url(#shade)"/>
+<rect width="800" height="1000" fill="url(#pool)"/>
+<text x="52" y="122" font-size="34" fill="#fff" fill-opacity="0.92" letter-spacing="0.5">Panel response</text>
+<text x="52" y="166" font-size="34" fill="#fff" fill-opacity="0.92" letter-spacing="0.5">budget</text>
+<text x="400" y="600" text-anchor="middle" font-size="250" font-weight="300" fill="#ffd1e1">50</text>
+<text x="550.0" y="428" font-size="64" fill="#ffd1e1">ms</text>
+<line x1="76" y1="648" x2="724" y2="648" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+<line x1="76" y1="648" x2="400.0" y2="648" stroke="#ffd1e1" stroke-width="3" stroke-linecap="round"/>
+<circle cx="400.0" cy="648" r="34" fill="url(#halo)"/>
+<circle cx="400.0" cy="648" r="14" fill="#fff"/>
+<text x="44" y="700" font-size="22" fill="#fff" fill-opacity="0.75" letter-spacing="1">Instant</text>
+<text x="756" y="700" text-anchor="end" font-size="22" fill="#fff" fill-opacity="0.75" letter-spacing="1">Slow</text>
+<text x="52" y="940" font-size="34" fill="#fff" fill-opacity="0.92" letter-spacing="0.5">Fast enough to feel direct</text>
+</svg>

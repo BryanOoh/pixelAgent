@@ -534,7 +534,7 @@ export function getAnnotationSessionDisplay(entry: AnnotationEntry): AnnotationS
   };
 }
 
-function formatAnnotationBlock(entry: AnnotationEntry, index: number): string {
+export function formatAnnotationBlock(entry: AnnotationEntry, index: number): string {
   const lines: string[] = [`### ${index}. \`${entry.selector}\``];
   lines.push(`- **note:** ${entry.note}`);
 
@@ -673,6 +673,10 @@ function readFiberComponentName(element: Element): string | null {
     fiber = fiber.return;
   }
   return null;
+}
+
+export function getSourceTagName(element: Element): string {
+  return (element.closest(`[${PIXELAGENT_SOURCE_ATTR}]`) ?? element).tagName.toLowerCase();
 }
 
 export function readReactSource(element: Element): {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getElementDisplayLabel } from '@pixelagent/shared';
 import { ElementLabel } from '../ui/ElementLabel';
 
@@ -8,15 +8,20 @@ interface ElementOverlayProps {
   multiSelected?: Element[];
   /** Which element was clicked (stronger ring when multiple are selected). */
   primarySelected?: Element | null;
+  /** Rendered inside the primary outline, e.g. a drag handle. */
+  primaryAction?: ReactNode;
   /** Ring only on selected elements, so their own colours show untinted. */
   outlineOnly?: boolean;
 }
 
+const NO_ELEMENTS: Element[] = [];
+
 export function ElementOverlay({
   element,
   selected,
-  multiSelected = [],
+  multiSelected = NO_ELEMENTS,
   primarySelected = null,
+  primaryAction,
   outlineOnly = false,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<
@@ -98,7 +103,9 @@ export function ElementOverlay({
             width: item.rect.width,
             height: item.rect.height,
           }}
-        />
+        >
+          {item.isPrimary ? primaryAction : null}
+        </div>
       ))}
       <div
         className="pa-tooltip"

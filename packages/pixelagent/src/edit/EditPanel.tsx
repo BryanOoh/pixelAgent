@@ -45,8 +45,11 @@ import {
   type EditSectionId,
 } from './editSectionDefaults.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
+import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
+import { handleTop, ItemOutline, labelTop } from './ItemOutline';
+import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -69,11 +72,13 @@ interface EditPanelProps {
   elementState: ElementState;
   onElementStateChange: (state: ElementState) => void;
   onApply: (
-    pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>
+    pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>,
+    reorders: PendingReorder[]
   ) => Promise<{ applied: boolean; skipRevert?: boolean }>;
   applyStatus: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
+  handoff?: boolean;
   onDeactivate: () => void;
 }
 
@@ -90,6 +95,7 @@ export function EditPanel({
   applyStatus,
   isToolbarTarget,
   onPreviewApi,
+  handoff,
   onDeactivate,
 }: EditPanelProps) {
   const {
@@ -98,9 +104,10 @@ export function EditPanel({
     textValue,
     pendingChanges,
     pendingByElement,
-    totalPendingCount,
+    totalPendingCount: stylePendingCount,
     clearAllPending,
     canUndo,
+    pushUndo,
     updateProperty,
     updateProperties,
     updateText,
@@ -110,6 +117,9 @@ export function EditPanel({
     revertPreviews,
   } = useEditPreview(selectedElement, targetScope, elementState);
 
+  const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
+  const totalPendingCount = stylePendingCount + reorder.pending.length;
+
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
       x: window.innerWidth - rect.width - 16,
@@ -117,14 +127,17 @@ export function EditPanel({
     }),
   });
 
-  const [activeSection, setActiveSection] = useState<EditSectionId | null>(null);
+  const [activeSection, setActiveSection] = useState<EditSectionId | 'changes' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   // A flyout opened from the keyboard appears without its enter transition.
   const [openedByKey, setOpenedByKey] = useState(false);
 
   // Escape steps back one level: blur a field, close the flyout, clear the
   // selection, then leave Edit mode. The last two wait for nothing to be
-  // pending, because clearing the selection drops unapplied changes. An open
-  // picker popover closes itself.
+  // pending, because clearing the selection drops unapplied changes; Escape
+  // then says so instead. An open picker popover closes itself.
   // Digits 1-6 toggle the rail sections in order while an element is selected.
   const canExitWithEscape = !selectedElement && totalPendingCount === 0;
   const hasContent = textKind !== 'none';
@@ -153,6 +166,11 @@ export function EditPanel({
       if (selectedElement && activeSection) setActiveSection(null);
       else if (selectedElement && totalPendingCount === 0) onSelectElement(null);
       else if (canExitWithEscape) onDeactivate();
+      else if (totalPendingCount > 0) {
+        setNotice(`${totalPendingCount} unapplied · Apply or Reset`);
+        window.clearTimeout(noticeTimer.current);
+        noticeTimer.current = window.setTimeout(() => setNotice(null), 2500);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -181,6 +199,12 @@ export function EditPanel({
     );
     setActiveSection(first);
   }, [selectedElement]);
+
+  useEffect(() => {
+    if (totalPendingCount > 0) return;
+    setNotice(null);
+    setActiveSection((current) => (current === 'changes' ? null : current));
+  }, [totalPendingCount]);
 
   useEffect(() => {
     onPreviewApi?.({ clearPreviews, revertPreviews });
@@ -235,7 +259,7 @@ export function EditPanel({
 
   const handleApply = async () => {
     if (totalPendingCount === 0) return;
-    const result = await onApply(pendingByElement);
+    const result = await onApply(pendingByElement, reorder.pending);
     if (!result.applied) return;
     clearAllPending();
     // Runtime mode commits the inline preview as the final resting style,
@@ -274,6 +298,13 @@ export function EditPanel({
   }, [selectedElement, targetScope]);
 
   const changedSections = new Set(pendingChanges.map((c) => sectionForProperty(c.property)));
+  const changeGroups = [...pendingByElement].flatMap(([el, byState]) =>
+    [...byState]
+      .filter(([, changes]) => changes.length > 0)
+      .map(([state, changes]) => ({ el, state, changes }))
+  );
+  const pendingLabel = `${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`;
+  const status = applyStatus ?? notice;
 
   const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
 
@@ -335,13 +366,86 @@ export function EditPanel({
 
   return (
     <>
-      <ElementOverlay
-        element={targetScope === 'all-instances' ? null : hoveredElement}
-        selected={selectedElement}
-        multiSelected={scopeMatchedElements}
-        primarySelected={selectedElement}
-        outlineOnly
-      />
+      <div className="pa-edit-outlines">
+        <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
+          <ElementOverlay
+            element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
+            selected={selectedElement}
+            multiSelected={scopeMatchedElements}
+            primarySelected={selectedElement}
+            outlineOnly
+            primaryAction={
+              reorder.canReorder ? (
+                <button
+                  type="button"
+                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                  aria-label="Drag to reorder"
+                  title="Drag to reorder"
+                  {...reorder.handleProps}
+                >
+                  <span className="pa-reorder-grip" aria-hidden="true">
+                    <span /><span /><span /><span /><span /><span />
+                  </span>
+                </button>
+              ) : null
+            }
+          />
+        </div>
+
+        {reorder.items.map((item) => (
+          <ItemOutline
+            key={item.position}
+            rect={item.rect}
+            isSelected={item.isSelected}
+            isEmptySlot={item.isSelected && reorder.ghost !== null}
+          >
+            {item.isSelected ? (
+              <button
+                type="button"
+                className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                style={{ top: handleTop(item.rect) }}
+                aria-label={`Drag to reorder ${item.label}`}
+                title="Drag to reorder"
+                {...reorder.itemHandleProps}
+              >
+                <span className="pa-reorder-grip" aria-hidden="true">
+                  <span /><span /><span /><span /><span /><span />
+                </span>
+              </button>
+            ) : null}
+          </ItemOutline>
+        ))}
+
+        {reorder.pressedItem ? (
+          <div
+            className="pa-tooltip"
+            style={{
+              top: Math.max(0, labelTop(reorder.pressedItem.rect)),
+              left: reorder.pressedItem.rect.left,
+            }}
+          >
+            {`${reorder.pressedItem.position + 1}. ${reorder.pressedItem.label}`}
+          </div>
+        ) : null}
+      </div>
+
+      {reorder.ghost ? (
+        <div
+          className={`pa-reorder-ghost ${reorder.ghost.isSettling ? 'pa-reorder-ghost--settling' : ''}`}
+          style={reorder.ghost.style}
+          ref={(el) => el?.replaceChildren(reorder.ghost!.canvas)}
+        />
+      ) : null}
+
+      {reorder.movingAncestor ? (
+        <div className="pa-reorder-target">
+          <ElementOverlay
+            element={null}
+            selected={reorder.movingAncestor}
+            outlineOnly
+          />
+        </div>
+      ) : null}
 
       <div
         ref={panelRef}
@@ -415,30 +519,49 @@ export function EditPanel({
               className="pa-edit-rail-btn"
               aria-label="Reset"
               data-tip="Reset"
-              onClick={reset}
-              disabled={pendingChanges.length === 0}
+              onClick={() => {
+                reset();
+                reorder.reset();
+              }}
+              disabled={pendingChanges.length === 0 && reorder.pending.length === 0}
             >
               <IconReset />
             </GlassButton>
-            <GlassButton
-              variant="glass-primary"
-              className="pa-edit-rail-btn"
-              aria-label={`Apply ${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`}
-              onClick={handleApply}
-              disabled={totalPendingCount === 0}
-              data-tip={
-                source?.sourceFile
-                  ? 'Apply'
-                  : 'No source file — Apply copies selector + changes to clipboard'
-              }
-            >
-              <IconApply />
+            <span className="pa-edit-rail-apply">
+              <GlassButton
+                variant="glass-primary"
+                className="pa-edit-rail-btn"
+                aria-label={
+                  handoff ? `Copy handoff (${pendingLabel})` : `Apply ${pendingLabel}`
+                }
+                onClick={handleApply}
+                disabled={totalPendingCount === 0}
+                data-tip={
+                  handoff
+                    ? 'Copy handoff'
+                    : source?.sourceFile
+                    ? 'Apply'
+                    : 'No source file — Apply copies selector + changes to clipboard'
+                }
+              >
+                <IconApply />
+              </GlassButton>
               {totalPendingCount > 0 ? (
-                <span className="pa-edit-rail-count" aria-hidden="true">
+                <button
+                  type="button"
+                  className="pa-edit-rail-count"
+                  aria-label={`Review ${pendingLabel}`}
+                  aria-pressed={activeSection === 'changes'}
+                  data-tip="Review changes"
+                  onClick={() => {
+                    setOpenedByKey(false);
+                    setActiveSection(activeSection === 'changes' ? null : 'changes');
+                  }}
+                >
                   {totalPendingCount}
-                </span>
+                </button>
               ) : null}
-            </GlassButton>
+            </span>
           </div>
         </GlassPanel>
 
@@ -466,6 +589,70 @@ export function EditPanel({
                     ) : null}
                   </div>
                 </div>
+              ) : activeSection === 'changes' ? (
+                <>
+                  <div className="pa-edit-panel-scroll">
+                    <section className="pa-edit-section">
+                      <div className="pa-edit-section-header pa-changes-header">
+                        <h4 className="pa-edit-section-title">Changes</h4>
+                      </div>
+                      <div className="pa-changes">
+                        {changeGroups.map(({ el, state, changes }) => (
+                          <div key={`${getCssSelector(el)}|${state}`} className="pa-changes-group">
+                            <div className="pa-edit-meta-row">
+                              <ElementLabel
+                                tag={el.tagName.toLowerCase()}
+                                label={getElementDisplayLabel(el)}
+                              />
+                              {state !== 'normal' ? (
+                                <span className="pa-edit-meta-badge">{state}</span>
+                              ) : null}
+                            </div>
+                            <ul className="pa-changes-list">
+                              {changes.map((c) => (
+                                <li key={c.property} className="pa-changes-row">
+                                  <span className="pa-changes-prop">
+                                    {c.property === 'textContent' || c.property === 'value'
+                                      ? 'text'
+                                      : c.property}
+                                  </span>
+                                  <span className="pa-changes-old" title={c.oldValue}>
+                                    {c.oldValue || 'none'}
+                                  </span>
+                                  <span className="pa-changes-new" title={c.newValue}>
+                                    {c.newValue}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                        {reorder.pending.map((r, i) => (
+                          <div key={i} className="pa-changes-group">
+                            <div className="pa-edit-meta-row">
+                              <ElementLabel
+                                tag={r.parent.tagName.toLowerCase()}
+                                label={getElementDisplayLabel(r.parent)}
+                              />
+                            </div>
+                            <ul className="pa-changes-list">
+                              <li className="pa-changes-row">
+                                <span className="pa-changes-prop">order</span>
+                                <span className="pa-changes-new">
+                                  {r.order.filter((from, to) => from !== to).length} of{' '}
+                                  {r.order.length} moved
+                                </span>
+                              </li>
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  </div>
+                  <GlassButton variant="glass-primary" className="pa-changes-apply" onClick={handleApply}>
+                    {handoff ? 'Copy handoff' : `Apply ${totalPendingCount} change${totalPendingCount !== 1 ? 's' : ''}`}
+                  </GlassButton>
+                </>
               ) : (
                 <>
                   <div className="pa-edit-meta">
@@ -475,8 +662,16 @@ export function EditPanel({
                     >
                       <ElementLabel tag={tagName} label={getElementDisplayLabel(selectedElement)} />
                     </div>
-                    {(source?.sourceFile || stylingSystem) && (
+                    {(source?.sourceFile || stylingSystem || !handoff) && (
                       <div className="pa-edit-meta-row pa-edit-meta-row--spread">
+                        {!source?.sourceFile && !handoff && (
+                          <span
+                            className="pa-edit-source pa-edit-source--note"
+                            title="No source file found for this element. Apply copies the selector and changes to the clipboard."
+                          >
+                            No source · Apply copies
+                          </span>
+                        )}
                         {source?.sourceFile && (
                           <span
                             className="pa-edit-source"
@@ -529,14 +724,18 @@ export function EditPanel({
           </span>
         ) : null}
 
-        {applyStatus ? (
+        {status ? (
           <span
             role="status"
             className={`pa-edit-rail-status pa-edit-rail-status--${flyoutSide} pa-change-count ${
-              /fail/i.test(applyStatus) ? 'pa-change-count--error' : 'pa-change-count--success'
+              !applyStatus
+                ? ''
+                : /fail/i.test(applyStatus)
+                  ? 'pa-change-count--error'
+                  : 'pa-change-count--success'
             }`}
           >
-            {applyStatus}
+            {status}
           </span>
         ) : null}
       </div>
