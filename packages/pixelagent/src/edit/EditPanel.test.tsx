@@ -107,6 +107,56 @@ it('switches sections with digit keys and steps back on Escape', async () => {
   el.remove();
 });
 
+it('records a whole padding drag as one pending change and one undo step', async () => {
+  Element.prototype.setPointerCapture ??= () => {};
+  const el = document.createElement('div');
+  el.style.padding = '16px';
+  Object.defineProperty(el, 'innerText', { value: '' });
+  el.getBoundingClientRect = () => new DOMRect(100, 100, 200, 120);
+  document.body.append(el);
+  const onApply = vi.fn(async (_pending: Map<Element, Map<string, unknown>>) => ({
+    applied: false,
+  }));
+  const { findByTitle, getByRole } = render(
+    <EditPanel
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+
+  const band = await findByTitle('padding-top');
+  const pointer = (type: string, clientY: number) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX: 200, clientY });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(band, event);
+  };
+  pointer('pointerdown', 108);
+  pointer('pointermove', 112);
+  pointer('pointermove', 116);
+  pointer('pointerup', 116);
+  expect(el.style.padding).toBe('24px 16px 16px');
+
+  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  expect(onApply.mock.calls[0][0].get(el)?.get('normal')).toEqual([
+    { property: 'padding', oldValue: '16px', newValue: '24px 16px 16px' },
+  ]);
+
+  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  expect(el.style.padding).toBe('16px');
+  expect(getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true);
+  el.remove();
+});
+
 it('drops the tag from an element label, since the tag has its own chip', () => {
   expect(labelWithoutTag('span', 'span.site-hero-title')).toBe('.site-hero-title');
   expect(labelWithoutTag('button', 'button · Get started')).toBe('Get started');

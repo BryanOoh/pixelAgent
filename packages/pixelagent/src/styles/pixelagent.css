@@ -221,6 +221,75 @@
   border-style: dashed;
 }
 
+.pa-spacing-band {
+  position: fixed;
+  z-index: calc(var(--pa-z) - 2);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ns-resize;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(99, 102, 241, 0.45) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+.pa-spacing-band--x {
+  cursor: ew-resize;
+}
+
+.pa-spacing-band--gap {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(219, 39, 119, 0.5) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+.pa-spacing-band:hover,
+.pa-spacing-band--active {
+  background-color: rgba(99, 102, 241, 0.22);
+}
+
+.pa-spacing-band--gap:hover,
+.pa-spacing-band--gap.pa-spacing-band--active {
+  background-color: rgba(219, 39, 119, 0.2);
+}
+
+.pa-spacing-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 4px;
+  margin: -2px 0 0 -8px;
+  border-radius: 2px;
+  background: rgb(99, 102, 241);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  opacity: 0.7;
+}
+
+.pa-spacing-band--x .pa-spacing-handle {
+  width: 4px;
+  height: 16px;
+  margin: -8px 0 0 -2px;
+}
+
+.pa-spacing-band--gap .pa-spacing-handle {
+  background: rgb(219, 39, 119);
+}
+
+.pa-spacing-handle::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+.pa-spacing-band:hover .pa-spacing-handle,
+.pa-spacing-band--active .pa-spacing-handle {
+  opacity: 1;
+}
+
 /* Edit mode: no fill over the selection, so edited colours read true. */
 .pa-highlight.pa-highlight-outline {
   background: transparent;

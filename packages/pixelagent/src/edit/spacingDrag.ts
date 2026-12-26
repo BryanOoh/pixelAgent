@@ -1,0 +1,178 @@
+import { collectCustomPropNames } from './colorPresets';
+import { parseLength } from './propertyControls';
+
+export interface SpacingToken {
+  /** Source CSS custom property, e.g. "--space-lg". */
+  name: string;
+  px: number;
+}
+
+export type BandSide = 'top' | 'right' | 'bottom' | 'left' | 'row' | 'column';
+
+/** One draggable strip of padding or gap, in viewport coordinates. */
+export interface Band {
+  side: BandSide;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** The value the strip stands for; a gap strip is centred in the free space, which can be wider. */
+  px: number;
+}
+
+interface Sides {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+const SPACE_VAR_RE = /^--(?:space|spacing)-/;
+
+/** `--space-*` / `--spacing-*` custom properties holding a px or rem length. */
+export function parseSpacingTokens(
+  vars: Record<string, string>,
+  rootFontSizePx = 16
+): SpacingToken[] {
+  const tokens: SpacingToken[] = [];
+  for (const [name, raw] of Object.entries(vars)) {
+    const length = parseLength(raw);
+    if (!SPACE_VAR_RE.test(name) || !length || (length.unit !== 'px' && length.unit !== 'rem')) {
+      continue;
+    }
+    tokens.push({ name, px: length.unit === 'rem' ? length.num * rootFontSizePx : length.num });
+  }
+  return tokens;
+}
+
+/** Read spacing tokens from the live document's :root custom properties. */
+export function readSpacingTokens(): SpacingToken[] {
+  const computed = getComputedStyle(document.documentElement);
+  const vars: Record<string, string> = {};
+  for (const name of collectCustomPropNames(document)) {
+    const value = computed.getPropertyValue(name).trim();
+    if (value) vars[name] = value;
+  }
+  return parseSpacingTokens(vars, parseFloat(computed.fontSize) || 16);
+}
+
+/** Pointer travel that grows the band: away from the edge it sits on, or along the gap's axis. */
+export function axisDelta(side: BandSide, dx: number, dy: number): number {
+  if (side === 'top' || side === 'row') return dy;
+  if (side === 'bottom') return -dy;
+  if (side === 'right') return -dx;
+  return dx;
+}
+
+/**
+ * Turn a dragged value into the one to write: the nearest token (or 0) while
+ * the value is within the token scale, otherwise whole px (Shift: multiples of 8).
+ * Alt skips the tokens.
+ */
+export function snapSpacing(
+  raw: number,
+  tokens: SpacingToken[],
+  { alt, shift }: { alt: boolean; shift: boolean }
+): { px: number; token: SpacingToken | null } {
+  const value = Math.max(0, raw);
+  const stops = [0, ...tokens.map((t) => t.px)];
+  let px: number;
+  if (!alt && value <= Math.max(...stops)) {
+    px = stops.reduce((best, stop) =>
+      Math.abs(stop - value) < Math.abs(best - value) ? stop : best
+    );
+  } else {
+    const step = shift ? 8 : 1;
+    px = Math.round(value / step) * step;
+  }
+  return { px, token: tokens.find((t) => t.px === px) ?? null };
+}
+
+export function paddingBands(
+  rect: { left: number; top: number; width: number; height: number },
+  border: Sides,
+  padding: Sides
+): Band[] {
+  const left = rect.left + border.left;
+  const top = rect.top + border.top;
+  const width = rect.width - border.left - border.right;
+  const height = rect.height - border.top - border.bottom;
+  const innerTop = top + padding.top;
+  const innerHeight = height - padding.top - padding.bottom;
+  return [
+    { side: 'top', left, top, width, height: padding.top, px: padding.top },
+    {
+      side: 'bottom',
+      left,
+      top: top + height - padding.bottom,
+      width,
+      height: padding.bottom,
+      px: padding.bottom,
+    },
+    { side: 'left', left, top: innerTop, width: padding.left, height: innerHeight, px: padding.left },
+    {
+      side: 'right',
+      left: left + width - padding.right,
+      top: innerTop,
+      width: padding.right,
+      height: innerHeight,
+      px: padding.right,
+    },
+  ];
+}
+
+interface ChildRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * One band between each pair of neighbouring children: a column band when they
+ * share a line, a row band across the content box when the second starts a new
+ * line. ponytail: neighbours in DOM order only, so `order`, dense grid
+ * placement and spanning cells can misplace a band; measure tracks if that shows up.
+ */
+export function gapBands(
+  content: { left: number; width: number },
+  children: ChildRect[],
+  rowGap: number,
+  columnGap: number
+): Band[] {
+  const bands: Band[] = [];
+  let lineBottom = -Infinity;
+  for (let i = 1; i < children.length; i++) {
+    const a = children[i - 1];
+    const b = children[i];
+    lineBottom = Math.max(lineBottom, a.bottom);
+    if (b.top < a.bottom - 1 && b.bottom > a.top + 1) {
+      const from = Math.min(a.right, b.right);
+      const to = Math.max(a.left, b.left);
+      if (to < from - 1) continue;
+      const top = Math.min(a.top, b.top);
+      bands.push({
+        side: 'column',
+        left: (from + to - columnGap) / 2,
+        top,
+        width: columnGap,
+        height: Math.max(a.bottom, b.bottom) - top,
+        px: columnGap,
+      });
+    } else {
+      const from = b.top >= a.top ? lineBottom : b.bottom;
+      const to = b.top >= a.top ? b.top : a.top;
+      lineBottom = -Infinity;
+      if (to < from - 1) continue;
+      bands.push({
+        side: 'row',
+        left: content.left,
+        top: (from + to - rowGap) / 2,
+        width: content.width,
+        height: rowGap,
+        px: rowGap,
+      });
+    }
+  }
+  return bands;
+}

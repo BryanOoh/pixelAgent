@@ -49,6 +49,7 @@ import type { PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
 import { handleTop, ItemOutline, labelTop } from './ItemOutline';
+import { SpacingOverlay } from './SpacingOverlay';
 import { useReorder } from './useReorder';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
@@ -346,6 +347,9 @@ export function EditPanel({
   return (
     <>
       <div className="pa-edit-outlines">
+        {selectedElement && !reorder.isDragging ? (
+          <SpacingOverlay element={selectedElement} onChange={updateProperties} />
+        ) : null}
         <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
           <ElementOverlay
             element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}

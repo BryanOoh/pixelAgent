@@ -311,7 +311,7 @@ export function useEditPreview(
   );
 
   const updateProperties = useCallback(
-    (changes: Record<string, string>) => {
+    (changes: Record<string, string>, recordUndo = true) => {
       if (!selectedElement) return;
 
       const batch: Record<string, string> = { ...changes };
@@ -324,7 +324,7 @@ export function useEditPreview(
         batch['border-style'] = 'solid';
       }
 
-      pushUndo();
+      if (recordUndo) pushUndo();
       setValues((prev) => ({ ...prev, ...batch }));
       for (const [prop, val] of Object.entries(batch)) {
         const oldValue = originalValues[prop] ?? '';
