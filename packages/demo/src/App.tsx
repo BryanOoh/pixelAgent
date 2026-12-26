@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PixelAgent } from 'pixelagent';
+import { Bento } from './Bento';
 import { CanvasStrip, STRIP_TILE_COUNT } from './CanvasStrip';
 import { RingCarousel } from './RingCarousel';
 import './app.css';
@@ -32,15 +33,6 @@ const PHOTOS = [
   { src: '/photos/ridge.svg', alt: 'Ridge line' },
   { src: '/photos/dunes.svg?w=640', alt: '' },
   { src: '/photos/glacier.svg', alt: 'Glacier' },
-];
-
-const BENTO = [
-  { title: 'Live edits', body: 'Change the page, not a mockup', span: 'wide' },
-  { title: 'Exact diffs', body: 'One patch per Apply' },
-  { title: 'Undo', body: '50 steps' },
-  { title: 'Source mapping', body: 'File and line for every element', span: 'tall' },
-  { title: 'Tokens', body: 'Snaps to your scale' },
-  { title: 'Handoff', body: 'Paste it to any agent' },
 ];
 
 const NAV_LINKS = ['Work', 'Writing', 'Lab', 'About', 'Contact'];
@@ -283,16 +275,9 @@ export function App() {
           <div className="site-specimen">
             <div className="site-specimen-label">
               <code>grid</code>
-              <span>Cards on a bento grid: select one in Edit mode and drag its corner to resize it</span>
+              <span>A feature grid: select a tile in Edit mode and drag its corner to resize it</span>
             </div>
-            <div className="site-bento">
-              {BENTO.map((card) => (
-                <div key={card.title} className="site-bento-card" data-span={card.span}>
-                  <strong>{card.title}</strong>
-                  <span>{card.body}</span>
-                </div>
-              ))}
-            </div>
+            <Bento theme={theme} />
           </div>
 
           <Specimen kind="canvas" title="Tiles painted on one canvas" count={STRIP_TILE_COUNT}>

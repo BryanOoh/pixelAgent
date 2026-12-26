@@ -1,0 +1,483 @@
+/* Adapted from the stageshow kit's examples/bento (MIT, see stageshow/LICENSE).
+   Everything nests under .site-bento. Tiles are placed with `span` on fixed
+   row tracks so their span can be resized, and each picture fills what is
+   left of its tile under the copy, drawn 1:1 and cropped by the tile. */
+.site-bento {
+    --pad: 28px;
+    --gap: 14px;
+    --row: 143px;
+    --tile: var(--color-surface-overlay);
+    --card: var(--color-surface-raised);
+    --ink: var(--color-text);
+    --ink-2: var(--color-text-subtlest);
+    --accent: var(--color-background-brand-bold);
+    container-type: inline-size;
+    box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
+
+  & .ss-stage {
+    --ss-accent: var(--accent);
+  }
+
+  & .kb-grid {
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: var(--row);
+    grid-auto-flow: dense;
+  }
+
+  & .kb-tile {
+    grid-row: span 2;
+  }
+
+  @container (min-width: 600px) {
+    & .kb-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    & .kb-tile--hero {
+      grid-column: span 2;
+    }
+  }
+
+  @container (min-width: 900px) {
+    & .kb-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container (min-width: 600px) and (max-width: 899px) {
+    & .kb-stat-number {
+      font-size: 60px;
+    }
+
+    & .kb-stat-unit {
+      font-size: 30px;
+    }
+  }
+
+  @container (max-width: 599px) {
+    & .kb-grid {
+      --pad: 24px;
+    }
+  }
+
+  /* ---- The tile: one frame for all five ---- */
+
+  & .kb-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 22px;
+    background: var(--tile);
+  }
+
+  /* Run-in copy: the bold lead and its gray continuation at one size */
+  & .kb-copy {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    max-width: 380px;
+    margin: 0;
+    padding: 24px var(--pad) 0;
+    font-size: 17px;
+    line-height: 24px;
+    letter-spacing: -0.012em;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  & .kb-copy b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  & .kb-tile--hero .kb-copy {
+    max-width: 460px;
+  }
+
+  & .kb-picture {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  & .kb-stage .ss-stage {
+    overflow: hidden;
+    background: transparent;
+  }
+
+  /* ---- Receipts (hero) ---- */
+
+  & .kb-window {
+    position: absolute;
+    /* One gutter above and to the left: a corner bleed */
+    top: var(--pad);
+    left: var(--pad);
+    width: max(780px, calc(100% + var(--pad)));
+    height: max(380px, 100%);
+    --ss-canvas: var(--card);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 10px 30px -10px rgba(30, 30, 60, 0.18), 0 2px 6px rgba(0, 0, 0, 0.04);
+  }
+
+  & .kb-window--compact {
+    top: 24px;
+    left: 24px;
+    width: calc(100% + 24px);
+    height: max(340px, 100%);
+  }
+
+  & .kb-side {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 12px;
+  }
+
+  & .kb-nav {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 7px;
+  }
+
+  & .kb-nav[data-active] {
+    background: rgba(0, 0, 0, 0.045);
+  }
+
+  & .kb-ledger {
+    padding: 8px 20px 0;
+  }
+
+  & .kb-window--compact .kb-ledger {
+    width: calc(100% - 54px);
+    padding: 6px 18px 0;
+  }
+
+  & .kb-tools {
+    display: flex;
+    gap: 6px;
+  }
+
+  & .kb-row {
+    display: grid;
+    grid-template-columns: 26px 136px 118px 60px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    height: 52px;
+    padding: 0 12px;
+    margin: 0 -12px;
+    border-radius: 12px;
+  }
+
+  & .kb-row + .kb-row {
+    box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.045);
+  }
+
+  & .kb-row[data-real] {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    box-shadow: none;
+  }
+
+  & .kb-row[data-real] + .kb-row {
+    box-shadow: none;
+  }
+
+  & .kb-row-rest {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-left: 18px;
+  }
+
+  & .kb-window--compact .kb-row {
+    grid-template-columns: minmax(0, 1fr) 116px;
+    gap: 10px;
+  }
+
+  & .kb-window--compact .kb-status {
+    justify-self: end;
+  }
+
+  & .kb-row-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+  }
+
+  & .kb-window--compact .kb-row > :nth-child(4),
+  & .kb-window--compact .kb-row > :nth-child(5),
+  & .kb-window--compact .kb-row > :first-child {
+    display: none;
+  }
+
+  & .kb-row-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  & .kb-row-amount {
+    justify-self: end;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  & .kb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 11px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  & .kb-pill[data-tone='warning'] {
+    background: color-mix(in srgb, #e8890c 16%, transparent);
+    color: light-dark(#a4570c, #f0a85a);
+  }
+
+  & .kb-pill[data-tone='success'] {
+    background: color-mix(in srgb, #22b05c 16%, transparent);
+    color: light-dark(#177a3e, #5fd08a);
+  }
+
+  /* ---- Close (stat): the one dark tile ---- */
+
+  & .kb-tile--stat {
+    background: var(--ink);
+  }
+
+  & .kb-stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 24px var(--pad) 28px;
+  }
+
+  & .kb-stat-lead {
+    font-size: 17px;
+    line-height: 24px;
+    letter-spacing: -0.012em;
+    font-weight: 600;
+    color: var(--color-text-inverse);
+  }
+
+  & .kb-stat-number {
+    display: block;
+    margin-top: auto;
+    font-size: 76px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    color: var(--color-text-inverse);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .kb-stat-unit {
+    font-size: 40px;
+    letter-spacing: -0.025em;
+  }
+
+  & .kb-stat-label {
+    max-width: 240px;
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 21px;
+    color: color-mix(in srgb, var(--color-text-inverse) 62%, transparent);
+    text-wrap: pretty;
+  }
+
+  /* ---- Undo (object): two keycaps at object size ---- */
+
+  & .kb-keys {
+    position: absolute;
+    top: 22px;
+    left: var(--pad);
+    gap: 12px;
+    transform: translateY(18px);
+    opacity: 0.4;
+    transition: transform 0.8s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.5s ease;
+  }
+
+  & .kb-keys[data-on] {
+    transform: none;
+    opacity: 1;
+  }
+
+  & .kb-keys .ss-kbd__key {
+    min-width: 128px;
+    height: 128px;
+    border-radius: 26px;
+    font-size: 52px;
+  }
+
+  /* ---- Note (component) ---- */
+
+  & .kb-request {
+    position: absolute;
+    top: 16px;
+    left: var(--pad);
+    box-sizing: border-box;
+    width: calc(100% - 2 * var(--pad));
+    padding: 18px;
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 10px 26px -10px rgba(30, 30, 60, 0.2);
+  }
+
+  & .kb-request-who {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: center;
+    gap: 11px;
+  }
+
+  & .kb-request-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  & .kb-request-name {
+    font-family: var(--ss-mono);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 19px;
+    color: var(--ink);
+  }
+
+  & .kb-request-what {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-2);
+  }
+
+  & .kb-request-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  & .kb-btn {
+    display: grid;
+    place-items: center;
+    height: 42px;
+    border-radius: 12px;
+    background: var(--tile);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  & .kb-btn--primary {
+    background: var(--accent);
+    color: #fff;
+    will-change: transform;
+    transition: background-color 0.2s ease;
+  }
+
+  & .kb-btn--primary[data-on] {
+    background: #22b05c;
+    animation: kb-press 0.36s ease-out;
+  }
+
+  & .kb-btn .ss-states__item {
+    gap: 6px;
+  }
+
+  /* ---- Coding (diagram) ---- */
+
+  & .kb-merchants {
+    position: absolute;
+    top: 16px;
+    left: var(--pad);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  & .kb-merchant {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    /* One width, so the three lines leave from one edge and bend on one column */
+    width: 112px;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 11px;
+    background: var(--card);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 2px 6px -2px rgba(0, 0, 0, 0.08);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  & .kb-account {
+    position: absolute;
+    top: 58px;
+    /* Room between the columns, so the three lines bend, merge and run level
+       into the account rather than knotting at its edge */
+    right: var(--pad);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    box-sizing: border-box;
+    height: 52px;
+    padding: 0 14px;
+    line-height: 18px;
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px -2px rgba(0, 0, 0, 0.08);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    transition: box-shadow 0.3s ease 0.9s;
+  }
+
+  & .kb-account[data-on] {
+    box-shadow: 0 0 0 1.5px var(--accent), 0 6px 16px -6px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+
+  & .kb-account-code {
+    font-family: var(--ss-mono);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    color: var(--ink-2);
+  }
+
+  & .kb-line {
+    --ss-accent: var(--accent);
+  }
+
+  & .kb-line--1 path { transition-delay: 0.09s; }
+  & .kb-line--2 path { transition-delay: 0.18s; }
+
+
+}
+
+@keyframes kb-press {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
