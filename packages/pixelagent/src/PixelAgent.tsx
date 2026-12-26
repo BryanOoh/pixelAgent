@@ -10,7 +10,7 @@ import type {
 } from '@pixelagent/shared';
 import {
   copyToClipboard,
-  detectStylingSystem,
+  getApplyStylingSystem,
   formatAllAnnotations,
   formatAnnotation,
   formatHandoff,
@@ -22,6 +22,7 @@ import {
 } from '@pixelagent/shared';
 import { buildHandoff } from './edit/buildHandoff';
 import { EditPanel } from './edit/EditPanel';
+import type { PendingReorder } from './edit/reorder';
 import { submitApply } from './edit/submitApply';
 import { useVerifyPastedHandoff, type HandoffVerdict } from './edit/useVerifyPastedHandoff';
 import { summarizeChecks, verifyAfterApply, type VerifyEdit } from './edit/verifyApply';
@@ -95,6 +96,7 @@ export interface PixelAgentProps {
 }
 
 const AUTO_APPLY_PATH = '/__pixelagent/apply';
+const AUTO_APPLY_PROBE_HEADER = 'x-pixelagent-apply';
 const VERIFY_STATUS_MS = 10_000;
 const RUNTIME_STYLE_ELEMENT_ID = 'pixelagent-runtime-styles';
 let runtimeClassCounter = 0;
@@ -199,14 +201,18 @@ export function PixelAgent({
   const pixelAgentUi = usePixelAgentUi({ ui, hostTheme, onHostThemeChange });
   const [autoEndpoint, setAutoEndpoint] = useState<string | null>(null);
 
-  // Auto-probe the Vite plugin endpoint. The plugin returns 405 for non-POST,
-  // which uniquely confirms the middleware is mounted. 404 / network error → skip.
+  // Auto-probe the Vite plugin endpoint. The plugin answers HEAD with a marker
+  // header (older plugins answer 405), which confirms the middleware is
+  // mounted. Anything else, including the dev server's HTML fallback → skip.
   useEffect(() => {
     if (applyEndpoint || onApply || handoff) return;
     let cancelled = false;
-    fetch(AUTO_APPLY_PATH, { method: 'GET' })
+    fetch(AUTO_APPLY_PATH, { method: 'HEAD' })
       .then((res) => {
-        if (!cancelled && res.status === 405) setAutoEndpoint(AUTO_APPLY_PATH);
+        if (cancelled) return;
+        if (res.headers.has(AUTO_APPLY_PROBE_HEADER) || res.status === 405) {
+          setAutoEndpoint(AUTO_APPLY_PATH);
+        }
       })
       .catch(() => {
         /* no plugin — clipboard fallback */
@@ -428,9 +434,10 @@ export function PixelAgent({
   const copyHandoff = useCallback(
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
-      from?: 'toolbar' | 'session'
+      from?: 'toolbar' | 'session',
+      reorders?: PendingReorder[]
     ) => {
-      const bundle = buildHandoff(pendingByElement, annotations, targetScope);
+      const bundle = buildHandoff(pendingByElement, annotations, targetScope, reorders);
       if (!bundle) return;
       await copyText(
         formatHandoff(bundle),
@@ -464,8 +471,14 @@ export function PixelAgent({
 
   const handleApply = useCallback(
     async (
-      pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>
+      pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
+      reorders: PendingReorder[]
     ): Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }> => {
+      if (handoff) {
+        await copyHandoff(pendingByElement, undefined, reorders);
+        return { applied: false };
+      }
+
       const entries: Array<[Element, ElementState, ApplyPayload['changes']]> = [];
       for (const [element, stateMap] of pendingByElement) {
         for (const [state, changes] of stateMap) {
@@ -473,11 +486,6 @@ export function PixelAgent({
         }
       }
       if (entries.length === 0) return { applied: false };
-
-      if (handoff) {
-        await copyHandoff(pendingByElement);
-        return { applied: false };
-      }
 
       if (runtimeStateStyles) {
         // Demo mode: commit non-normal edits via a managed <style> tag and
@@ -514,7 +522,7 @@ export function PixelAgent({
           lineNumber: source.lineNumber,
           targetScope,
           state,
-          stylingSystem: detectStylingSystem(element),
+          stylingSystem: getApplyStylingSystem(element, targetScope),
           changes,
         };
         applied.push({
@@ -681,6 +689,7 @@ export function PixelAgent({
           applyStatusDetail={copyStatusDetail}
           isToolbarTarget={isPixelAgentElement}
           handoff={handoff}
+          onDeactivate={deactivate}
         />
       )}
 

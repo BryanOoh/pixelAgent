@@ -1,6 +1,6 @@
 {
   "name": "@pixelagent/shared",
-  "version": "0.1.28",
+  "version": "0.1.30",
   "description": "Shared types and DOM utilities for PixelAgent",
   "license": "MIT",
   "publishConfig": {

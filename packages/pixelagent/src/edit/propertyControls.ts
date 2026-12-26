@@ -116,3 +116,20 @@ export function formatSliderValue(_property: string, num: number, config: PropCo
       return String(num);
   }
 }
+
+export function withDefaultUnit(
+  property: string,
+  raw: string,
+  config: PropControlConfig
+): string {
+  const trimmed = raw.trim();
+  // Opacity shows as a percentage at rest, so a bare number above 1 is one.
+  if (config.kind === 'opacity' && /^\d*\.?\d+$/.test(trimmed) && Number(trimmed) > 1) {
+    return String(Math.min(Number(trimmed), 100) / 100);
+  }
+  const takesPx =
+    config.kind === 'px' ||
+    config.kind === 'uniform-px' ||
+    (config.kind === 'length' && property !== 'line-height');
+  return takesPx && /^-?\d*\.?\d+$/.test(trimmed) ? `${trimmed}px` : raw;
+}

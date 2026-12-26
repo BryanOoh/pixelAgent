@@ -35,17 +35,38 @@ uniform vec2 u_resolution;
 uniform float u_scale;
 uniform float u_dispersion;
 out vec4 fragColor;
+
+// Frost: 7x7 binomial kernel with taps 3px apart (sigma about 3.7px, close to
+// blur(4px)), then saturate(1.3). Each tap reads mip level 1.6 (a ~3px
+// footprint) so the gaps between taps do not alias into a grid over text.
+// Done here rather than with the 2D canvas filter because Safari has no
+// CanvasRenderingContext2D.filter, which left its backdrop sharp.
+vec4 frosted(vec2 uv) {
+  const float w[4] = float[4](0.3125, 0.234375, 0.09375, 0.015625);
+  vec4 sum = vec4(0.0);
+  for (int x = -3; x <= 3; x++) {
+    for (int y = -3; y <= 3; y++) {
+      vec2 tap = vec2(float(x), float(y)) * 3.0 / u_resolution;
+      sum += textureLod(u_background, uv + tap, 1.6) * w[abs(x)] * w[abs(y)];
+    }
+  }
+  float luma = dot(sum.rgb, vec3(0.2126, 0.7152, 0.0722));
+  return vec4(mix(vec3(luma), sum.rgb, 1.3), sum.a);
+}
+
 void main() {
   // R/G channel encoding (matches displacementMap.ts):
   //   stored = raw / maxScale + 0.5 (clamped to [0,1])
   // → decoded in [-0.5, +0.5], scaled to pixels via u_scale.
   vec2 disp = texture(u_displacement, v_uv).rg - 0.5;
-  vec2 offsetPx = disp * u_scale;
-  vec2 offsetUv = offsetPx / u_resolution;
+  // The map's G channel is in image space (+y down) and v_uv runs +y up, so
+  // the vertical offset is negated. Without this the top and bottom rims
+  // pushed outward while the SVG path pulled inward.
+  vec2 offsetUv = vec2(disp.r, -disp.g) * u_scale / u_resolution;
   // Per-channel offsets split the rim into a red/blue fringe (dispersion).
-  vec4 mid = texture(u_background, v_uv + offsetUv);
-  float red = texture(u_background, v_uv + offsetUv * (1.0 + u_dispersion)).r;
-  float blue = texture(u_background, v_uv + offsetUv * (1.0 - u_dispersion)).b;
+  vec4 mid = frosted(v_uv + offsetUv);
+  float red = frosted(v_uv + offsetUv * (1.0 + u_dispersion)).r;
+  float blue = frosted(v_uv + offsetUv * (1.0 - u_dispersion)).b;
   fragColor = vec4(red, mid.g, blue, mid.a);
 }`;
 
@@ -154,6 +175,7 @@ function initState(canvas: HTMLCanvasElement): GlState | null {
     return tex;
   };
   const backgroundTex = mkTex(0);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   const displacementTex = mkTex(1);
 
   gl.useProgram(program);
@@ -244,6 +266,7 @@ export async function renderDisplaced(
     gl.UNSIGNED_BYTE,
     inputs.background
   );
+  gl.generateMipmap(gl.TEXTURE_2D);
 
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.useProgram(program);

@@ -1,8 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { PixelAgent } from 'pixelagent';
+import { CanvasStrip, STRIP_TILE_COUNT } from './CanvasStrip';
+import { RingCarousel } from './RingCarousel';
 import './app.css';
 
 const INSTALL_CMD = 'npx pixelagent setup';
+const CAROUSEL_CARDS = [
+  'edits-per-handoff',
+  'panel-response',
+  'undo-history',
+  'handoff-size',
+  'items-reordered',
+  'token-snap',
+  'source-match',
+  'viewports-checked',
+].map((name) => `/cards/${name}.svg`);
+const IS_HANDOFF = import.meta.env.VITE_PIXELAGENT_HANDOFF === '1';
 const THEME_STORAGE_KEY = 'pixelagent-demo-theme';
 
 type Theme = 'dark' | 'light';
@@ -11,6 +25,13 @@ const SKILLS = [
   'Click any element to capture selector, source context, and a structured note',
   'Live CSS edit panel — preview changes on the DOM before you apply',
   'One batch diff to your agent or MCP — no screenshots, no guesswork',
+];
+
+const PHOTOS = [
+  { src: '/photos/harbor.svg', alt: 'Harbor at dusk' },
+  { src: '/photos/ridge.svg', alt: 'Ridge line' },
+  { src: '/photos/dunes.svg?w=640', alt: '' },
+  { src: '/photos/glacier.svg', alt: 'Glacier' },
 ];
 
 const NAV_LINKS = ['Work', 'Writing', 'Lab', 'About', 'Contact'];
@@ -208,6 +229,59 @@ export function App() {
               pixelagent <span aria-hidden="true">&bull;</span> edit-mode
             </div>
           </div>
+
+          <div className="site-cards">
+            <article className="site-card">
+              <h3>Annotate</h3>
+              <p>Click an element and leave a note for your agent.</p>
+            </article>
+            <article className="site-card">
+              <h3>Edit</h3>
+              <p>Tune type, spacing and color on the live page.</p>
+            </article>
+            <article className="site-card">
+              <h3>Hand off</h3>
+              <p>Send one bundle with every change and note.</p>
+            </article>
+          </div>
+        </section>
+
+        <hr className="site-divider" aria-hidden="true" />
+
+        <section className="site-play">
+          <div className="site-play-head">
+            <h2 className="site-skills-heading">
+              <GripIcon />
+              Playground
+            </h2>
+            <p className="site-skills-body">
+              {IS_HANDOFF
+                ? 'Select a row in Edit mode, then drag its items into a new order. The order travels with the handoff.'
+                : 'Reordering is part of handoff mode. Start this demo with VITE_PIXELAGENT_HANDOFF=1 to drag these.'}
+            </p>
+          </div>
+
+          <Specimen kind="flex" title="Elements in a row" count={PHOTOS.length}>
+            <ul className="site-photos">
+              {PHOTOS.map((photo) => (
+                <li key={photo.src}>
+                  <img src={photo.src} alt={photo.alt} />
+                </li>
+              ))}
+            </ul>
+          </Specimen>
+
+          <Specimen kind="canvas" title="Tiles painted on one canvas" count={STRIP_TILE_COUNT}>
+            <CanvasStrip />
+          </Specimen>
+
+          <Specimen
+            kind="canvas"
+            title="Panels on a ring, most of them out of view"
+            count={CAROUSEL_CARDS.length}
+          >
+            <RingCarousel images={CAROUSEL_CARDS} />
+          </Specimen>
         </section>
       </main>
 
@@ -215,8 +289,66 @@ export function App() {
         hostTheme={theme}
         onHostThemeChange={setTheme}
         ui={{ chromeMode: 'auto' }}
-        handoff={import.meta.env.VITE_PIXELAGENT_HANDOFF === '1'}
+        handoff={IS_HANDOFF}
       />
+    </div>
+  );
+}
+
+/** One reorder example, with a readout of the order its items are shown in. */
+function Specimen({
+  kind,
+  title,
+  count,
+  children,
+}: {
+  kind: string;
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [order, setOrder] = useState(() => Array.from({ length: count }, (_, index) => index));
+
+  useEffect(() => {
+    const root = rootRef.current!;
+    const host = root.querySelector('[data-pa-items]');
+    if (host) {
+      const onReorder = (e: Event) => setOrder((e as CustomEvent<{ order: number[] }>).detail.order);
+      host.addEventListener('pixelagent:reorder', onReorder);
+      return () => host.removeEventListener('pixelagent:reorder', onReorder);
+    }
+    const row = root.querySelector('ul')!;
+    const observer = new MutationObserver(() =>
+      setOrder(
+        Array.from(row.children, (child, index) => ({
+          index,
+          order: Number((child as HTMLElement).style.order) || 0,
+        }))
+          .sort((a, b) => a.order - b.order || a.index - b.index)
+          .map((item) => item.index)
+      )
+    );
+    observer.observe(row, { attributes: true, attributeFilter: ['style'], subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
+  const isChanged = order.some((source, position) => source !== position);
+  return (
+    <div ref={rootRef} className="site-specimen">
+      <div className="site-specimen-label">
+        <code>{kind}</code>
+        <span>{title}</span>
+        <span className="site-specimen-order" data-changed={isChanged || undefined}>
+          {isChanged ? 'new order' : 'source order'}
+          {order.map((source, position) => (
+            <b key={source} data-moved={source !== position || undefined}>
+              {source + 1}
+            </b>
+          ))}
+        </span>
+      </div>
+      {children}
     </div>
   );
 }
@@ -289,6 +421,19 @@ function MoonIcon() {
         strokeWidth="1.25"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+function GripIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <circle cx="4" cy="6" r="1.5" />
+      <circle cx="9" cy="6" r="1.5" />
+      <circle cx="14" cy="6" r="1.5" />
+      <circle cx="4" cy="12" r="1.5" />
+      <circle cx="9" cy="12" r="1.5" />
+      <circle cx="14" cy="12" r="1.5" />
     </svg>
   );
 }

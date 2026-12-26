@@ -167,16 +167,14 @@ export function EditPropertiesPanel({
 
       {textKind !== 'none' && (
         <EditSection title="Content" active={activeSection === 'content'}>
-          <label className="pa-edit-stack-field">
-            <span className="pa-edit-field-label">Text</span>
-            <textarea
-              className="pa-textarea pa-edit-text-input"
-              value={textValue}
-              onChange={(e) => onTextChange(e.target.value)}
-              rows={textKind === 'value' ? 2 : 3}
-              placeholder="Edit visible text…"
-            />
-          </label>
+          <textarea
+            className="pa-textarea pa-edit-text-input"
+            aria-label="Text"
+            value={textValue}
+            onChange={(e) => onTextChange(e.target.value)}
+            rows={2}
+            placeholder="Edit visible text…"
+          />
         </EditSection>
       )}
 
@@ -389,19 +387,6 @@ export function EditPropertiesPanel({
       </EditSection>
 
       <EditSection title="Border" active={activeSection === 'border'}>
-        <ColorField
-          label="Color"
-          value={values['border-color'] ?? ''}
-          onChange={(v) => onPropertyChange('border-color', v)}
-          labelAction={
-            <ColorTokenPopover
-              title="Border color"
-              presets={colorPresets}
-              value={values['border-color'] ?? ''}
-              onApply={(v) => onPropertyChange('border-color', v)}
-            />
-          }
-        />
         <label className="pa-prop-row pa-prop-row--compact">
           <span className="pa-edit-field-label">Style</span>
           <select
@@ -419,14 +404,27 @@ export function EditPropertiesPanel({
         <PropertyField
           compact
           property="border-width"
-          label="Width (px)"
+          label="Width"
           value={values['border-width'] ?? ''}
           onChange={(v) => onPropertyChange('border-width', v)}
+        />
+        <ColorField
+          label="Color"
+          value={values['border-color'] ?? ''}
+          onChange={(v) => onPropertyChange('border-color', v)}
+          labelAction={
+            <ColorTokenPopover
+              title="Border color"
+              presets={colorPresets}
+              value={values['border-color'] ?? ''}
+              onApply={(v) => onPropertyChange('border-color', v)}
+            />
+          }
         />
         <PropertyField
           compact
           property="border-radius"
-          label="Radius (px)"
+          label="Radius"
           value={values['border-radius'] ?? ''}
           onChange={(v) => onPropertyChange('border-radius', v)}
         />

@@ -46,6 +46,13 @@ const STYLE_PROP_KEYS = [
 interface HistoryFrame {
   inline: InlineStyleSnapshot[];
   text: TextSnapshot[];
+  /** Undoes a change that is not an inline style or text, e.g. a reorder. */
+  revert?: () => void;
+}
+
+/** A reorder outlives the selection it was made under; style and text frames belong to that selection. */
+function withoutStyleFrames(frames: HistoryFrame[]): HistoryFrame[] {
+  return frames.flatMap((frame) => (frame.revert ? [{ inline: [], text: [], revert: frame.revert }] : []));
 }
 
 export interface EditPreviewApi {
@@ -97,8 +104,8 @@ export function useEditPreview(
     };
   }, [textKind]);
 
-  const pushUndo = useCallback(() => {
-    undoStackRef.current.push(captureFrame());
+  const pushUndo = useCallback((revert?: () => void) => {
+    undoStackRef.current.push({ ...captureFrame(), revert });
     if (undoStackRef.current.length > MAX_UNDO) {
       undoStackRef.current.shift();
     }
@@ -169,14 +176,14 @@ export function useEditPreview(
       touchedRef.current = new Set();
       initialInlineRef.current = [];
       initialTextRef.current = [];
-      undoStackRef.current = [];
+      undoStackRef.current = withoutStyleFrames(undoStackRef.current);
       setValues({});
       setOriginalValues({});
       setTextKind('none');
       setTextValue('');
       setOriginalText('');
       setPendingByElement(new Map());
-      setCanUndo(false);
+      setCanUndo(undoStackRef.current.length > 0);
       return;
     }
 
@@ -187,8 +194,8 @@ export function useEditPreview(
     const known = new Set(kept.map((s) => s.element));
     const fresh = targets.filter((el) => !known.has(el));
     initialInlineRef.current = [...kept, ...captureInlineStyles(fresh, [...STYLE_PROP_KEYS])];
-    undoStackRef.current = [];
-    setCanUndo(false);
+    undoStackRef.current = withoutStyleFrames(undoStackRef.current);
+    setCanUndo(undoStackRef.current.length > 0);
 
     restoreInlineStyles(kept.filter((s) => targets.includes(s.element)));
     const styles = getRelevantComputedStyles(selectedElement);
@@ -396,6 +403,7 @@ export function useEditPreview(
     if (!frame) return;
     restoreInlineStyles(frame.inline);
     for (const snap of frame.text) restoreTextSnapshot(snap);
+    frame.revert?.();
     setCanUndo(undoStackRef.current.length > 0);
 
     if (selectedElement) {
@@ -460,6 +468,7 @@ export function useEditPreview(
     totalPendingCount,
     clearAllPending,
     canUndo,
+    pushUndo,
     updateProperty,
     updateProperties,
     updateText,
