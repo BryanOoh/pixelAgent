@@ -107,6 +107,44 @@ it('switches sections with digit keys and steps back on Escape', async () => {
   el.remove();
 });
 
+it('lists pending changes from the count badge and explains a blocked Escape', async () => {
+  const el = document.createElement('p');
+  Object.defineProperty(el, 'innerText', { value: 'Hello', writable: true });
+  document.body.append(el);
+  const onSelectElement = vi.fn();
+  const { findByRole, getByRole, queryByRole } = render(
+    <EditPanel
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={onSelectElement}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={async () => ({ applied: false })}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  await findByRole('heading', { name: 'Content' });
+  expect(queryByRole('button', { name: /Review/ })).toBeNull();
+
+  fireEvent.change(getByRole('textbox'), { target: { value: 'Goodbye' } });
+  fireEvent.click(await findByRole('button', { name: 'Review 1 pending change' }));
+  expect(getByRole('heading', { name: 'Changes' })).toBeTruthy();
+  expect(getByRole('listitem').textContent).toBe('textHelloGoodbye');
+  expect(getByRole('button', { name: 'Apply 1 change' })).toBeTruthy();
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(queryByRole('heading')).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(getByRole('status').textContent).toBe('1 unapplied · Apply or Reset');
+  expect(onSelectElement).not.toHaveBeenCalled();
+  el.remove();
+});
+
 it('records a whole padding drag as one pending change and one undo step', async () => {
   Element.prototype.setPointerCapture ??= () => {};
   const el = document.createElement('div');
@@ -146,7 +184,8 @@ it('records a whole padding drag as one pending change and one undo step', async
   pointer('pointerup', 116);
   expect(el.style.padding).toBe('24px 16px 16px');
 
-  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  fireEvent.click(getByRole('button', { name: 'Review 1 pending change' }));
+  fireEvent.click(getByRole('button', { name: 'Apply 1 change' }));
   expect(onApply.mock.calls[0][0].get(el)?.get('normal')).toEqual([
     { property: 'padding', oldValue: '16px', newValue: '24px 16px 16px' },
   ]);

@@ -2,6 +2,76 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Merged after 0.1.30 was published; not in the 0.1.30 package on npm.
+
+### Added
+
+- **Review before Apply.** The count on the Apply button is a button. It opens
+  a Changes flyout that lists every pending change by element and state as
+  property, old value and new value, lists pending reorders, and ends in a
+  labelled Apply button. Apply on the rail still applies in one click.
+- Escape with unapplied changes shows "N unapplied · Apply or Reset" in the
+  status chip. Before, it did nothing once the flyout was closed.
+- An element with no source file says "No source · Apply copies" in the flyout
+  header. Before, only the Apply tooltip said so.
+
+### Changed
+
+- Text that was 9–10px is 11px: field labels, hints, key hints, the annotate
+  popover's context label and hint, and the session panel's subtitle, meta line
+  and badge.
+- Border rows read Style, Width, Color, Radius.
+
+### Fixed
+
+- Typing a bare number above 1 into Opacity is read as a percentage (80 is
+  0.8, capped at 1). It was stored as `opacity: 80`, which the browser clamps
+  to 1, so the page did not change.
+- The colour field button is named for assistive tech as `Color: #FFFFFF`
+  instead of the raw computed colour.
+
+## [0.1.30] - 2026-12-26
+
+### Added
+
+- **Preview handoff.** `<PixelAgent handoff />` is for reviewers who do not
+  have the repository. Apply becomes **Copy handoff**: every pending edit and
+  note goes to the clipboard as one bundle (markdown plus JSON) and the edits
+  stay on the page. The developer's agent applies it with the new
+  `apply_handoff` MCP tool, which checks every target line first and restores a
+  source file if one of its edits fails. The source plugin takes `build: true`
+  to run in a preview build and `commit` to stamp the bundle. See
+  "Preview handoff" in the README.
+- **Drag to reorder, in handoff mode.** Select an item in a flex or grid row,
+  or anything inside it, then drag any item in that row or the handle on the
+  outline. The page previews the new order with CSS `order` only; no element is
+  moved. Arrow keys move the item from the handle, Escape cancels a drag, and
+  Undo takes back one drag at a time. The handoff lists the new order per item
+  under `reorders`. `apply_handoff` does not apply it: it is an instruction for
+  the developer's agent, and `npx pixelagent setup` tells the agent what to do
+  with it.
+- **Reorder for components that draw their own items** (canvas, WebGL). A
+  component opts in with DOM events on its root element and no import:
+  `data-pa-items`, `pixelagent:hit` and `pixelagent:reorder`, plus optionally
+  `pixelagent:rects` (with `points` for an item that is not a box) and
+  `pixelagent:scroll`, which turns a carousel while an item is held at its
+  edge. The README and the agent prompt describe the events.
+
+### Changed
+
+- In Edit mode the element under the pointer, the selection and other
+  instances are outlined with different weights. A selected canvas item is
+  labelled with its position and name (`5. photo.jpg`).
+
+### Known limits
+
+- Reorder needs a flex or grid parent. Layouts that position items with
+  transforms or absolute coordinates (masonry, virtualised lists) do not
+  respond to CSS `order`.
+- Touch was checked with browser emulation only, not on a device.
+
 ## [0.1.29] - 2026-12-23
 
 ### Changed
@@ -65,6 +135,9 @@ All notable changes to this project will be documented in this file.
   elements rendered from one `.map()` share that line, so they still change
   together.
 - The apply-endpoint probe no longer logs two 405 errors on page load.
+- Panel text and the drag handles meet WCAG AA (4.5:1 for text) when a panel
+  sits over bright page content: secondary text is brighter on dark pages, and
+  the styling badge and both drag handles use the text tokens.
 
 ## [0.1.25] - 2026-06-06
 

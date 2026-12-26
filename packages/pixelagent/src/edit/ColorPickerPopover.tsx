@@ -253,6 +253,7 @@ export function ColorPickerPopover({ label, value, onChange, labelAction }: Colo
         type="button"
         className="pa-color-field-trigger"
         title={value}
+        aria-label={`${label}: ${colorLabel(value)}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? listboxId : undefined}

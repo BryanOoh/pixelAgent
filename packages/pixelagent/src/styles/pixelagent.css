@@ -368,7 +368,7 @@
 
 .pa-annotation-preview-target {
   font-family: var(--pa-font-mono, ui-monospace, monospace);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--pa-accent-bright);
@@ -595,21 +595,113 @@
   background: var(--pa-accent-bright);
 }
 
+.pa-edit-rail-apply {
+  position: relative;
+  display: inline-flex;
+}
+
 .pa-edit-rail-count {
+  all: unset;
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 15px;
-  height: 15px;
+  top: -6px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 4px;
   box-sizing: border-box;
   border-radius: 999px;
   background: var(--pa-accent-bright);
   color: #0b0b0f;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  line-height: 15px;
+  line-height: 16px;
   text-align: center;
+  cursor: pointer;
+}
+
+/* A 24px target around the 16px badge. */
+.pa-edit-rail-count::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.pa-edit-rail-count[aria-pressed='true'] {
+  background: #fff;
+}
+
+.pa-changes,
+.pa-changes-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pa-changes {
+  padding: 0 2px 4px;
+}
+
+.pa-changes-group {
+  gap: 5px;
+}
+
+.pa-changes-list {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pa-changes-row {
+  display: grid;
+  grid-template-columns: 100px minmax(0, auto) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.pa-changes-prop,
+.pa-changes-old,
+.pa-changes-new {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-changes-prop,
+.pa-changes-old {
+  color: var(--pa-text-secondary);
+}
+
+.pa-changes-old,
+.pa-changes-new {
+  font-family: var(--pa-font-mono);
+}
+
+.pa-changes-old {
+  max-width: 56px;
+  text-decoration: line-through;
+}
+
+.pa-changes-new {
+  color: var(--pa-text);
+}
+
+.pa-changes-apply.pa-glass-btn {
+  display: block;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.pa-edit-source.pa-edit-source--note {
+  font-family: var(--pa-font);
+}
+
+.pa-edit-section-header.pa-changes-header {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .pa-edit-rail-status {
@@ -806,7 +898,7 @@
   border: 1px solid var(--pa-field-border-hover);
   border-radius: 4px;
   font-family: var(--pa-font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .pa-edit-state-hint {
@@ -998,7 +1090,7 @@
 
 .pa-edit-field-label {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
   color: var(--pa-text-secondary);
@@ -1006,7 +1098,7 @@
 }
 
 .pa-edit-inline-hint {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
   color: var(--pa-text-secondary);
   margin: 0;
@@ -1540,7 +1632,7 @@
 }
 
 .pa-prop-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1723,7 +1815,7 @@
   display: inline-block;
   min-width: 52px;
   margin-right: 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1732,7 +1824,7 @@
 
 .pa-popover-hint {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--pa-text-secondary);
 }
 
@@ -1823,7 +1915,7 @@
 .pa-session-subtitle {
   grid-column: 1;
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--pa-text-secondary);
 }
 
@@ -1868,7 +1960,7 @@
 
 .pa-session-meta-line {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.35;
   color: var(--pa-text-secondary);
   overflow: hidden;
@@ -1886,7 +1978,7 @@
 }
 
 .pa-session-badge {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
