@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
 import { EditPanel } from './EditPanel';
 
@@ -182,12 +182,13 @@ it('records a whole padding drag as one pending change and one undo step', async
   pointer('pointermove', 112);
   pointer('pointermove', 116);
   pointer('pointerup', 116);
-  expect(el.style.padding).toBe('24px 16px 16px');
+  expect(el.style.paddingTop).toBe('24px');
+  expect(el.style.paddingBottom).toBe('16px');
 
   fireEvent.click(getByRole('button', { name: 'Review 1 pending change' }));
   fireEvent.click(getByRole('button', { name: 'Apply 1 change' }));
   expect(onApply.mock.calls[0][0].get(el)?.get('normal')).toEqual([
-    { property: 'padding', oldValue: '16px', newValue: '24px 16px 16px' },
+    { property: 'padding-top', oldValue: '16px', newValue: '24px' },
   ]);
 
   fireEvent.click(getByRole('button', { name: 'Undo' }));
@@ -200,6 +201,15 @@ it('records a whole padding drag as one pending change and one undo step', async
   pointer('pointermove', 116);
   expect(el.style.padding).toBe('24px 16px 16px');
   pointer('pointerup', 116);
+
+  await waitFor(() => expect(band.getAttribute('aria-valuenow')).toBe('24'));
+  fireEvent.keyDown(band, { key: 'ArrowUp' });
+  expect(el.style.paddingTop).toBe('25px');
+  fireEvent.keyDown(band, { key: 'Enter' });
+  const input = getByRole('textbox', { name: 'padding-top' });
+  fireEvent.change(input, { target: { value: '40' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(el.style.paddingTop).toBe('40px');
   el.remove();
 });
 

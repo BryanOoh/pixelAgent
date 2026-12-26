@@ -28,7 +28,7 @@ function parseShorthand(value: string): Sides {
   return { top: a, right: b, bottom: c, left: parts[3] };
 }
 
-export function formatShorthand({ top, right, bottom, left }: Sides): string {
+function formatShorthand({ top, right, bottom, left }: Sides): string {
   if (top === right && right === bottom && bottom === left) return top;
   if (top === bottom && right === left) return `${top} ${right}`;
   if (right === left) return `${top} ${right} ${bottom}`;

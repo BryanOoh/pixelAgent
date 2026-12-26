@@ -246,9 +246,28 @@
   );
 }
 
+.pa-spacing-band--margin {
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(234, 88, 12, 0.55) 0 1px,
+    transparent 1px 5px
+  );
+}
+
 .pa-spacing-band:hover,
 .pa-spacing-band--active {
   background-color: rgba(99, 102, 241, 0.22);
+}
+
+.pa-spacing-band--margin:has(.pa-spacing-handle:hover),
+.pa-spacing-band--margin.pa-spacing-band--active {
+  background-color: rgba(234, 88, 12, 0.2);
+}
+
+.pa-spacing-band:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -1px;
 }
 
 .pa-spacing-band--gap:hover,
@@ -277,6 +296,35 @@
 
 .pa-spacing-band--gap .pa-spacing-handle {
   background: rgb(219, 39, 119);
+}
+
+/* Off-centre, so it does not sit on the padding handle when both are 0. */
+.pa-spacing-band--margin .pa-spacing-handle {
+  left: 30%;
+  pointer-events: auto;
+  background: rgb(234, 88, 12);
+}
+
+.pa-spacing-band--margin.pa-spacing-band--x .pa-spacing-handle {
+  left: 50%;
+  top: 30%;
+}
+
+.pa-spacing-input {
+  position: fixed;
+  z-index: calc(var(--pa-z) - 1);
+  width: 56px;
+  height: 24px;
+  margin: -12px 0 0 -28px;
+  padding: 0 6px;
+  border: 1px solid rgb(99, 102, 241);
+  border-radius: 6px;
+  background: rgb(18, 18, 24);
+  color: #fff;
+  font-family: var(--pa-font-mono);
+  font-size: 12px;
+  text-align: center;
+  outline: none;
 }
 
 .pa-spacing-handle::before {

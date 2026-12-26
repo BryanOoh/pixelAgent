@@ -31,10 +31,20 @@ const STYLE_PROP_KEYS = [
   'color',
   'background-color',
   'padding',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
   'margin',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
   'width',
   'height',
   'gap',
+  'row-gap',
+  'column-gap',
   'display',
   'border-width',
   'border-style',
@@ -42,6 +52,17 @@ const STYLE_PROP_KEYS = [
   'border-radius',
   'opacity',
 ] as const;
+
+/** Longhands the page overlay writes; the panel's fields show their shorthand. */
+const LONGHANDS: Record<string, string[]> = {
+  padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
+  margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
+  gap: ['row-gap', 'column-gap'],
+};
+
+function shorthandOf(property: string): string | undefined {
+  return Object.keys(LONGHANDS).find((shorthand) => LONGHANDS[shorthand].includes(property));
+}
 
 interface HistoryFrame {
   inline: InlineStyleSnapshot[];
@@ -193,8 +214,14 @@ export function useEditPreview(
     setCanUndo(undoStackRef.current.length > 0);
 
     const styles = getRelevantComputedStyles(selectedElement);
+    const computed = getComputedStyle(selectedElement);
+    const longhands = Object.fromEntries(
+      Object.values(LONGHANDS)
+        .flat()
+        .map((property) => [property, computed.getPropertyValue(property)])
+    );
     setValues(styles);
-    setOriginalValues(styles);
+    setOriginalValues({ ...longhands, ...styles });
 
     const textInfo = getEditableTextInfo(selectedElement);
     setTextKind(textInfo.kind);
@@ -325,7 +352,6 @@ export function useEditPreview(
       }
 
       if (recordUndo) pushUndo();
-      setValues((prev) => ({ ...prev, ...batch }));
       for (const [prop, val] of Object.entries(batch)) {
         const oldValue = originalValues[prop] ?? '';
         for (const el of targetsRef.current) {
@@ -333,7 +359,16 @@ export function useEditPreview(
           touchedRef.current.add(el);
         }
         upsertChange(prop, oldValue, val);
+        for (const longhand of LONGHANDS[prop] ?? []) upsertChange(longhand, '', '');
       }
+
+      const shown = { ...batch };
+      const computed = getComputedStyle(selectedElement);
+      for (const prop of Object.keys(batch)) {
+        const shorthand = shorthandOf(prop);
+        if (shorthand) shown[shorthand] = computed.getPropertyValue(shorthand);
+      }
+      setValues((prev) => ({ ...prev, ...shown }));
     },
     [selectedElement, originalValues, values, pushUndo, upsertChange]
   );
