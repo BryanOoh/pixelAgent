@@ -45,9 +45,13 @@ const STYLE_PROP_KEYS = [
   'background-position',
 ] as const;
 
+type PendingByElement = Map<Element, Map<ElementState, StyleChange[]>>;
+
 interface HistoryFrame {
   inline: InlineStyleSnapshot[];
   text: TextSnapshot[];
+  /** The pending changes before this step. Left out once the frame outlives its selection. */
+  pending?: PendingByElement;
   /** Undoes a change that is not an inline style or text, e.g. a reorder. */
   revert?: () => void;
 }
@@ -90,9 +94,14 @@ export function useEditPreview(
   // each state's edits so hover changes don't bleed into the normal-state
   // payload. The badge sums across every (element, state) bucket; Apply
   // dispatches one payload per bucket.
-  const [pendingByElement, setPendingByElement] = useState<
-    Map<Element, Map<ElementState, StyleChange[]>>
-  >(() => new Map());
+  const [pendingByElement, setPendingState] = useState<PendingByElement>(() => new Map());
+  // Mirrors the state so two edits in one event, and the undo frame taken
+  // between them, see each other's pending changes.
+  const pendingRef = useRef(pendingByElement);
+  const setPendingByElement = useCallback((next: PendingByElement) => {
+    pendingRef.current = next;
+    setPendingState(next);
+  }, []);
   const [canUndo, setCanUndo] = useState(false);
 
   const captureFrame = useCallback((): HistoryFrame => {
@@ -101,6 +110,7 @@ export function useEditPreview(
     return {
       inline: captureInlineStyles(elements, [...STYLE_PROP_KEYS]),
       text: kind !== 'none' ? elements.map((el) => captureTextSnapshot(el, kind)) : [],
+      pending: pendingRef.current,
     };
   }, [textKind]);
 
@@ -293,23 +303,21 @@ export function useEditPreview(
   const upsertChange = useCallback(
     (property: string, oldValue: string, newValue: string) => {
       if (!selectedElement) return;
-      setPendingByElement((prev) => {
-        const next = new Map(prev);
-        const stateMap = new Map(next.get(selectedElement) ?? new Map<ElementState, StyleChange[]>());
-        const existing = stateMap.get(elementState) ?? [];
-        const filtered = existing.filter((c) => c.property !== property);
-        if (newValue === oldValue) {
-          if (filtered.length === 0) stateMap.delete(elementState);
-          else stateMap.set(elementState, filtered);
-        } else {
-          stateMap.set(elementState, [...filtered, { property, oldValue, newValue }]);
-        }
-        if (stateMap.size === 0) next.delete(selectedElement);
-        else next.set(selectedElement, stateMap);
-        return next;
-      });
+      const next = new Map(pendingRef.current);
+      const stateMap = new Map(next.get(selectedElement) ?? new Map<ElementState, StyleChange[]>());
+      const existing = stateMap.get(elementState) ?? [];
+      const filtered = existing.filter((c) => c.property !== property);
+      if (newValue === oldValue) {
+        if (filtered.length === 0) stateMap.delete(elementState);
+        else stateMap.set(elementState, filtered);
+      } else {
+        stateMap.set(elementState, [...filtered, { property, oldValue, newValue }]);
+      }
+      if (stateMap.size === 0) next.delete(selectedElement);
+      else next.set(selectedElement, stateMap);
+      setPendingByElement(next);
     },
-    [selectedElement, elementState]
+    [selectedElement, elementState, setPendingByElement]
   );
 
   const updateProperties = useCallback(
@@ -367,6 +375,7 @@ export function useEditPreview(
     restoreInlineStyles(frame.inline);
     for (const snap of frame.text) restoreTextSnapshot(snap);
     frame.revert?.();
+    if (frame.pending) setPendingByElement(frame.pending);
     setCanUndo(undoStackRef.current.length > 0);
 
     if (selectedElement) {

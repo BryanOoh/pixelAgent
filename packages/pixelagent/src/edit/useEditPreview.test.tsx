@@ -142,6 +142,27 @@ describe('useEditPreview — state', () => {
   });
 });
 
+describe('useEditPreview — undo', () => {
+  it('takes the pending change back together with the style', () => {
+    const el = document.createElement('button');
+    document.body.append(el);
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateProperty('font-size', '30px'));
+    act(() => result.current.updateProperty('opacity', '0.5'));
+
+    act(() => result.current.undo());
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('22px');
+    expect(result.current.pendingChanges).toMatchObject([{ property: 'font-size', newValue: '22px' }]);
+
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('');
+    expect(result.current.totalPendingCount).toBe(0);
+  });
+});
+
 describe('useEditPreview — text', () => {
   it('reset reverts text edits on ALL instances to their own originals (regression)', () => {
     const a = document.createElement('a');
