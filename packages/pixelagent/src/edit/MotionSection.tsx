@@ -12,6 +12,11 @@ import {
   findNearbyMotion,
   formatDuration,
   formatEasing,
+  linearStops,
+  springBounce,
+  springEasing,
+  SPRING_DEFAULT_BOUNCE,
+  SPRING_MAX_BOUNCE,
   readMotionRows,
   scaleTimes,
   splitList,
@@ -30,6 +35,8 @@ const TIME_PROPERTIES = [
 ];
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2];
+
+const PLAYBACK_RATES = [1, 0.25, 0.05];
 
 const PREVIEW_STATES = ['hover', 'focus', 'active'] as const;
 
@@ -72,6 +79,33 @@ export function MotionSection({
 
   const running = () =>
     getPreviewTargets(selectedElement, targetScope).flatMap((el) => el.getAnimations());
+
+  const [slowed, setSlowed] = useState({ element: selectedElement, rate: 1 });
+  const playback = slowed.element === selectedElement ? slowed.rate : 1;
+
+  useEffect(() => {
+    if (playback === 1) return;
+    const inPreview = () =>
+      getPreviewTargets(selectedElement, targetScope).flatMap((el) =>
+        el.getAnimations({ subtree: true })
+      );
+    const slow = (started: boolean) => {
+      for (const a of inPreview()) {
+        if (a.playbackRate === playback) continue;
+        a.playbackRate = playback;
+        if (started && a instanceof CSSTransition) a.currentTime = 0;
+      }
+    };
+    const onStart = () => slow(true);
+    slow(false);
+    document.addEventListener('transitionrun', onStart);
+    document.addEventListener('animationstart', onStart);
+    return () => {
+      document.removeEventListener('transitionrun', onStart);
+      document.removeEventListener('animationstart', onStart);
+      for (const a of inPreview()) a.playbackRate = 1;
+    };
+  }, [playback, selectedElement, targetScope]);
 
   useEffect(() => {
     if (
@@ -207,6 +241,20 @@ export function MotionSection({
             >
               Reset
             </button>
+            <button
+              type="button"
+              className={`pa-motion-replay${playback === 1 ? '' : ' pa-motion-replay--on'}`}
+              aria-label="Preview speed"
+              title="Slow the preview down. The timing that Apply writes stays the same"
+              onClick={() =>
+                setSlowed({
+                  element: selectedElement,
+                  rate: PLAYBACK_RATES[(PLAYBACK_RATES.indexOf(playback) + 1) % PLAYBACK_RATES.length],
+                })
+              }
+            >
+              {playback * 100}%
+            </button>
             <button type="button" className="pa-motion-replay" onClick={replay}>
               Replay
             </button>
@@ -240,7 +288,7 @@ export function MotionSection({
         </>
       ) : null}
       {rows.length > 0 ? (
-        <div className="pa-prop-row pa-prop-row--compact">
+        <div className="pa-field-stack">
           <span
             className={`pa-edit-field-label pa-scrub-label${factorScrub.scrubbing ? ' pa-scrub-label--active' : ''}`}
             data-hint="Drag to adjust"
@@ -287,34 +335,35 @@ export function MotionSection({
       {rows.map((row) => {
         const rowKey = `${row.kind}-${row.index}`;
         const points = easingPoints(row.easing);
+        const stops = points ? null : linearStops(row.easing);
+        const bounce = stops ? springBounce(row.easing) : null;
+        const spring = bounce === null ? springEasing(SPRING_DEFAULT_BOUNCE) : row.easing;
         const loops = row.kind === 'animation' && iterations[row.index % iterations.length] === 'infinite';
         return (
-          <div key={rowKey} className="pa-motion-row">
+          <div key={rowKey} className="pa-motion-row pa-field-grid">
             <p
-              className="pa-edit-inline-hint"
+              className="pa-edit-inline-hint pa-field-wide"
               title={loops ? 'A loop is eased between its keyframes, once per cycle if it has two' : undefined}
             >
               {row.kind} · {row.name}
               {loops ? ' · loops' : ''}
             </p>
             <PropertyField
-              compact
               property={`${row.kind}-duration`}
               label="Duration"
               value={row.duration}
               onChange={(v) => set(row, 'duration', v)}
             />
             <PropertyField
-              compact
               property={`${row.kind}-delay`}
               label="Delay"
               value={row.delay}
               onChange={(v) => set(row, 'delay', v)}
             />
-            <label className="pa-prop-row pa-prop-row--compact">
+            <label className="pa-field-stack pa-field-wide">
               <span className="pa-edit-field-label">Easing</span>
               <span className="pa-motion-easing">
-                {points ? (
+                {points || stops ? (
                   <button
                     type="button"
                     className="pa-motion-curve-toggle"
@@ -333,7 +382,11 @@ export function MotionSection({
                     >
                       <path className="pa-motion-curve-frame" d="M0 1H1V0" />
                       <path
-                        d={`M0 1C${points[0]} ${1 - points[1]} ${points[2]} ${1 - points[3]} 1 0`}
+                        d={
+                          points
+                            ? `M0 1C${points[0]} ${1 - points[1]} ${points[2]} ${1 - points[3]} 1 0`
+                            : `M${stops!.map((y, i) => `${i / (stops!.length - 1)} ${1 - y}`).join('L')}`
+                        }
                       />
                     </svg>
                   </button>
@@ -342,24 +395,39 @@ export function MotionSection({
                   className="pa-select"
                   title={row.easing}
                   value={row.easing}
-                  onChange={(e) => set(row, 'timing-function', e.target.value)}
+                  onChange={(e) => {
+                    set(row, 'timing-function', e.target.value);
+                    if (e.target.value === spring) setOpenCurve(rowKey);
+                  }}
                 >
-                  {(EASING_PRESETS.includes(row.easing)
-                    ? EASING_PRESETS
-                    : [...EASING_PRESETS, row.easing]
-                  ).map((easing) => (
+                  {EASING_PRESETS.map((easing) => (
                     <option key={easing} value={easing}>
                       {easing}
                     </option>
                   ))}
+                  <option value={spring}>{bounce === null ? 'spring' : `spring ${bounce}`}</option>
+                  {EASING_PRESETS.includes(row.easing) || bounce !== null ? null : (
+                    <option value={row.easing}>{row.easing}</option>
+                  )}
                 </select>
               </span>
             </label>
-            {points && openCurve === rowKey ? (
-              <EasingEditor
-                points={points}
-                onChange={(next) => set(row, 'timing-function', formatEasing(next))}
-              />
+            {(points || stops) && openCurve === rowKey ? (
+              <>
+                {points ? (
+                  <EasingEditor
+                    points={points}
+                    onChange={(next) => set(row, 'timing-function', formatEasing(next))}
+                  />
+                ) : null}
+                {stops ? (
+                  <SpringEditor
+                    stops={stops}
+                    bounce={bounce}
+                    onChange={(next) => set(row, 'timing-function', springEasing(next))}
+                  />
+                ) : null}
+              </>
             ) : null}
           </div>
         );
@@ -382,6 +450,80 @@ const graphX = (x: number) => GRAPH.left + x * GRAPH.span;
 const graphY = (y: number) => GRAPH.base - y * GRAPH.unit;
 
 type Bezier = [number, number, number, number];
+
+/** Top of the spring graph in easing units: the largest bounce peaks at 1.25. */
+const SPRING_GRAPH_TOP = 1.3;
+
+function SpringEditor({
+  stops,
+  bounce,
+  onChange,
+}: {
+  stops: number[];
+  bounce: number | null;
+  onChange: (bounce: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const scrub = useScrub({
+    getValue: () => bounce ?? SPRING_DEFAULT_BOUNCE,
+    min: 0,
+    max: SPRING_MAX_BOUNCE,
+    step: 0.01,
+    onChange: (next) => onChange(Math.round(next * 100) / 100),
+  });
+  return (
+    <>
+      <div className="pa-field-stack pa-field-wide">
+        <span
+          className={`pa-edit-field-label pa-scrub-label${scrub.scrubbing ? ' pa-scrub-label--active' : ''}`}
+          data-hint="Drag to adjust"
+          {...scrub.handleProps}
+        >
+          Bounce
+        </span>
+        <input
+          className="pa-input pa-prop-scrub-value"
+          type="text"
+          aria-label="Bounce value"
+          spellCheck={false}
+          value={draft ?? (bounce === null ? '' : String(bounce))}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const next = parseFloat(e.target.value);
+            if (next >= 0) onChange(next);
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            setDraft(null);
+            const step = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 0.1 : 0.01);
+            onChange(Math.round(((bounce ?? SPRING_DEFAULT_BOUNCE) + step) * 100) / 100);
+          }}
+        />
+      </div>
+      <div className="pa-motion-graph pa-motion-graph--spring">
+        <svg viewBox={`0 ${graphY(SPRING_GRAPH_TOP)} ${GRAPH.width} ${SPRING_GRAPH_TOP * GRAPH.unit + 8}`}>
+          <rect
+            className="pa-motion-graph-frame"
+            x={graphX(0)}
+            y={graphY(1)}
+            width={GRAPH.span}
+            height={GRAPH.unit}
+          />
+          <path
+            className="pa-motion-graph-curve"
+            d={`M${stops.map((y, i) => `${graphX(i / (stops.length - 1))} ${graphY(y)}`).join('L')}`}
+          />
+        </svg>
+        <p className="pa-motion-graph-values">
+          <span>{stops.length} points</span>
+          <span>Rests as Duration ends</span>
+        </p>
+      </div>
+    </>
+  );
+}
 
 function EasingEditor({
   points,

@@ -10,7 +10,8 @@ export type EditSectionId =
   | 'fill'
   | 'border'
   | 'motion'
-  | 'variables';
+  | 'variables'
+  | 'transform';
 
 const TYPOGRAPHY_TAGS = new Set([
   'h1',
@@ -144,6 +145,7 @@ const TYPOGRAPHY_PROPERTIES = new Set([
   'font-style',
   'font-size',
   'line-height',
+  'letter-spacing',
   'text-decoration',
   'text-align',
   'color',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { patchInlineStyle } from './tools.js';
+import { patchInlineStyle, patchJsxProps } from './tools.js';
 
 describe('patchInlineStyle', () => {
   describe('existing style={{}} block', () => {
@@ -56,3 +56,45 @@ describe('patchInlineStyle', () => {
     });
   });
 });
+
+describe('patchJsxProps', () => {
+  const scene = [
+    'export const Lamp = () => (',
+    '  <group',
+    '    position={[x, 0, 0]}',
+    '    rotation={[0, 0.4, 0]}',
+    '  >',
+    '    <mesh />',
+    '  </group>',
+    ');',
+  ].join('\n');
+
+  it('rewrites a literal prop in place and adds a missing one to the tag', () => {
+    const out = patchJsxProps(scene, 2, [
+      { property: 'rotation', oldValue: '[0, 0.4, 0]', newValue: '[0, 0.5236, 0]' },
+      { property: 'scale', oldValue: '1', newValue: '0.87' },
+    ]);
+    expect(out.unwritten).toEqual([]);
+    expect(out.linesChanged).toEqual([2, 4]);
+    expect(out.source.split('\n').slice(1, 5)).toEqual([
+      '  <group scale={0.87}',
+      '    position={[x, 0, 0]}',
+      '    rotation={[0, 0.5236, 0]}',
+      '  >',
+    ]);
+  });
+
+  it('leaves a prop that is set from an expression and refuses a value that is not numbers', () => {
+    const out = patchJsxProps(scene, 2, [
+      { property: 'position', oldValue: '', newValue: '[1, 0, 0]' },
+    ]);
+    expect(out.source).toBe(scene);
+    expect(out.unwritten).toEqual([
+      { property: 'position', reason: 'position on line 3 is set from [x, 0, 0] in code, not from numbers' },
+    ]);
+    expect(() =>
+      patchJsxProps(scene, 2, [{ property: 'scale', oldValue: '1', newValue: 'alert(1)' }])
+    ).toThrow('PATCH_CONFLICT');
+  });
+});
+

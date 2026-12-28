@@ -65,6 +65,7 @@ const PROPERTY_MAP: Record<string, PropertyMeta> = {
   'font-size': { prefix: 'text', scale: 'fontSize' },
   'font-weight': { prefix: 'font', scale: 'fontWeight' },
   'line-height': { prefix: 'leading', scale: 'lineHeight' },
+  'letter-spacing': { prefix: 'tracking', scale: 'arbitrary' },
 
   'border-radius': { prefix: 'rounded', scale: 'radius' },
   opacity: { prefix: 'opacity', scale: 'opacity' },

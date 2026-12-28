@@ -6,6 +6,7 @@ const RELEVANT_STYLE_PROPS = [
   'font-weight',
   'font-style',
   'line-height',
+  'letter-spacing',
   'text-align',
   'text-decoration',
   'color',

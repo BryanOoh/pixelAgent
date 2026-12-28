@@ -32,6 +32,7 @@ const STYLE_PROP_KEYS = [
   'font-weight',
   'font-style',
   'line-height',
+  'letter-spacing',
   'text-align',
   'text-decoration',
   'color',
@@ -100,6 +101,62 @@ function withoutStyleFrames(frames: HistoryFrame[]): HistoryFrame[] {
   return frames.flatMap((frame) => (frame.revert ? [{ inline: [], text: [], revert: frame.revert }] : []));
 }
 
+/** What a version that is not on the page needs to come back exactly as it was left. */
+/**
+ * Changes kept outside this hook that belong to a version as well, such as
+ * edits to three.js objects. Its functions read live state, so they can be
+ * called in the render that changed it.
+ */
+export interface VersionCompanion {
+  /** Takes the changes off the page and returns them. */
+  stash: () => unknown;
+  /** Puts stashed changes back on the page. */
+  show: (stashed: unknown) => void;
+  /** How many changes, in a stash or, without one, on the page. */
+  count: (stashed?: unknown) => number;
+  /** One line per change, like `summarize`. */
+  summary: (stashed?: unknown) => string[];
+}
+
+interface VersionStash {
+  pending: PendingByElement;
+  companion?: unknown;
+  undo: HistoryFrame[];
+  selected: Element | null;
+  inline: InlineStyleSnapshot[];
+  text: TextSnapshot[];
+  variables: InlineStyleSnapshot[];
+  putBack: () => void;
+}
+
+interface Version {
+  id: number;
+  /** Absent on the version that is on the page: its changes are the live pending ones. */
+  stash?: VersionStash;
+}
+
+function countPending(pending: PendingByElement): number {
+  let count = 0;
+  for (const stateMap of pending.values()) {
+    for (const changes of stateMap.values()) count += changes.length;
+  }
+  return count;
+}
+
+/** One line per change, newest first, to tell versions apart without showing them. */
+function summarize(pending: PendingByElement): string[] {
+  const lines: string[] = [];
+  for (const stateMap of pending.values()) {
+    for (const changes of stateMap.values()) {
+      for (const { property, newValue } of changes) {
+        const name = property === 'textContent' || property === 'value' ? 'text' : property;
+        lines.unshift(`${name} ${newValue}`);
+      }
+    }
+  }
+  return lines;
+}
+
 export interface EditPreviewApi {
   clearPreviews: () => void;
   revertPreviews: () => void;
@@ -109,7 +166,8 @@ export function useEditPreview(
   selectedElement: Element | null,
   targetScope: TargetScope,
   elementState: ElementState,
-  pinnedState: Exclude<ElementState, 'normal'> | null = null
+  pinnedState: Exclude<ElementState, 'normal'> | null = null,
+  companion?: { current: VersionCompanion | null }
 ) {
   const targetsRef = useRef<HTMLElement[]>([]);
   const touchedRef = useRef<Set<HTMLElement>>(new Set());
@@ -144,6 +202,12 @@ export function useEditPreview(
     setPendingState(next);
   }, []);
   const [canUndo, setCanUndo] = useState(false);
+  const [versions, setVersions] = useState<Version[]>([{ id: 1 }]);
+  const [activeVersion, setActiveVersion] = useState(1);
+  const [versionSwitch, setVersionSwitch] = useState(0);
+  const seenVersionSwitchRef = useRef(0);
+  const removedRef = useRef<{ version: Version; index: number } | null>(null);
+  const [removedVersion, setRemovedVersion] = useState<number | null>(null);
 
   useEffect(() => {
     const refit = () => {
@@ -384,6 +448,8 @@ export function useEditPreview(
       ctx !== null && ctx.element === selectedElement && ctx.state !== elementState;
     const elementChangedInNonNormal =
       ctx !== null && ctx.element !== selectedElement && elementState !== 'normal';
+    const versionSwitched = seenVersionSwitchRef.current !== versionSwitch;
+    seenVersionSwitchRef.current = versionSwitch;
     if (stateChanged || elementChangedInNonNormal) {
       const nextValues: Record<string, string> = { ...baseline, ...stateRules };
       for (const change of pendingForState) {
@@ -391,6 +457,15 @@ export function useEditPreview(
         nextValues[change.property] = change.newValue;
       }
       setValues(nextValues);
+    } else if (versionSwitched) {
+      const nextValues = getRelevantComputedStyles(selectedElement);
+      for (const change of pendingForState) {
+        if (change.property === 'textContent' || change.property === 'value') continue;
+        if (!change.newValue.includes('var(')) nextValues[change.property] = change.newValue;
+      }
+      setValues(nextValues);
+      const textInfo = getEditableTextInfo(selectedElement);
+      if (textInfo.kind !== 'none') setTextValue(textInfo.value);
     }
     lastStateContextRef.current = { element: selectedElement, state: elementState };
 
@@ -414,7 +489,7 @@ export function useEditPreview(
     // edits inline directly, so re-running this effect on every keystroke
     // would just flicker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elementState, selectedElement, targetScope]);
+  }, [elementState, selectedElement, targetScope, versionSwitch]);
 
   const upsertChange = useCallback(
     (property: string, oldValue: string, newValue: string) => {
@@ -606,14 +681,39 @@ export function useEditPreview(
     }
   }, [selectedElement]);
 
-  const revertPreviews = useCallback(() => {
-    restoreInlineStyles(variableInlineRef.current.splice(0).reverse());
-    restoreInlineStyles(initialInlineRef.current);
-    for (const snap of initialTextRef.current) restoreTextSnapshot(snap);
-    const current = (s: { element: HTMLElement }) => targetsRef.current.includes(s.element);
-    initialInlineRef.current = initialInlineRef.current.filter(current);
-    initialTextRef.current = initialTextRef.current.filter(current);
-  }, []);
+  /** Takes the previews off the page, except the changes in `keep`: those stay previewed and can still be reset. */
+  const revertPreviews = useCallback(
+    (keep: PendingByElement = new Map()) => {
+      const keptProperties = new Map<HTMLElement, string[]>();
+      for (const [element, states] of keep) {
+        const properties = [...states.values()].flat().map((change) => change.property);
+        for (const target of [element as HTMLElement, ...getPreviewTargets(element, targetScope)]) {
+          keptProperties.set(target, properties);
+        }
+      }
+      const keeps = (s: { element: HTMLElement }, property: string) =>
+        keptProperties.get(s.element)?.includes(property) ?? false;
+      const keptPreviews = [...keptProperties].flatMap(([element, properties]) =>
+        captureInlineStyles([element], properties)
+      );
+
+      restoreInlineStyles([...variableInlineRef.current].reverse());
+      restoreInlineStyles(initialInlineRef.current);
+      for (const snap of initialTextRef.current) {
+        if (!keeps(snap, snap.kind)) restoreTextSnapshot(snap);
+      }
+      restoreInlineStyles(keptPreviews);
+
+      const stays = (s: { element: HTMLElement }) =>
+        targetsRef.current.includes(s.element) || keptProperties.has(s.element);
+      variableInlineRef.current = variableInlineRef.current.filter((s) =>
+        Object.keys(s.properties).some((name) => keeps(s, name))
+      );
+      initialInlineRef.current = initialInlineRef.current.filter(stays);
+      initialTextRef.current = initialTextRef.current.filter(stays);
+    },
+    [targetScope]
+  );
 
   /** Takes every preview off the page without forgetting it; the returned function puts them back. */
   const peekOriginal = useCallback((): (() => void) => {
@@ -630,6 +730,111 @@ export function useEditPreview(
       restoreInlineStyles(variables);
       for (const snap of text) restoreTextSnapshot(snap);
     };
+  }, []);
+
+  /** Takes the version on the page off it, keeping what `showVersion` needs to bring it back. */
+  const stashVersion = (): VersionStash => {
+    if (selectedElement && elementState !== 'normal') {
+      const targets = targetsRef.current;
+      restoreInlineStyles(initialInlineRef.current.filter((s) => targets.includes(s.element)));
+      for (const change of pendingRef.current.get(selectedElement)?.get('normal') ?? []) {
+        if (change.property === 'textContent' || change.property === 'value') continue;
+        for (const el of targetsOf(change.property, selectedElement, targets)) {
+          el.style.setProperty(change.property, change.newValue);
+        }
+      }
+    }
+    const stash = {
+      pending: pendingRef.current,
+      companion: companion?.current?.stash(),
+      undo: undoStackRef.current,
+      selected: selectedElement,
+      inline: initialInlineRef.current,
+      text: initialTextRef.current,
+      variables: variableInlineRef.current,
+      putBack: peekOriginal(),
+    };
+    variableInlineRef.current = [];
+    return stash;
+  };
+
+  const showVersion = (id: number, stash: VersionStash) => {
+    const known = new Set(initialInlineRef.current.map((s) => s.element));
+    initialInlineRef.current = [
+      ...initialInlineRef.current,
+      ...stash.inline.filter((s) => !known.has(s.element)),
+    ];
+    const knownText = new Set(initialTextRef.current.map((s) => s.element));
+    initialTextRef.current = [
+      ...initialTextRef.current,
+      ...stash.text.filter((s) => !knownText.has(s.element)),
+    ];
+    variableInlineRef.current = stash.variables;
+    stash.putBack();
+    companion?.current?.show(stash.companion);
+    undoStackRef.current =
+      stash.selected === selectedElement ? stash.undo : withoutStyleFrames(stash.undo);
+    setCanUndo(undoStackRef.current.length > 0);
+    setPendingByElement(stash.pending);
+    setActiveVersion(id);
+    setVersionSwitch((n) => n + 1);
+  };
+
+  /** Freezes the changes so far as the current version and carries on in a copy of it. */
+  const addVersion = () => {
+    const stash = stashVersion();
+    stash.putBack();
+    companion?.current?.show(stash.companion);
+    variableInlineRef.current = [...stash.variables];
+    undoStackRef.current = [];
+    setCanUndo(false);
+    const id = versions[versions.length - 1].id + 1;
+    setVersions([...versions.map((v) => (v.id === activeVersion ? { id: v.id, stash } : v)), { id }]);
+    setActiveVersion(id);
+    removedRef.current = null;
+    setRemovedVersion(null);
+  };
+
+  const selectVersion = (id: number) => {
+    const next = versions.find((v) => v.id === id)?.stash;
+    if (!next) return;
+    const stash = stashVersion();
+    showVersion(id, next);
+    setVersions(
+      versions.map((v) => (v.id === activeVersion ? { id: v.id, stash } : v.id === id ? { id } : v))
+    );
+  };
+
+  const removeVersion = (id: number) => {
+    if (versions.length < 2) return;
+    const rest = versions.filter((v) => v.id !== id);
+    const index = versions.findIndex((v) => v.id === id);
+    setRemovedVersion(id);
+    if (id !== activeVersion) {
+      removedRef.current = { version: versions[index], index };
+      setVersions(rest);
+      return;
+    }
+    const next = versions[index - 1] ?? versions[index + 1];
+    removedRef.current = { version: { id, stash: stashVersion() }, index };
+    showVersion(next.id, next.stash!);
+    setVersions(rest.map((v) => (v.id === next.id ? { id: v.id } : v)));
+  };
+
+  /** Puts the last deleted version back in its place, without showing it. */
+  const restoreVersion = () => {
+    const removed = removedRef.current;
+    if (!removed) return;
+    setVersions([...versions.slice(0, removed.index), removed.version, ...versions.slice(removed.index)]);
+    removedRef.current = null;
+    setRemovedVersion(null);
+  };
+
+  const dropVersions = useCallback(() => {
+    setVersions([{ id: 1 }]);
+    setActiveVersion(1);
+    removedRef.current = null;
+    setRemovedVersion(null);
   }, []);
 
   const reset = useCallback(() => {
@@ -650,21 +855,19 @@ export function useEditPreview(
     undoStackRef.current = [];
     setCanUndo(false);
     setPendingByElement(new Map());
+    dropVersions();
     if (selectedElement) {
       setValues(getRelevantComputedStyles(selectedElement));
       const textInfo = getEditableTextInfo(selectedElement);
       if (textInfo.kind !== 'none') setTextValue(textInfo.value);
     }
-  }, [revertPreviews, selectedElement]);
+  }, [revertPreviews, selectedElement, dropVersions]);
 
   const currentPending = selectedElement
     ? (pendingByElement.get(selectedElement)?.get(elementState) ?? [])
     : [];
 
-  let totalPendingCount = 0;
-  for (const stateMap of pendingByElement.values()) {
-    for (const arr of stateMap.values()) totalPendingCount += arr.length;
-  }
+  const totalPendingCount = countPending(pendingByElement);
 
   const canReset =
     currentPending.length > 0 ||
@@ -674,9 +877,13 @@ export function useEditPreview(
         [...states.values()].some((list) => list.length > 0)
     );
 
-  const clearAllPending = useCallback(() => {
-    setPendingByElement(new Map());
-  }, []);
+  const clearAllPending = useCallback(
+    (keep: PendingByElement = new Map()) => {
+      setPendingByElement(keep);
+      dropVersions();
+    },
+    [dropVersions]
+  );
 
   return {
     values,
@@ -700,5 +907,21 @@ export function useEditPreview(
     clearPreviews,
     revertPreviews,
     peekOriginal,
+    versions: versions.map((v) => ({
+      id: v.id,
+      count:
+        (v.stash ? countPending(v.stash.pending) : totalPendingCount) +
+        (companion?.current?.count(v.stash?.companion) ?? 0),
+      summary: [
+        ...(companion?.current?.summary(v.stash?.companion) ?? []),
+        ...summarize(v.stash ? v.stash.pending : pendingByElement),
+      ],
+    })),
+    activeVersion,
+    addVersion,
+    selectVersion,
+    removeVersion,
+    removedVersion,
+    restoreVersion,
   };
 }

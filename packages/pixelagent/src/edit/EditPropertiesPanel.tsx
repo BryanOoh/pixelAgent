@@ -26,6 +26,8 @@ import {
   IconAlignJustify,
   IconAlignLeft,
   IconAlignRight,
+  IconLetterSpacing,
+  IconLineHeight,
   IconStrikethrough,
 } from './TypographyIcons';
 import {
@@ -144,6 +146,8 @@ export function EditPropertiesPanel({
 
   const fontWeight = values['font-weight'] ?? '';
   const fontStyle = values['font-style'] ?? 'normal';
+  // `normal` is the computed value for no tracking; as 0px the field can be scrubbed from it.
+  const letterSpacing = (values['letter-spacing'] ?? '').replace(/^normal$/, '0px');
   const textDecoration = values['text-decoration'] ?? 'none';
   const textAlign = normalizeTextAlign(values['text-align'] ?? 'left');
 
@@ -174,70 +178,72 @@ export function EditPropertiesPanel({
   return (
     <div className="pa-edit-sections" key={sectionsResetKey}>
       <EditSection title="Targeting" active={activeSection === 'targeting'}>
-        <label className="pa-prop-row pa-prop-row--compact">
-          <span className="pa-edit-field-label">Scope</span>
-          <select
-            className="pa-select"
-            value={targetScope}
-            onChange={(e) => onTargetScopeChange(e.target.value as TargetScope)}
-          >
-            <option value="this-instance">This instance</option>
-            <option value="all-instances" disabled={instanceCount <= 1}>
-              All ({instanceCount})
-            </option>
-          </select>
-        </label>
-        <label className="pa-prop-row pa-prop-row--compact">
-          <span className="pa-edit-field-label">State</span>
-          <select
-            className="pa-select"
-            value={elementState}
-            onChange={(e) => onElementStateChange(e.target.value as ElementState)}
-          >
-            <option value="normal">Normal</option>
-            <option value="hover">Hover</option>
-            <option value="focus">Focus</option>
-            <option value="active">Active</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </label>
-        <label className="pa-prop-row pa-prop-row--compact">
-          <span className="pa-edit-field-label">Width</span>
-          <select
-            className="pa-select"
-            value={onlyMedia ?? ''}
-            onChange={(e) => onOnlyMediaChange(e.target.value || undefined)}
-          >
-            <option value="">Every width</option>
-            <option value={mediaChoice}>
-              {mediaChoice
-                .replace(/^\((?:min-width:|width >=)\s*/, '≥ ')
-                .replace(/^\(max-width:\s*/, '≤ ')
-                .replace(/\)$/, '')}{' '}
-              only
-            </option>
-          </select>
-        </label>
+        <div className="pa-field-grid">
+          <label className="pa-field-stack">
+            <span className="pa-edit-field-label">Scope</span>
+            <select
+              className="pa-select"
+              value={targetScope}
+              onChange={(e) => onTargetScopeChange(e.target.value as TargetScope)}
+            >
+              <option value="this-instance">This instance</option>
+              <option value="all-instances" disabled={instanceCount <= 1}>
+                All ({instanceCount})
+              </option>
+            </select>
+          </label>
+          <label className="pa-field-stack">
+            <span className="pa-edit-field-label">State</span>
+            <select
+              className="pa-select"
+              value={elementState}
+              onChange={(e) => onElementStateChange(e.target.value as ElementState)}
+            >
+              <option value="normal">Normal</option>
+              <option value="hover">Hover</option>
+              <option value="focus">Focus</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </select>
+          </label>
+          <label className="pa-field-stack pa-field-wide">
+            <span className="pa-edit-field-label">Width</span>
+            <select
+              className="pa-select"
+              value={onlyMedia ?? ''}
+              onChange={(e) => onOnlyMediaChange(e.target.value || undefined)}
+            >
+              <option value="">Every width</option>
+              <option value={mediaChoice}>
+                {mediaChoice
+                  .replace(/^\((?:min-width:|width >=)\s*/, '≥ ')
+                  .replace(/^\(max-width:\s*/, '≤ ')
+                  .replace(/\)$/, '')}{' '}
+                only
+              </option>
+            </select>
+          </label>
+        </div>
         <details className="pa-targeting-advanced">
           <summary>
             Advanced
             {pinLabel ? <span> · pinned</span> : null}
             {writeVariant ? <span> · writes to a variant</span> : null}
           </summary>
-          <div className="pa-targeting-advanced-body">
-            <div className="pa-prop-row pa-prop-row--compact">
+          <div className="pa-targeting-advanced-body pa-field-grid">
+            <div className="pa-field-stack pa-field-wide">
               <span className="pa-edit-field-label">Pin</span>
               <button type="button" className="pa-motion-replay" onClick={onTogglePin}>
                 {pinLabel ? 'Unpin' : `Hold ${elementState === 'normal' ? 'hover' : elementState}`}
               </button>
             </div>
             {pinLabel ? (
-              <p className="pa-edit-inline-hint">
+              <p className="pa-edit-inline-hint pa-field-wide">
                 Holding {pinLabel}. Select what it reveals; Replay in Motion runs it again.
               </p>
             ) : null}
             {variants.map((variant) => (
-              <label key={variant.attr} className="pa-prop-row pa-prop-row--compact">
+              <label key={variant.attr} className="pa-field-stack">
                 <span className="pa-edit-field-label pa-targeting-variant-label" title={variant.attr}>
                   {variant.attr.replace(/^data-/, '')}
                 </span>
@@ -259,7 +265,7 @@ export function EditPropertiesPanel({
               </label>
             ))}
             {variants.some((v) => v.current) ? (
-              <label className="pa-prop-row pa-prop-row--compact">
+              <label className="pa-field-stack pa-field-wide">
                 <span className="pa-edit-field-label">Write to</span>
                 <select
                   className="pa-select"
@@ -278,7 +284,7 @@ export function EditPropertiesPanel({
               </label>
             ) : null}
             {writeVariant ? (
-              <p className="pa-edit-inline-hint">
+              <p className="pa-edit-inline-hint pa-field-wide">
                 Edits to stylesheet classes are written under this variant only.
               </p>
             ) : null}
@@ -319,127 +325,137 @@ export function EditPropertiesPanel({
           />
         }
       >
-        <FontFamilySelect
-          value={values['font-family'] ?? ''}
-          onChange={(v) => onPropertyChange('font-family', v)}
-        />
-
-        <div className="pa-prop-row pa-prop-row--compact">
-          <span className="pa-edit-field-label">Style</span>
-          <MultiSegmentedControl
-            ariaLabel="Text style"
-            options={[
-              {
-                id: 'bold',
-                title: 'Bold',
-                pressed: isBoldWeight(fontWeight),
-                content: <span className="pa-segmented-type pa-segmented-type--bold">B</span>,
-              },
-              {
-                id: 'italic',
-                title: 'Italic',
-                pressed: isItalicStyle(fontStyle),
-                content: <span className="pa-segmented-type pa-segmented-type--italic">I</span>,
-              },
-              {
-                id: 'underline',
-                title: 'Underline',
-                pressed: hasTextDecoration(textDecoration, 'underline'),
-                content: (
-                  <span className="pa-segmented-type pa-segmented-type--underline">U</span>
-                ),
-              },
-              {
-                id: 'strikethrough',
-                title: 'Strikethrough',
-                pressed: hasTextDecoration(textDecoration, 'line-through'),
-                content: <IconStrikethrough className="pa-segmented-icon" />,
-              },
-            ]}
-            onToggle={(id) => {
-              if (id === 'bold') onPropertyChange('font-weight', toggleBoldWeight(fontWeight));
-              else if (id === 'italic') onPropertyChange('font-style', toggleItalicStyle(fontStyle));
-              else if (id === 'underline') {
-                onPropertyChange(
-                  'text-decoration',
-                  toggleTextDecoration(textDecoration, 'underline')
-                );
-              } else if (id === 'strikethrough') {
-                onPropertyChange(
-                  'text-decoration',
-                  toggleTextDecoration(textDecoration, 'line-through')
-                );
-              }
-            }}
+        <div className="pa-field-grid">
+          <FontFamilySelect
+            value={values['font-family'] ?? ''}
+            onChange={(v) => onPropertyChange('font-family', v)}
           />
-        </div>
-
-        <div className="pa-prop-row pa-prop-row--compact">
-          <span className="pa-edit-field-label">Align</span>
-          <SegmentedControl<TextAlignValue>
-            ariaLabel="Text align"
-            value={textAlign}
-            onChange={(v) => onPropertyChange('text-align', v)}
-            options={[
-              {
-                value: 'left',
-                title: 'Align left',
-                content: <IconAlignLeft className="pa-segmented-icon" />,
-              },
-              {
-                value: 'center',
-                title: 'Align center',
-                content: <IconAlignCenter className="pa-segmented-icon" />,
-              },
-              {
-                value: 'right',
-                title: 'Align right',
-                content: <IconAlignRight className="pa-segmented-icon" />,
-              },
-              {
-                value: 'justify',
-                title: 'Justify',
-                content: <IconAlignJustify className="pa-segmented-icon" />,
-              },
-            ]}
-          />
-        </div>
-
-        <div className="pa-edit-split-fields">
           <PropertyField
-            compact
+            property="font-weight"
+            label="Weight"
+            value={fontWeight}
+            onChange={(v) => onPropertyChange('font-weight', v)}
+          />
+          <PropertyField
             property="font-size"
             label="Size"
             value={values['font-size'] ?? ''}
             onChange={(v) => onPropertyChange('font-size', v)}
           />
           <PropertyField
-            compact
             property="line-height"
-            label="Line"
+            label="Line height"
+            icon={<IconLineHeight />}
             value={values['line-height'] ?? ''}
             onChange={(v) => onPropertyChange('line-height', v)}
           />
-        </div>
-        <ColorField
-          label="Color"
-          value={values.color ?? ''}
-          onChange={(v) => onPropertyChange('color', v)}
-          labelAction={
-            <ColorTokenPopover
-              title="Text color"
-              presets={colorPresets}
-              value={values.color ?? ''}
-              onApply={(v) => onPropertyChange('color', v)}
+          <PropertyField
+            property="letter-spacing"
+            label="Letter spacing"
+            icon={<IconLetterSpacing />}
+            value={letterSpacing}
+            onChange={(v) => onPropertyChange('letter-spacing', v)}
+          />
+          <div className="pa-field-stack">
+            <span className="pa-edit-field-label">Alignment</span>
+            <SegmentedControl<TextAlignValue>
+              ariaLabel="Text align"
+              value={textAlign}
+              onChange={(v) => onPropertyChange('text-align', v)}
+              options={[
+                {
+                  value: 'left',
+                  title: 'Align left',
+                  content: <IconAlignLeft className="pa-segmented-icon" />,
+                },
+                {
+                  value: 'center',
+                  title: 'Align center',
+                  content: <IconAlignCenter className="pa-segmented-icon" />,
+                },
+                {
+                  value: 'right',
+                  title: 'Align right',
+                  content: <IconAlignRight className="pa-segmented-icon" />,
+                },
+                {
+                  value: 'justify',
+                  title: 'Justify',
+                  content: <IconAlignJustify className="pa-segmented-icon" />,
+                },
+              ]}
             />
-          }
-        />
+          </div>
+          <div className="pa-field-stack">
+            <span className="pa-edit-field-label">Style</span>
+            <MultiSegmentedControl
+              ariaLabel="Text style"
+              options={[
+                {
+                  id: 'bold',
+                  title: 'Bold',
+                  pressed: isBoldWeight(fontWeight),
+                  content: <span className="pa-segmented-type pa-segmented-type--bold">B</span>,
+                },
+                {
+                  id: 'italic',
+                  title: 'Italic',
+                  pressed: isItalicStyle(fontStyle),
+                  content: <span className="pa-segmented-type pa-segmented-type--italic">I</span>,
+                },
+                {
+                  id: 'underline',
+                  title: 'Underline',
+                  pressed: hasTextDecoration(textDecoration, 'underline'),
+                  content: (
+                    <span className="pa-segmented-type pa-segmented-type--underline">U</span>
+                  ),
+                },
+                {
+                  id: 'strikethrough',
+                  title: 'Strikethrough',
+                  pressed: hasTextDecoration(textDecoration, 'line-through'),
+                  content: <IconStrikethrough className="pa-segmented-icon" />,
+                },
+              ]}
+              onToggle={(id) => {
+                if (id === 'bold') onPropertyChange('font-weight', toggleBoldWeight(fontWeight));
+                else if (id === 'italic') onPropertyChange('font-style', toggleItalicStyle(fontStyle));
+                else if (id === 'underline') {
+                  onPropertyChange(
+                    'text-decoration',
+                    toggleTextDecoration(textDecoration, 'underline')
+                  );
+                } else if (id === 'strikethrough') {
+                  onPropertyChange(
+                    'text-decoration',
+                    toggleTextDecoration(textDecoration, 'line-through')
+                  );
+                }
+              }}
+            />
+          </div>
+          <div className="pa-field-wide">
+            <ColorField
+              label="Color"
+              value={values.color ?? ''}
+              onChange={(v) => onPropertyChange('color', v)}
+              labelAction={
+                <ColorTokenPopover
+                  title="Text color"
+                  presets={colorPresets}
+                  value={values.color ?? ''}
+                  onApply={(v) => onPropertyChange('color', v)}
+                />
+              }
+            />
+          </div>
+        </div>
       </EditSection>
 
       <EditSection title="Layout" active={activeSection === 'layout'}>
-        <div className="pa-edit-split-fields">
+        <div className="pa-field-grid">
           <PropertyField
-            compact
             property="width"
             label="Width"
             disabled={!!sizeHint}
@@ -447,119 +463,118 @@ export function EditPropertiesPanel({
             onChange={(v) => onPropertyChange('width', v)}
           />
           <PropertyField
-            compact
             property="height"
             label="Height"
             disabled={!!sizeHint}
             value={values.height ?? ''}
             onChange={(v) => onPropertyChange('height', v)}
           />
+          {sizeHint ? <p className="pa-edit-inline-hint pa-field-wide">{sizeHint}</p> : null}
+          <SpacingField
+            property="padding"
+            label="Padding"
+            value={values.padding ?? ''}
+            onChange={(v) => onPropertyChange('padding', v)}
+          />
+          <SpacingField
+            property="margin"
+            label="Margin"
+            value={values.margin ?? ''}
+            onChange={(v) => onPropertyChange('margin', v)}
+          />
+          {showDisplay && (
+            <label className="pa-field-stack">
+              <span className="pa-edit-field-label">Display</span>
+              <select
+                className="pa-select"
+                value={displayValue}
+                onChange={(e) => onPropertyChange('display', e.target.value)}
+              >
+                {displayOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {showGap && (
+          <PropertyField
+              property="gap"
+              label="Gap"
+              value={gapValue}
+              onChange={(v) => onPropertyChange('gap', v)}
+            />
+          )}
         </div>
-        {sizeHint ? <p className="pa-edit-inline-hint">{sizeHint}</p> : null}
-        <SpacingField
-          property="padding"
-          label="Padding"
-          value={values.padding ?? ''}
-          onChange={(v) => onPropertyChange('padding', v)}
-        />
-        <SpacingField
-          property="margin"
-          label="Margin"
-          value={values.margin ?? ''}
-          onChange={(v) => onPropertyChange('margin', v)}
-        />
-        {showDisplay && (
-          <label className="pa-prop-row pa-prop-row--compact">
-            <span className="pa-edit-field-label">Display</span>
+      </EditSection>
+
+      <EditSection title="Fill" active={activeSection === 'fill'}>
+        <div className="pa-field-grid">
+          <ColorField
+            label="Color"
+            value={values['background-color'] ?? ''}
+            onChange={(v) => onPropertyChange('background-color', v)}
+            labelAction={
+              <ColorTokenPopover
+                title="Fill color"
+                presets={colorPresets}
+                value={values['background-color'] ?? ''}
+                onApply={(v) => onPropertyChange('background-color', v)}
+              />
+            }
+          />
+          <PropertyField
+            property="opacity"
+            label="Opacity"
+            value={values.opacity ?? ''}
+            onChange={(v) => onPropertyChange('opacity', v)}
+          />
+        </div>
+      </EditSection>
+
+      <EditSection title="Border" active={activeSection === 'border'}>
+        <div className="pa-field-grid">
+          <label className="pa-field-stack">
+            <span className="pa-edit-field-label">Style</span>
             <select
               className="pa-select"
-              value={displayValue}
-              onChange={(e) => onPropertyChange('display', e.target.value)}
+              value={borderStyle}
+              onChange={(e) => onPropertyChange('border-style', e.target.value)}
             >
-              {displayOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
+              {borderStyleOptions.map((style) => (
+                <option key={style} value={style}>
+                  {style}
                 </option>
               ))}
             </select>
           </label>
-        )}
-        {showGap && (
           <PropertyField
-            compact
-            property="gap"
-            label="Gap"
-            value={gapValue}
-            onChange={(v) => onPropertyChange('gap', v)}
+            property="border-width"
+            label="Width"
+            value={values['border-width'] ?? ''}
+            onChange={(v) => onPropertyChange('border-width', v)}
           />
-        )}
-      </EditSection>
-
-      <EditSection title="Fill" active={activeSection === 'fill'}>
-        <ColorField
-          label="Color"
-          value={values['background-color'] ?? ''}
-          onChange={(v) => onPropertyChange('background-color', v)}
-          labelAction={
-            <ColorTokenPopover
-              title="Fill color"
-              presets={colorPresets}
-              value={values['background-color'] ?? ''}
-              onApply={(v) => onPropertyChange('background-color', v)}
-            />
-          }
-        />
-        <PropertyField
-          compact
-          property="opacity"
-          label="Opacity"
-          value={values.opacity ?? ''}
-          onChange={(v) => onPropertyChange('opacity', v)}
-        />
-      </EditSection>
-
-      <EditSection title="Border" active={activeSection === 'border'}>
-        <label className="pa-prop-row pa-prop-row--compact">
-          <span className="pa-edit-field-label">Style</span>
-          <select
-            className="pa-select"
-            value={borderStyle}
-            onChange={(e) => onPropertyChange('border-style', e.target.value)}
-          >
-            {borderStyleOptions.map((style) => (
-              <option key={style} value={style}>
-                {style}
-              </option>
-            ))}
-          </select>
-        </label>
-        <PropertyField
-          compact
-          property="border-width"
-          label="Width"
-          value={values['border-width'] ?? ''}
-          onChange={(v) => onPropertyChange('border-width', v)}
-        />
-        <ColorField
-          label="Color"
-          value={values['border-color'] ?? ''}
-          onChange={(v) => onPropertyChange('border-color', v)}
-          labelAction={
-            <ColorTokenPopover
-              title="Border color"
-              presets={colorPresets}
-              value={values['border-color'] ?? ''}
-              onApply={(v) => onPropertyChange('border-color', v)}
-            />
-          }
-        />
-        <PropertyField
-          compact
-          property="border-radius"
-          label="Radius"
-          value={values['border-radius'] ?? ''}
-          onChange={(v) => onPropertyChange('border-radius', v)}
-        />
+          <ColorField
+            label="Color"
+            value={values['border-color'] ?? ''}
+            onChange={(v) => onPropertyChange('border-color', v)}
+            labelAction={
+              <ColorTokenPopover
+                title="Border color"
+                presets={colorPresets}
+                value={values['border-color'] ?? ''}
+                onApply={(v) => onPropertyChange('border-color', v)}
+              />
+            }
+          />
+          <PropertyField
+            property="border-radius"
+            label="Radius"
+            value={values['border-radius'] ?? ''}
+            onChange={(v) => onPropertyChange('border-radius', v)}
+          />
+        </div>
       </EditSection>
 
       {activeSection === 'motion' ? (

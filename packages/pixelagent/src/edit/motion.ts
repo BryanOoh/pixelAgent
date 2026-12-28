@@ -46,6 +46,59 @@ export function formatEasing(points: [number, number, number, number]): string {
   return `cubic-bezier(${inside(x1)}, ${y1}, ${inside(x2)}, ${y2})`;
 }
 
+export const SPRING_DEFAULT_BOUNCE = 0.2;
+export const SPRING_MAX_BOUNCE = 0.6;
+const SPRING_STOPS = 20;
+const SPRING_SETTLED = 0.005;
+
+function springAt(bounce: number, t: number): number {
+  const damping = 1 - bounce;
+  if (damping >= 1) return 1 - (1 + t) * Math.exp(-t);
+  const swing = Math.sqrt(1 - damping * damping);
+  return 1 - Math.exp(-damping * t) * (Math.cos(swing * t) + (damping / swing) * Math.sin(swing * t));
+}
+
+const springCache = new Map<number, string>();
+
+/**
+ * A spring as `linear()` stops, timed to come to rest as the duration ends, so
+ * its shape depends on bounce alone (0 is critically damped). Evenly spaced
+ * stops, two decimals: at most 0.04 off the real curve at the largest bounce.
+ */
+export function springEasing(bounce: number): string {
+  const key = Math.round(Math.min(SPRING_MAX_BOUNCE, Math.max(0, bounce)) * 100);
+  const cached = springCache.get(key);
+  if (cached) return cached;
+  let rest = 0;
+  for (let t = 0; t < 60; t += 0.02) {
+    if (Math.abs(1 - springAt(key / 100, t)) > SPRING_SETTLED) rest = t + 0.02;
+  }
+  const stops = Array.from({ length: SPRING_STOPS }, (_, i) =>
+    i === SPRING_STOPS - 1 ? 1 : Math.round(springAt(key / 100, (rest * i) / (SPRING_STOPS - 1)) * 100) / 100
+  );
+  const easing = `linear(${stops.join(', ')})`;
+  springCache.set(key, easing);
+  return easing;
+}
+
+/** The output values of a `linear()` easing; null for anything else. */
+export function linearStops(easing: string): number[] | null {
+  const match = easing.trim().match(/^linear\((.+)\)$/);
+  // Note: stop positions (`0.5 30%`) are dropped, so uneven stops draw evenly; read them if hand-written linear() matters.
+  const stops = match ? match[1].split(',').map((stop) => parseFloat(stop)) : [];
+  return stops.length > 1 && stops.every(Number.isFinite) ? stops : null;
+}
+
+/** The bounce of an easing written by `springEasing`, also as the browser reads it back; null for any other. */
+export function springBounce(easing: string): number | null {
+  const stops = linearStops(easing)?.join(', ');
+  if (!stops) return null;
+  for (let step = 0; step <= SPRING_MAX_BOUNCE * 100; step++) {
+    if (springEasing(step / 100) === `linear(${stops})`) return step / 100;
+  }
+  return null;
+}
+
 export function isMotionProperty(property: string): boolean {
   return (MOTION_PROPERTIES as readonly string[]).includes(property);
 }

@@ -137,6 +137,20 @@ describe('patchGlobalCssFile — pseudo-state', () => {
   });
 });
 
+describe('patchGlobalCssFile — several classes', () => {
+  it('patches the rule of an earlier class when the last class has no rule of its own', async () => {
+    const css = '.logo {\n  height: 6em;\n}\n\n.logo.react:hover {\n  filter: none;\n}\n';
+    await writeCss(css);
+
+    const res = await patchGlobalCssFile(dir, 'a:nth-of-type(2) > img.logo.react', [
+      change('height', '6em', '8em'),
+    ]);
+
+    expect(res?.warnings).toEqual([]);
+    expect(await readCss()).toBe(css.replace('height: 6em', 'height: 8em'));
+  });
+});
+
 describe('patchCssRulesBySelector', () => {
   it('rewrites a variable in the rule that defines it', async () => {
     await writeCss(':root {\n  --gap: 8px;\n}\n\n[data-theme=dark] {\n  --gap: 4px;\n}\n');

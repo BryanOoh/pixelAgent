@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { expect, it } from 'vitest';
 import { getSourceTagName } from './dom.js';
-import { formatHandoff } from './handoff.js';
+import { formatHandoff, formatUnwritten } from './handoff.js';
 import type { Handoff } from './types.js';
 
 const base: Handoff = {
@@ -132,4 +132,32 @@ it('reads the tag of the element that owns the source attribute', () => {
     '<button data-pa-src="a.tsx:3"><span id="in">x</span></button><em id="bare">y</em>';
   expect(getSourceTagName(document.getElementById('in')!)).toBe('button');
   expect(getSourceTagName(document.getElementById('bare')!)).toBe('em');
+});
+
+it('lists only the unwritten changes with their reason and no file contents', () => {
+  const md = formatUnwritten([
+    {
+      ...base.edits[0],
+      container: '(min-width: 560px)',
+      changes: [
+        {
+          property: 'grid-column',
+          oldValue: 'span 2',
+          newValue: 'span 3',
+          reason: 'No Tailwind variant for this container query',
+        },
+      ],
+    },
+  ]);
+  expect(md).toBe(
+    [
+      '# PixelAgent — 1 change not written to source',
+      '',
+      'Make these changes in the source.',
+      '',
+      '1. `button.hero-cta` @container (min-width: 560px) — components/Hero.tsx:42',
+      '   - grid-column: span 2 → span 3',
+      '     Not written: No Tailwind variant for this container query',
+    ].join('\n')
+  );
 });

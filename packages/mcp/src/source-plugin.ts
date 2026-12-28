@@ -13,6 +13,12 @@ const traverse: typeof _traverse = (_traverse as any).default ?? _traverse;
 const generate: typeof _generate = (_generate as any).default ?? _generate;
 
 export const PIXELAGENT_SOURCE_ATTR = 'data-pa-src';
+/**
+ * Source stamp for react-three-fiber objects, as `tag@file:line`. A plain prop,
+ * because R3F reads a dashed prop as a path into the object and throws when
+ * the path is missing.
+ */
+export const THREE_SOURCE_PROP = 'paSrc';
 export const PIXELAGENT_COMMIT_META = 'pixelagent-commit';
 
 export interface PixelagentSourcePluginOptions {
@@ -109,12 +115,21 @@ export function pixelagentSourcePlugin(
         JSXOpeningElement(path) {
           const node = path.node;
           // Note: a component of the user's own that spreads its props onto
-          // a three.js object still gets the attribute; stamp three.js objects
-          // with a prop of their own when 3D picking is built.
+          // a three.js object still gets the DOM attribute, and a lowercase tag
+          // that is neither DOM nor three.js gets the three.js prop.
+          const name = node.name;
+          const isFragment =
+            (t.isJSXIdentifier(name) && name.name === 'Fragment') ||
+            (t.isJSXMemberExpression(name) && name.property.name === 'Fragment');
+          if (isFragment) return;
+          let attrName = PIXELAGENT_SOURCE_ATTR;
           if (t.isJSXIdentifier(node.name)) {
             const tag = node.name.name;
-            const isDomTag = DOM_TAGS.has(tag) || tag.includes('-');
-            if (/^[a-z]/.test(tag) ? !isDomTag : threeComponents.has(tag)) return;
+            if (!/^[a-z]/.test(tag)) {
+              if (threeComponents.has(tag)) return;
+            } else if (!DOM_TAGS.has(tag) && !tag.includes('-')) {
+              attrName = THREE_SOURCE_PROP;
+            }
           }
           // Skip <></> fragments (parser yields JSXFragment, not JSXOpeningElement,
           // but defensive guard for unusual names).
@@ -127,17 +142,21 @@ export function pixelagentSourcePlugin(
             (attr) =>
               t.isJSXAttribute(attr) &&
               t.isJSXIdentifier(attr.name) &&
-              attr.name.name === PIXELAGENT_SOURCE_ATTR
+              attr.name.name === attrName
           );
           if (hasOurAttr) return;
 
           const line = node.loc?.start.line;
           if (typeof line !== 'number') return;
 
-          const value = `${relPath}:${line}`;
+          const location = `${relPath}:${line}`;
+          const value =
+            attrName === THREE_SOURCE_PROP && t.isJSXIdentifier(node.name)
+              ? `${node.name.name}@${location}`
+              : location;
           node.attributes.push(
             t.jsxAttribute(
-              t.jsxIdentifier(PIXELAGENT_SOURCE_ATTR),
+              t.jsxIdentifier(attrName),
               t.stringLiteral(value)
             )
           );

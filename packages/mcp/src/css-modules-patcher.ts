@@ -8,11 +8,12 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
-import type { StyleChange } from '@pixelagent/shared';
+import type { StyleChange, UnwrittenChange } from '@pixelagent/shared';
 import { assertWithinProject } from './path-utils.js';
 import {
   applyChangeToRuleBody,
   computeChangedLines,
+  failAll,
   findCssRule,
   findCssRuleInMedia,
   insertStateRule,
@@ -23,6 +24,7 @@ export interface CssModulePatchResult {
   patchedFile: string;
   linesChanged: number[];
   warnings: string[];
+  unwritten: UnwrittenChange[];
 }
 
 export async function patchCssModulesFile(
@@ -37,9 +39,7 @@ export async function patchCssModulesFile(
     return {
       patchedFile: relative(projectRoot, sourceFilePath),
       linesChanged: [],
-      warnings: [
-        `STYLING_AMBIGUOUS: No styles.X reference found on source line`,
-      ],
+      ...failAll(changes, `STYLING_AMBIGUOUS: No styles.X reference found on source line`),
     };
   }
 
@@ -49,9 +49,10 @@ export async function patchCssModulesFile(
     return {
       patchedFile: relative(projectRoot, sourceFilePath),
       linesChanged: [],
-      warnings: [
-        `SOURCE_NOT_FOUND: No .module.css import in ${relative(projectRoot, sourceFilePath)}`,
-      ],
+      ...failAll(
+        changes,
+        `SOURCE_NOT_FOUND: No .module.css import in ${relative(projectRoot, sourceFilePath)}`
+      ),
     };
   }
 
@@ -65,7 +66,7 @@ export async function patchCssModulesFile(
     return {
       patchedFile: relative(projectRoot, cssAbsPath),
       linesChanged: [],
-      warnings: [`SOURCE_NOT_FOUND: Cannot read ${importPath}`],
+      ...failAll(changes, `SOURCE_NOT_FOUND: Cannot read ${importPath}`),
     };
   }
 
@@ -78,6 +79,7 @@ export async function patchCssModulesFile(
 
   if (rule) {
     const warnings: string[] = [];
+    const unwritten: UnwrittenChange[] = [];
     let newBody = rule.body;
 
     for (const change of changes) {
@@ -86,6 +88,7 @@ export async function patchCssModulesFile(
         newBody = updated.body;
       } else if (updated.warning) {
         warnings.push(updated.warning);
+        unwritten.push({ property: change.property, reason: updated.warning });
       }
     }
 
@@ -93,7 +96,7 @@ export async function patchCssModulesFile(
       cssContent.slice(0, rule.start) + newBody + cssContent.slice(rule.end);
 
     if (newContent === cssContent) {
-      return { patchedFile: relative(projectRoot, cssAbsPath), linesChanged: [], warnings };
+      return { patchedFile: relative(projectRoot, cssAbsPath), linesChanged: [], warnings, unwritten };
     }
 
     await writeFile(cssAbsPath, newContent, 'utf-8');
@@ -101,6 +104,7 @@ export async function patchCssModulesFile(
       patchedFile: relative(projectRoot, cssAbsPath),
       linesChanged: computeChangedLines(cssContent, newContent),
       warnings,
+      unwritten,
     };
   }
 
@@ -113,13 +117,14 @@ export async function patchCssModulesFile(
       patchedFile: relative(projectRoot, cssAbsPath),
       linesChanged: computeChangedLines(cssContent, newContent),
       warnings: [],
+      unwritten: [],
     };
   }
 
   return {
     patchedFile: relative(projectRoot, cssAbsPath),
     linesChanged: [],
-    warnings: [`SOURCE_NOT_FOUND: No .${ruleKey} rule in ${importPath}`],
+    ...failAll(changes, `SOURCE_NOT_FOUND: No .${ruleKey} rule in ${importPath}`),
   };
 }
 

@@ -1,5 +1,6 @@
 import type { ElementState, StyleChange } from '@pixelagent/shared';
 import { parseCssColor } from './colorModel.js';
+import { isMotionProperty, linearStops, parseTime, splitList } from './motion.js';
 
 export interface VerifyEdit {
   elementSelector: string;
@@ -120,6 +121,15 @@ export function compareStyleValue(
     status: 'not-checked',
     reason: `cannot compare ${value} for ${property}`,
   });
+
+  if (isMotionProperty(property)) {
+    // Times compare in ms and linear() by its stops: the browser reads 300ms back as 0.3s and adds a position to every stop.
+    const read = (list: string) =>
+      splitList(list)
+        .map((item) => parseTime(item) ?? linearStops(item)?.join() ?? item.replace(/\s+/g, ''))
+        .join();
+    return read(asked) === read(actual) ? { status: 'matched' } : mismatched;
+  }
 
   if (property === 'font-family') {
     return firstFamily(asked) === firstFamily(actual) ? { status: 'matched' } : mismatched;

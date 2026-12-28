@@ -305,6 +305,34 @@ describe('useEditPreview — several elements', () => {
     expect(b.style.fontSize).toBe('12px');
   });
 
+  it('after a partial Apply keeps the unwritten change previewed, pending and resettable', () => {
+    const a = document.createElement('p');
+    const b = document.createElement('h2');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateProperty('color', 'red'));
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '30px'));
+
+    const keep = new Map([
+      [a as Element, new Map([['normal' as const, [{ property: 'color', oldValue: '', newValue: 'red' }]]])],
+    ]);
+    act(() => {
+      result.current.revertPreviews(keep);
+      result.current.clearAllPending(keep);
+    });
+
+    expect(a.style.color).toBe('red');
+    expect(a.style.fontSize).toBe('');
+    expect(b.style.fontSize).toBe('');
+    expect(result.current.totalPendingCount).toBe(1);
+
+    act(() => result.current.reset());
+    expect(a.style.color).toBe('');
+  });
+
   it('keeps the original value as oldValue when an edited element is selected again', () => {
     const a = document.createElement('p');
     a.textContent = 'First';
@@ -361,5 +389,99 @@ describe('useEditPreview — several elements', () => {
     rerender({ el: a, scope: 'this-instance', state: 'normal' });
     expect(a.style.cursor).toBe('');
     expect(a.style.fontSize).toBe('22px');
+  });
+});
+
+describe('useEditPreview — versions', () => {
+  it('keeps each version’s edits apart and puts the selected one on the page', () => {
+    const a = document.createElement('button');
+    const b = document.createElement('p');
+    b.textContent = 'Before';
+    document.body.append(a, b);
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.addVersion());
+    expect(result.current.versions).toEqual([
+      { id: 1, count: 1, summary: ['font-size 22px'] },
+      { id: 2, count: 1, summary: ['font-size 22px'] },
+    ]);
+    expect(result.current.activeVersion).toBe(2);
+    expect(a.style.fontSize).toBe('22px');
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => result.current.updateProperty('font-size', '30px'));
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('color', 'red'));
+    act(() => result.current.updateText('After'));
+    expect(result.current.versions[1]).toMatchObject({
+      count: 3,
+      summary: ['text After', 'color red', 'font-size 30px'],
+    });
+
+    act(() => result.current.selectVersion(1));
+    expect([a.style.fontSize, b.style.color, b.textContent]).toEqual(['22px', '', 'Before']);
+    expect(result.current.totalPendingCount).toBe(1);
+    expect(result.current.pendingByElement.get(a)?.get('normal')).toMatchObject([
+      { property: 'font-size', newValue: '22px' },
+    ]);
+    expect(result.current.pendingByElement.has(b)).toBe(false);
+
+    act(() => result.current.selectVersion(2));
+    expect([a.style.fontSize, b.style.color, b.textContent]).toEqual(['30px', 'red', 'After']);
+    expect(result.current.values.color).toBe('red');
+
+    act(() => result.current.reset());
+    expect([a.style.fontSize, b.style.color, b.textContent]).toEqual(['', '', 'Before']);
+    expect(result.current.versions).toEqual([
+      { id: 1, count: 1, summary: ['font-size 22px'] },
+      { id: 2, count: 0, summary: [] },
+    ]);
+
+    act(() => result.current.selectVersion(1));
+    expect(a.style.fontSize).toBe('22px');
+  });
+
+  it('undoes inside the selected version only, and deletes any version but the last', () => {
+    const el = document.createElement('button');
+    document.body.append(el);
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.addVersion());
+    act(() => result.current.updateProperty('font-size', '30px'));
+    act(() => result.current.addVersion());
+    act(() => result.current.updateProperty('font-size', '40px'));
+
+    act(() => result.current.selectVersion(1));
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('');
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => result.current.removeVersion(2));
+    expect(result.current.versions.map((v) => v.id)).toEqual([1, 3]);
+    expect(result.current.removedVersion).toBe(2);
+    expect(el.style.fontSize).toBe('');
+
+    act(() => result.current.restoreVersion());
+    expect(result.current.versions.map((v) => v.id)).toEqual([1, 2, 3]);
+    expect(result.current.removedVersion).toBeNull();
+    act(() => result.current.selectVersion(2));
+    expect(el.style.fontSize).toBe('30px');
+    act(() => result.current.removeVersion(2));
+    act(() => result.current.restoreVersion());
+    act(() => result.current.selectVersion(2));
+    expect(el.style.fontSize).toBe('30px');
+    act(() => result.current.removeVersion(2));
+    act(() => result.current.selectVersion(1));
+
+    act(() => result.current.removeVersion(1));
+    expect(result.current.versions).toEqual([{ id: 3, count: 1, summary: ['font-size 40px'] }]);
+    expect(result.current.activeVersion).toBe(3);
+    expect(el.style.fontSize).toBe('40px');
+
+    act(() => result.current.removeVersion(3));
+    expect(result.current.versions).toHaveLength(1);
+    expect(el.style.fontSize).toBe('40px');
   });
 });

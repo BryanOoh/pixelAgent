@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AnnotateCaptureMode,
   ApplyPayload,
+  HandoffEdit,
   ApplyVisualDiffResult,
   ElementState,
   HostTheme,
@@ -11,6 +12,7 @@ import type {
 import {
   changesByScope,
   copyToClipboard,
+  formatUnwritten,
   getApplyStylingSystem,
   splitByMedia,
   formatAllAnnotations,
@@ -25,7 +27,8 @@ import {
 import { buildHandoff } from './edit/buildHandoff';
 import { EditPanel, type EditToolbarApi } from './edit/EditPanel';
 import type { PendingReorder } from './edit/reorder';
-import { submitApply } from './edit/submitApply';
+import { applyStatus, submitApply, summarizeApply, type ApplyAttempt } from './edit/submitApply';
+import { ApplyReportPanel, type ApplyReport } from './edit/ApplyReportPanel';
 import { useVerifyPastedHandoff, type HandoffVerdict } from './edit/useVerifyPastedHandoff';
 import { summarizeChecks, verifyAfterApply, type VerifyEdit } from './edit/verifyApply';
 import { AnnotationPopover } from './annotate/AnnotationPopover';
@@ -254,6 +257,7 @@ export function PixelAgent({
   const [onlyMedia, setOnlyMedia] = useState<string>();
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copyStatusDetail, setCopyStatusDetail] = useState<string | null>(null);
+  const [applyReport, setApplyReport] = useState<ApplyReport | null>(null);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [copyAllFrom, setCopyAllFrom] = useState<'toolbar' | 'session' | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -474,9 +478,17 @@ export function PixelAgent({
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
       from?: 'toolbar' | 'session',
-      reorders?: PendingReorder[]
+      reorders?: PendingReorder[],
+      objects?: HandoffEdit[]
     ) => {
-      const bundle = buildHandoff(pendingByElement, annotations, targetScope, reorders, onlyMedia);
+      const bundle = buildHandoff(
+        pendingByElement,
+        annotations,
+        targetScope,
+        reorders,
+        onlyMedia,
+        objects
+      );
       if (!bundle) return;
       await copyText(
         formatHandoff(bundle),
@@ -522,10 +534,17 @@ export function PixelAgent({
   const handleApply = useCallback(
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
-      reorders: PendingReorder[]
-    ): Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }> => {
+      reorders: PendingReorder[],
+      objects: HandoffEdit[] = []
+    ): Promise<{
+      applied: boolean;
+      skipRevert?: boolean;
+      afterRevert?: () => void;
+      unwritten?: Map<Element, Map<ElementState, ApplyPayload['changes']>>;
+      unwrittenObjects?: ApplyPayload[];
+    }> => {
       if (handoff) {
-        await copyHandoff(pendingByElement, undefined, reorders);
+        await copyHandoff(pendingByElement, undefined, reorders, objects);
         return { applied: false };
       }
 
@@ -535,7 +554,7 @@ export function PixelAgent({
           if (changes.length > 0) entries.push([element, state, changes]);
         }
       }
-      if (entries.length === 0) return { applied: false };
+      if (entries.length === 0 && objects.length === 0) return { applied: false };
 
       if (runtimeStateStyles) {
         // Demo mode: commit non-normal edits via a managed <style> tag and
@@ -561,18 +580,14 @@ export function PixelAgent({
       }
 
       const effectiveEndpoint = applyEndpoint ?? autoEndpoint ?? undefined;
-      const results = [];
+      const attempts: ApplyAttempt[] = [];
+      const unwrittenByElement = new Map<Element, Map<ElementState, ApplyPayload['changes']>>();
       const applied: VerifyEdit[] = [];
       for (const [element, state, changes] of entries) {
         const source = readReactSource(element);
         for (const scoped of changesByScope(changes, targetScope)) {
           const elementSelector = getScopeSelector(element, scoped.scope);
-          applied.push({
-            elementSelector,
-            state,
-            changes: scoped.changes,
-            elements: getPreviewTargets(element, scoped.scope),
-          });
+          const scopedAttempts: ApplyAttempt[] = [];
           for (const group of splitByMedia(element, state, scoped.changes, onlyMedia)) {
             const payload: ApplyPayload = {
               schemaVersion: 1,
@@ -584,27 +599,63 @@ export function PixelAgent({
               stylingSystem: getApplyStylingSystem(element, scoped.scope),
               ...group,
             };
-            results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
+            scopedAttempts.push({
+              payload,
+              transport: await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }),
+            });
+          }
+          attempts.push(...scopedAttempts);
+          const skipped = new Set(
+            summarizeApply(scopedAttempts).unwritten.flatMap((edit) =>
+              edit.changes.map((change) => change.property)
+            )
+          );
+          const writtenChanges = scoped.changes.filter((change) => !skipped.has(change.property));
+          if (writtenChanges.length < scoped.changes.length) {
+            const states = unwrittenByElement.get(element) ?? new Map();
+            states.set(state, [
+              ...(states.get(state) ?? []),
+              ...scoped.changes.filter((change) => skipped.has(change.property)),
+            ]);
+            unwrittenByElement.set(element, states);
+          }
+          if (writtenChanges.length > 0) {
+            applied.push({
+              elementSelector,
+              state,
+              changes: writtenChanges,
+              elements: getPreviewTargets(element, scoped.scope),
+            });
           }
         }
       }
+      const objectAttempts: ApplyAttempt[] = [];
+      for (const payload of objects) {
+        objectAttempts.push({
+          payload,
+          transport: await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }),
+        });
+      }
+      attempts.push(...objectAttempts);
 
-      const allApplied = results.every(
-        (r) =>
-          r.mode === 'mcp' && r.result.success && r.result.linesChanged.length > 0
-      );
-      showCopyStatus(allApplied ? 'Change applied' : 'Apply failed');
+      const { written, unwritten, notes } = summarizeApply(attempts);
+      const unwrittenCount = unwritten.reduce((sum, edit) => sum + edit.changes.length, 0);
+      if (notes.length > 0) console.warn(`[pixelagent] Apply notes:\n${notes.join('\n')}`);
+      let copied = false;
+      if (unwrittenCount === 0) {
+        showCopyStatus(applyStatus(written, 0));
+      } else {
+        const detail = formatUnwritten(unwritten);
+        console.warn(`[pixelagent] ${detail}`);
+        copied = await copyToClipboard(detail).then(
+          () => true,
+          () => false
+        );
+        showCopyStatus(applyStatus(written, unwrittenCount, copied), { detail });
+      }
+      setApplyReport(unwrittenCount > 0 || notes.length > 0 ? { unwritten, notes, copied } : null);
 
-      // Surface per-payload detail to the console for debugging.
-      results.forEach((r, i) => {
-        if (r.mode === 'error') console.error(`[pixelagent] Apply #${i} failed:`, r.message);
-        else if (r.mode === 'clipboard')
-          console.warn(`[pixelagent] Apply #${i} fell back to clipboard`);
-        else if (r.mode === 'mcp' && !r.result.success)
-          console.warn(`[pixelagent] Apply #${i} reported no changes:`, r.result);
-      });
-
-      if (!allApplied) return { applied: false };
+      if (written === 0) return { applied: false };
 
       const afterRevert = () => {
         void verifyAfterApply(applied).then((checks) => {
@@ -619,7 +670,12 @@ export function PixelAgent({
           );
         });
       };
-      return { applied: true, afterRevert };
+      return {
+        applied: true,
+        afterRevert,
+        unwritten: unwrittenByElement,
+        unwrittenObjects: summarizeApply(objectAttempts).unwritten,
+      };
     },
     [
       targetScope,
@@ -642,9 +698,14 @@ export function PixelAgent({
   const applyWithFixes = useCallback(
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
-      reorders: PendingReorder[]
+      reorders: PendingReorder[],
+      objects: HandoffEdit[] = []
     ) => {
-      const result = await handleApply(mergePending(lintChanges, pendingByElement), reorders);
+      const result = await handleApply(
+        mergePending(lintChanges, pendingByElement),
+        reorders,
+        objects
+      );
       if (result.applied) setLintFixes(new Map());
       return result;
     },
@@ -812,6 +873,19 @@ export function PixelAgent({
               buildAnnotationEntry({ elements, note }),
             ])
           }
+        />
+      )}
+
+      {active && applyReport && (
+        <ApplyReportPanel
+          report={applyReport}
+          onCopy={() =>
+            void copyToClipboard(formatUnwritten(applyReport.unwritten)).then(
+              () => setApplyReport({ ...applyReport, copied: true }),
+              () => setApplyReport({ ...applyReport, copied: false })
+            )
+          }
+          onClose={() => setApplyReport(null)}
         />
       )}
 

@@ -70,23 +70,37 @@ export function useDraggable({
     const el = elementRef.current;
     if (!keepCentered || !el || typeof ResizeObserver === 'undefined') return;
     let width = el.offsetWidth;
+    let owed = 0;
+    const shift = (delta: number) =>
+      setPosition(
+        (prev) =>
+          prev && {
+            ...prev,
+            x: Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, prev.x - delta / 2)),
+          }
+      );
+    // Under the pointer it grows from its left edge, so what is being aimed at stays put;
+    // it settles back around its centre once the pointer has left.
+    const settle = () => {
+      shift(owed);
+      owed = 0;
+    };
     const observer = new ResizeObserver(() => {
       const next = el.offsetWidth;
       const delta = next - width;
       width = next;
       if (delta === 0) return;
-      flushSync(() =>
-        setPosition(
-          (prev) =>
-            prev && {
-              ...prev,
-              x: Math.max(8, Math.min(window.innerWidth - next - 8, prev.x - delta / 2)),
-            }
-        )
-      );
+      if (!el.matches(':hover')) return flushSync(() => shift(delta));
+      const over = Math.max(0, el.getBoundingClientRect().right - (window.innerWidth - 8));
+      owed += delta - over * 2;
+      if (over > 0) flushSync(() => shift(over * 2));
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    el.addEventListener('pointerleave', settle);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('pointerleave', settle);
+    };
   }, [keepCentered]);
 
   const onPointerDown = useCallback(

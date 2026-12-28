@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApplyPayload, ApplyVisualDiffResult } from '@pixelagent/shared';
-import { submitApply, formatApplyFeedback } from './submitApply';
+import { submitApply, summarizeApply, applyStatus, applyStatusTone } from './submitApply';
 
 const PAYLOAD: ApplyPayload = {
   schemaVersion: 1,
@@ -49,14 +49,8 @@ describe('submitApply', () => {
     expect(transport.mode).toBe('mcp');
   });
 
-  it('falls back to clipboard when neither prop is set', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-
-    const transport = await submitApply(PAYLOAD);
-
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('elementSelector'));
-    expect(transport).toEqual({ mode: 'clipboard' });
+  it('reports no transport when neither prop is set', async () => {
+    expect(await submitApply(PAYLOAD)).toEqual({ mode: 'clipboard' });
   });
 
   it('reports error when endpoint fetch fails', async () => {
@@ -66,39 +60,82 @@ describe('submitApply', () => {
   });
 });
 
-describe('formatApplyFeedback', () => {
-  it('returns "Change applied" on a successful patch with lines changed', () => {
-    expect(
-      formatApplyFeedback({
-        mode: 'mcp',
-        result: { success: true, patchedFile: 'src/App.tsx', linesChanged: [12, 13] },
-      })
-    ).toBe('Change applied');
+const TWO: ApplyPayload = {
+  ...PAYLOAD,
+  stylingSystem: 'tailwind',
+  changes: [
+    { property: 'padding', oldValue: '16px', newValue: '24px' },
+    { property: 'grid-column', oldValue: 'span 2', newValue: 'span 3' },
+  ],
+};
+const ok = (extra: Partial<ApplyVisualDiffResult> = {}) => ({
+  mode: 'mcp' as const,
+  result: { success: true, patchedFile: 'src/App.tsx', linesChanged: [12], ...extra },
+});
+
+describe('summarizeApply', () => {
+  it('counts every change as written when the patcher skipped none', () => {
+    const summary = summarizeApply([{ payload: TWO, transport: ok() }]);
+    expect(summary).toEqual({ written: 2, unwritten: [], notes: [] });
+    expect(applyStatus(summary.written, 0)).toBe('Change applied');
   });
 
-  it('returns "Apply failed" for clipboard fallback', () => {
-    expect(formatApplyFeedback({ mode: 'clipboard' })).toBe('Apply failed');
+  it('keeps only the changes the patcher skipped, with a readable reason', () => {
+    const { written, unwritten, notes } = summarizeApply([
+      {
+        payload: TWO,
+        transport: ok({
+          warnings: [
+            'An inline style applies at every width, not only in @container (min-width: 560px)',
+            'STYLING_AMBIGUOUS: No Tailwind variant for @container (min-width: 560px)',
+          ],
+          unwritten: [
+            {
+              property: 'grid-column',
+              reason: 'STYLING_AMBIGUOUS: No Tailwind variant for @container (min-width: 560px)',
+            },
+          ],
+        }),
+      },
+    ]);
+    expect(written).toBe(1);
+    expect(notes).toEqual([
+      'An inline style applies at every width, not only in @container (min-width: 560px)',
+    ]);
+    expect(applyStatusTone(applyStatus(written, 1))).toBe('warning');
+    expect(unwritten).toEqual([
+      {
+        ...TWO,
+        changes: [
+          {
+            property: 'grid-column',
+            oldValue: 'span 2',
+            newValue: 'span 3',
+            reason:
+              "The project's styling has no clear place for this (No Tailwind variant for @container (min-width: 560px))",
+          },
+        ],
+      },
+    ]);
+    expect(applyStatus(written, 1)).toBe('Applied 1. Copied 1 for your agent');
   });
 
-  it('returns "Apply failed" for transport errors', () => {
-    expect(formatApplyFeedback({ mode: 'error', message: 'boom' })).toBe('Apply failed');
-  });
-
-  it('returns "Apply failed" when result.success is false', () => {
-    expect(
-      formatApplyFeedback({
-        mode: 'mcp',
-        result: { success: false, patchedFile: 'src/App.tsx', linesChanged: [], warnings: ['x'] },
-      })
-    ).toBe('Apply failed');
-  });
-
-  it('returns "Apply failed" when no lines were actually changed', () => {
-    expect(
-      formatApplyFeedback({
-        mode: 'mcp',
-        result: { success: true, patchedFile: 'src/App.tsx', linesChanged: [] },
-      })
-    ).toBe('Apply failed');
+  it('treats a failed request, a missing endpoint and an empty patch as nothing written', () => {
+    const { written, unwritten } = summarizeApply([
+      {
+        payload: PAYLOAD,
+        transport: { mode: 'error', message: 'SOURCE_NOT_FOUND: No source file in payload' },
+      },
+      { payload: PAYLOAD, transport: { mode: 'clipboard' } },
+      { payload: PAYLOAD, transport: ok({ success: false, linesChanged: [] }) },
+    ]);
+    expect(written).toBe(0);
+    expect(unwritten.map((edit) => edit.changes[0].reason)).toEqual([
+      "Couldn't find this in the source (No source file in payload)",
+      'No apply endpoint is connected',
+      'Nothing changed in the source',
+    ]);
+    expect(applyStatus(written, 3)).toBe('Apply failed. Copied 3 for your agent');
+    expect(applyStatusTone(applyStatus(written, 3))).toBe('error');
   });
 });

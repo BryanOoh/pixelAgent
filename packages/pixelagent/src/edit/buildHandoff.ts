@@ -21,7 +21,9 @@ export function buildHandoff(
   annotations: AnnotationEntry[],
   targetScope: TargetScope,
   pendingReorders: PendingReorder[] = [],
-  onlyMedia?: string
+  onlyMedia?: string,
+  /** Edits that are already whole, such as a three.js object's JSX props. */
+  objectEdits: HandoffEdit[] = []
 ): Handoff | null {
   const edits: HandoffEdit[] = [];
   for (const [element, stateMap] of pendingByElement) {
@@ -44,6 +46,8 @@ export function buildHandoff(
       }
     }
   }
+
+  edits.push(...objectEdits);
 
   const reorders = pendingReorders.map(describeReorder);
 

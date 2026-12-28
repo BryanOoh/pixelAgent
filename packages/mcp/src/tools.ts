@@ -1,11 +1,14 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
+import { parse } from '@babel/parser';
+import { traverseFast, type JSXOpeningElement } from '@babel/types';
 import type {
   ApplyPayload,
   ApplyVisualDiffResult,
   DesignTokens,
   ResolveElementResult,
   StyleChange,
+  UnwrittenChange,
 } from '@pixelagent/shared';
 import { assertWithinProject } from './path-utils.js';
 import { patchTailwindLine, replaceTailwindUtility } from './tailwind-patcher.js';
@@ -32,12 +35,14 @@ export async function applyVisualDiff(
     const rest =
       others.length > 0 ? await applyVisualDiff(projectRoot, { ...payload, changes: others }) : null;
     const warnings = [...patched.warnings, ...(rest?.warnings ?? [])];
+    const unwritten = [...patched.unwritten, ...(rest?.unwritten ?? [])];
     return {
       ...rest,
       success: patched.linesChanged.length > 0 && (rest?.success ?? true),
       patchedFile: patched.patchedFile,
       linesChanged: patched.linesChanged,
       warnings: warnings.length > 0 ? warnings : undefined,
+      unwritten: unwritten.length > 0 ? unwritten : undefined,
     };
   }
 
@@ -47,8 +52,21 @@ export async function applyVisualDiff(
 
   const filePath = assertWithinProject(projectRoot, payload.sourceFile);
   const content = await readFile(filePath, 'utf-8');
+
+  if (payload.stylingSystem === 'jsx-props') {
+    const patched = patchJsxProps(content, payload.lineNumber ?? 0, payload.changes);
+    if (patched.source !== content) await writeFile(filePath, patched.source, 'utf-8');
+    return {
+      success: patched.linesChanged.length > 0,
+      patchedFile: payload.sourceFile,
+      linesChanged: patched.linesChanged,
+      warnings: patched.unwritten.length > 0 ? patched.unwritten.map((u) => u.reason) : undefined,
+      unwritten: patched.unwritten.length > 0 ? patched.unwritten : undefined,
+    };
+  }
   let lines = content.split('\n');
   const warnings: string[] = [];
+  const unwritten: UnwrittenChange[] = [];
 
   if (!payload.lineNumber || payload.lineNumber <= 0 || payload.lineNumber > lines.length) {
     throw new Error(`PATCH_CONFLICT: Cannot patch line ${payload.lineNumber ?? 'unknown'}`);
@@ -84,12 +102,13 @@ export async function applyVisualDiff(
     const { property, oldValue, newValue } = change;
 
     if (property === 'textContent' || property === 'text') {
-      const result = patchTextContentInFile(lines, oldValue, newValue);
+      const result = patchTextContentInFile(lines, lineIndex, oldValue, newValue);
       if (result.changed) {
         lines = result.lines;
         line = lines[lineIndex] ?? line;
       } else if (result.warning) {
         warnings.push(`${result.warning} (source ${payload.sourceFile})`);
+        unwritten.push({ property, reason: result.warning });
       }
       continue;
     }
@@ -97,7 +116,10 @@ export async function applyVisualDiff(
     if (property === 'value') {
       const result = patchValueAttribute(line, newValue);
       line = result.line;
-      if (result.warning) warnings.push(`${result.warning} on line ${payload.lineNumber}`);
+      if (result.warning) {
+        warnings.push(`${result.warning} on line ${payload.lineNumber}`);
+        unwritten.push({ property, reason: result.warning });
+      }
       continue;
     }
 
@@ -112,6 +134,7 @@ export async function applyVisualDiff(
           const classResult = addClassNameToJsxLine(line, className);
           if (classResult.warning) {
             warnings.push(`${classResult.warning} on line ${lineIndex + 1}`);
+            unwritten.push({ property, reason: classResult.warning });
             continue;
           }
           line = classResult.line;
@@ -131,7 +154,10 @@ export async function applyVisualDiff(
       }
       const result = patchInlineStyle(line, property, newValue);
       line = result.line;
-      if (result.warning) warnings.push(`${result.warning} on line ${lineIndex + 1}`);
+      if (result.warning) {
+        warnings.push(`${result.warning} on line ${lineIndex + 1}`);
+        unwritten.push({ property, reason: result.warning });
+      }
       continue;
     }
 
@@ -143,6 +169,7 @@ export async function applyVisualDiff(
       if (result.changed || change.ruleSelector) {
         line = result.line;
         if (result.warning) warnings.push(result.warning);
+        if (!result.changed && result.warning) unwritten.push({ property, reason: result.warning });
         continue;
       }
     }
@@ -166,6 +193,7 @@ export async function applyVisualDiff(
       const result = patchTailwindLine(line, change, patchCtx);
       line = result.line;
       if (result.warning) warnings.push(result.warning);
+      if (!result.changed && result.warning) unwritten.push({ property, reason: result.warning });
       continue;
     }
 
@@ -202,11 +230,13 @@ export async function applyVisualDiff(
     );
     if (cssResult) {
       warnings.push(...cssResult.warnings);
+      unwritten.push(...cssResult.unwritten);
       return {
         success: cssResult.linesChanged.length > 0 || sourceChanged,
         patchedFile: cssResult.patchedFile,
         linesChanged: cssResult.linesChanged,
         warnings: warnings.length > 0 ? warnings : undefined,
+        unwritten: unwritten.length > 0 ? unwritten : undefined,
       };
     }
   }
@@ -220,11 +250,13 @@ export async function applyVisualDiff(
     );
     if (cssResult) {
       warnings.push(...cssResult.warnings);
+      unwritten.push(...cssResult.unwritten);
       return {
         success: cssResult.linesChanged.length > 0 || sourceChanged,
         patchedFile: cssResult.patchedFile,
         linesChanged: cssResult.linesChanged,
         warnings: warnings.length > 0 ? warnings : undefined,
+        unwritten: unwritten.length > 0 ? unwritten : undefined,
       };
     }
   }
@@ -235,62 +267,39 @@ export async function applyVisualDiff(
     patchedFile: payload.sourceFile,
     linesChanged: sourceLinesChanged.length > 0 ? sourceLinesChanged : sidecarUsed ? [lineIndex + 1] : [],
     warnings: warnings.length > 0 ? warnings : undefined,
+    unwritten: unwritten.length > 0 ? unwritten : undefined,
     sidecarFiles: sidecarUsed ? Array.from(sidecarFiles) : undefined,
   };
 }
 
 function patchTextContentInFile(
   lines: string[],
+  lineIndex: number,
   oldValue: string,
   newValue: string
 ): { lines: string[]; changed: boolean; warning?: string } {
   const content = lines.join('\n');
-
-  if (content.includes(oldValue)) {
-    const next = content.replace(oldValue, newValue);
-    if (next !== content) {
-      return { lines: next.split('\n'), changed: true };
-    }
+  const text = new RegExp(escapeRegex(oldValue.trim()).replace(/\s+/g, '\\s+'), 'g');
+  text.lastIndex = lines.slice(0, lineIndex).join('\n').length;
+  let match = oldValue.trim() ? text.exec(content) : null;
+  if (!match && oldValue.trim()) {
+    text.lastIndex = 0;
+    match = text.exec(content);
   }
-
-  const flexible = new RegExp(escapeRegex(oldValue.trim()).replace(/\s+/g, '\\s+'));
-  const match = flexible.exec(content);
   if (match) {
     const next =
-      content.slice(0, match.index) + newValue + content.slice(match.index + match[0].length);
+      content.slice(0, match.index) + newValue.trim() + content.slice(match.index + match[0].length);
     return { lines: next.split('\n'), changed: true };
   }
 
-  for (let i = 0; i < lines.length; i++) {
-    const single = patchTextContent(lines[i], oldValue, newValue);
-    if (single.line !== lines[i]) {
-      const nextLines = [...lines];
-      nextLines[i] = single.line;
-      return { lines: nextLines, changed: true };
-    }
+  const ownText = />[^<{}]+</;
+  if (ownText.test(lines[lineIndex])) {
+    const nextLines = [...lines];
+    nextLines[lineIndex] = lines[lineIndex].replace(ownText, `>${newValue}<`);
+    return { lines: nextLines, changed: true };
   }
 
   return { lines, changed: false, warning: `Could not locate text "${oldValue}"` };
-}
-
-function patchTextContent(
-  line: string,
-  oldValue: string,
-  newValue: string
-): { line: string; warning?: string } {
-  const escapedOld = oldValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (line.includes(oldValue)) {
-    return { line: line.replace(oldValue, newValue) };
-  }
-  if (new RegExp(`>\\s*${escapedOld}\\s*<`).test(line)) {
-    return {
-      line: line.replace(new RegExp(`>\\s*${escapedOld}\\s*<`), `>${newValue}<`),
-    };
-  }
-  if (/>[^<]+</.test(line)) {
-    return { line: line.replace(/>[^<]+</, `>${newValue}<`) };
-  }
-  return { line, warning: `Could not locate text "${oldValue}"` };
 }
 
 function patchValueAttribute(
@@ -585,3 +594,62 @@ export async function getDesignTokens(projectRoot: string): Promise<DesignTokens
 
   return tokens;
 }
+
+const NUMBERS = /^-?\d*\.?\d+$|^\[\s*-?\d*\.?\d+(\s*,\s*-?\d*\.?\d+)*\s*\]$/;
+
+/**
+ * Writes each change as a prop of the JSX tag that opens on `lineNumber`: a
+ * number or an array of numbers, e.g. `rotation={[0, 0.52, 0]}`. A prop that
+ * is already set from anything but numbers is left alone and reported as unwritten.
+ */
+export function patchJsxProps(
+  source: string,
+  lineNumber: number,
+  changes: StyleChange[]
+): { source: string; linesChanged: number[]; unwritten: UnwrittenChange[] } {
+  const bad = changes.find((c) => !/^[A-Za-z]+$/.test(c.property) || !NUMBERS.test(c.newValue.trim()));
+  if (bad) throw new Error(`PATCH_CONFLICT: ${bad.property} can only be set to numbers`);
+
+  const ast = parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'], errorRecovery: true });
+  let tag: JSXOpeningElement | undefined;
+  traverseFast(ast, (node) => {
+    if (node.type === 'JSXOpeningElement' && node.loc?.start.line === lineNumber) tag ??= node;
+  });
+  if (!tag) throw new Error(`PATCH_CONFLICT: No JSX tag opens on line ${lineNumber}`);
+
+  const unwritten: UnwrittenChange[] = [];
+  const edits: Array<{ start: number; end: number; text: string; line: number }> = [];
+  for (const { property, newValue } of changes) {
+    const attr = tag.attributes.find(
+      (a) => a.type === 'JSXAttribute' && a.name.name === property
+    );
+    if (!attr) {
+      const at = tag.name.end!;
+      edits.push({ start: at, end: at, text: ` ${property}={${newValue.trim()}}`, line: lineNumber });
+      continue;
+    }
+    const value = attr.type === 'JSXAttribute' ? attr.value : null;
+    const written = value ? source.slice(value.start! + 1, value.end! - 1).trim() : '';
+    if (value?.type !== 'JSXExpressionContainer' || !NUMBERS.test(written)) {
+      unwritten.push({
+        property,
+        reason: `${property} on line ${attr.loc!.start.line} is set from ${written || 'nothing'} in code, not from numbers`,
+      });
+      continue;
+    }
+    edits.push({
+      start: value.start!,
+      end: value.end!,
+      text: `{${newValue.trim()}}`,
+      line: attr.loc!.start.line,
+    });
+  }
+
+  let next = source;
+  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
+    next = next.slice(0, edit.start) + edit.text + next.slice(edit.end);
+  }
+  const linesChanged = [...new Set(edits.map((e) => e.line))].sort((a, b) => a - b);
+  return { source: next, linesChanged, unwritten };
+}
+

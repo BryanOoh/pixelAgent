@@ -4,6 +4,9 @@ import {
   easingPoints,
   findNearbyMotion,
   formatEasing,
+  linearStops,
+  springBounce,
+  springEasing,
   formatDuration,
   formatTime,
   parseTime,
@@ -117,4 +120,21 @@ it('writes a length of time the short way for reading', () => {
   expect(formatDuration(18000)).toBe('18s');
   expect(formatDuration(333.33)).toBe('333ms');
   expect(formatDuration(4445)).toBe('4.4s');
+});
+
+it('turns a spring into linear() stops that overshoot only when it bounces, and reads the bounce back', () => {
+  const flat = springEasing(0);
+  expect(flat.startsWith('linear(0, ')).toBe(true);
+  expect(flat.endsWith(', 1)')).toBe(true);
+  expect(Math.max(...linearStops(flat)!)).toBe(1);
+  expect(flat.length).toBeLessThanOrEqual(125);
+
+  const bouncy = linearStops(springEasing(0.5))!;
+  expect(Math.max(...bouncy)).toBeGreaterThan(1.1);
+  expect(Math.min(...bouncy.slice(bouncy.indexOf(Math.max(...bouncy))))).toBeLessThan(1);
+
+  expect(springBounce(springEasing(0.35))).toBe(0.35);
+  expect(springBounce('linear(0 0%, 0.5 50%, 1 100%)')).toBeNull();
+  expect(springBounce(springEasing(0.2).replace(/, /g, ' 5%, '))).toBe(0.2);
+  expect(linearStops('ease-out')).toBeNull();
 });

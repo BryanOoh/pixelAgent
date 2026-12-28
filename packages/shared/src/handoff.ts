@@ -1,5 +1,5 @@
 import { formatAnnotationBlock } from './dom.js';
-import type { Handoff } from './types.js';
+import type { ApplyPayload, Handoff, UnwrittenEdit } from './types.js';
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -9,6 +9,38 @@ function sourceLabel(at: { sourceFile: string | null; lineNumber: number | null 
   return at.sourceFile
     ? `${at.sourceFile}${at.lineNumber != null ? `:${at.lineNumber}` : ''}`
     : 'source unknown';
+}
+
+function editHeading(edit: Omit<ApplyPayload, 'changes'>, index: number): string {
+  const state = edit.state === 'normal' ? '' : ` (${edit.state})`;
+  const media = edit.container
+    ? ` @container ${edit.container}`
+    : edit.media
+      ? ` @media ${edit.media}`
+      : '';
+  return `${index + 1}. \`${edit.elementSelector}\`${state}${media} — ${sourceLabel(edit)}`;
+}
+
+function changeLine(change: ApplyPayload['changes'][number]): string {
+  const rule = change.ruleSelector ? ` (in ${change.ruleSelector})` : '';
+  return `   - ${change.property}: ${change.oldValue} → ${change.newValue}${rule}`;
+}
+
+export function formatUnwritten(edits: UnwrittenEdit[]): string {
+  const count = edits.reduce((sum, edit) => sum + edit.changes.length, 0);
+  const lines = [
+    `# PixelAgent — ${plural(count, 'change')} not written to source`,
+    '',
+    'Make these changes in the source.',
+    '',
+  ];
+  edits.forEach((edit, i) => {
+    lines.push(editHeading(edit, i));
+    for (const change of edit.changes) {
+      lines.push(changeLine(change), `     Not written: ${change.reason}`);
+    }
+  });
+  return lines.join('\n');
 }
 
 export function formatHandoff(handoff: Handoff): string {
@@ -27,17 +59,7 @@ export function formatHandoff(handoff: Handoff): string {
 
   if (edits.length > 0) lines.push('');
   edits.forEach((edit, i) => {
-    const state = edit.state === 'normal' ? '' : ` (${edit.state})`;
-    const media = edit.container
-      ? ` @container ${edit.container}`
-      : edit.media
-        ? ` @media ${edit.media}`
-        : '';
-    lines.push(`${i + 1}. \`${edit.elementSelector}\`${state}${media} — ${sourceLabel(edit)}`);
-    for (const change of edit.changes) {
-      const rule = change.ruleSelector ? ` (in ${change.ruleSelector})` : '';
-      lines.push(`   - ${change.property}: ${change.oldValue} → ${change.newValue}${rule}`);
-    }
+    lines.push(editHeading(edit, i), ...edit.changes.map(changeLine));
   });
 
   for (const reorder of reorders) {

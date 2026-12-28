@@ -9,7 +9,13 @@ import {
   type FocusEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import type { ElementState, StyleChange, TargetScope } from '@pixelagent/shared';
+import type {
+  ApplyPayload,
+  ElementState,
+  HandoffEdit,
+  StyleChange,
+  TargetScope,
+} from '@pixelagent/shared';
 import {
   countElementInstances,
   detectStylingSystem,
@@ -42,6 +48,7 @@ import {
   IconFill,
   IconLayout,
   IconMotion,
+  IconTransform,
   IconPointer,
   IconReset,
   IconTargeting,
@@ -58,14 +65,17 @@ import { readMotionRows } from './motion.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
 import { MatchDesignPopover } from './MatchDesignPopover';
 import { peekReorder, type PendingReorder } from './reorder';
-import type { EditPreviewApi } from './useEditPreview';
+import type { EditPreviewApi, VersionCompanion } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
 import { handleTop, ItemOutline, labelTop } from './ItemOutline';
 import { useGridResize } from './useGridResize';
 import { ImageFocusHandle } from './ImageFocusHandle';
+import { ThreeObjectOutline, TransformSection } from './TransformSection';
+import { useThreeObject } from './useThreeObject';
 import { SpacingOverlay } from './SpacingOverlay';
 import { useReorder } from './useReorder';
 import { useResizeHandles } from './useResizeHandles';
+import { applyStatusTone } from './submitApply';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -76,10 +86,80 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
   { id: 'border', label: 'Border', Icon: IconBorder },
   { id: 'motion', label: 'Motion', Icon: IconMotion },
   { id: 'variables', label: 'Variables', Icon: IconVariables },
+  { id: 'transform', label: 'Transform', Icon: IconTransform },
 ];
 
 const FLYOUT_WIDTH = 272;
 const CHANGE_INLINE_MAX_CHARS = 16;
+
+const THUMB = { width: 440, height: 258 };
+
+interface Frame {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The part of the page a version's picture shows, in page coordinates. It frames what the
+ * element holds, not its box (a heading's box runs the width of its column). A line of text is
+ * framed by its height from where it starts, so the letters stay large enough to read in a slot
+ * and a change of size shows; anything squarer is framed whole.
+ */
+function thumbFrame(element: Element): Frame {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const held = range.getBoundingClientRect();
+  const rect = held.width > 0 && held.height > 0 ? held : element.getBoundingClientRect();
+  const aspect = THUMB.width / THUMB.height;
+  const line = rect.width / rect.height > aspect * 1.5;
+  const height = line ? rect.height * 1.8 : Math.max(rect.height, rect.width / aspect) * 1.15;
+  const width = height * aspect;
+  return {
+    left: rect.left + window.scrollX - (line ? rect.height * 0.3 : (width - rect.width) / 2),
+    top: rect.top + window.scrollY + rect.height / 2 - height / 2,
+    width,
+    height,
+  };
+}
+
+/**
+ * Draws the element alone into its frame. Note: no surroundings, because a picture of an
+ * ancestor that covers the frame blocked the page for about a second in the demo; where nothing
+ * behind the element has a plain colour, the backdrop is only light or dark to suit its text.
+ */
+async function drawThumb(subject: HTMLElement, frames: WeakMap<Element, Frame>): Promise<string> {
+  const frame = frames.get(subject) ?? thumbFrame(subject);
+  frames.set(subject, frame);
+  const scale = THUMB.width / frame.width;
+  const box = subject.getBoundingClientRect();
+  const { domToCanvas } = await import('modern-screenshot');
+  const picture = await domToCanvas(subject, { scale, style: { margin: '0' } });
+  const canvas = document.createElement('canvas');
+  canvas.width = THUMB.width;
+  canvas.height = THUMB.height;
+  const context = canvas.getContext('2d')!;
+  const [red = 0, green = 0, blue = 0] = getComputedStyle(subject).color.match(/[\d.]+/g)?.map(Number) ?? [];
+  const lightText = 0.299 * red + 0.587 * green + 0.114 * blue > 140;
+  context.fillStyle = backdropColor(subject) ?? (lightText ? '#17171b' : '#f4f4f5');
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(
+    picture,
+    (box.left + window.scrollX - frame.left) * scale,
+    (box.top + window.scrollY - frame.top) * scale
+  );
+  return canvas.toDataURL();
+}
+
+/** The colour behind an element, since a picture of it alone would be see-through. */
+function backdropColor(element: Element): string | null {
+  for (let el: Element | null = element; el; el = el.parentElement) {
+    const color = getComputedStyle(el).backgroundColor;
+    if (color && !/^rgba\(.*, 0\)$|^transparent$/.test(color)) return color;
+  }
+  return null;
+}
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -99,8 +179,18 @@ interface EditPanelProps {
   onElementStateChange: (state: ElementState) => void;
   onApply: (
     pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>,
-    reorders: PendingReorder[]
-  ) => Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }>;
+    reorders: PendingReorder[],
+    /** One edit per changed three.js object, each written as JSX props. */
+    objects: HandoffEdit[]
+  ) => Promise<{
+    applied: boolean;
+    skipRevert?: boolean;
+    afterRevert?: () => void;
+    /** Changes a partly written Apply left out; they stay pending. */
+    unwritten?: Map<Element, Map<ElementState, StyleChange[]>>;
+    /** The same for three.js objects: the props that were not written. */
+    unwrittenObjects?: ApplyPayload[];
+  }>;
   applyStatus: string | null;
   applyStatusDetail?: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
@@ -119,7 +209,28 @@ export interface EditToolbarApi {
   /** The panel's own changes, which leaving Edit would drop. */
   ownPendingCount: number;
   apply: () => void;
+  /** Takes back the changes of the version on the page; the other versions keep theirs. */
   reset: () => void;
+  /** Saved sets of style changes; the active one is on the page and is what Apply sends. */
+  versions: { id: number; count: number; summary: string[]; thumb?: string }[];
+  activeVersion: number;
+  addVersion: () => void;
+  selectVersion: (id: number) => void;
+  removeVersion: (id: number) => void;
+  /** The version deleted last, while it can still be put back. */
+  removedVersion: number | null;
+  restoreVersion: () => void;
+}
+
+/** The versions an Apply would drop, as "V1, V3"; empty when there is only one. */
+export function discardedByApply({
+  versions,
+  activeVersion,
+}: Pick<EditToolbarApi, 'versions' | 'activeVersion'>): string {
+  return versions
+    .filter((v) => v.id !== activeVersion)
+    .map((v) => `V${v.id}`)
+    .join(', ');
 }
 
 export function EditPanel({
@@ -147,6 +258,7 @@ export function EditPanel({
     element: Element;
     state: Exclude<ElementState, 'normal'>;
   } | null>(null);
+  const objectVersions = useRef<VersionCompanion | null>(null);
   const {
     values,
     textKind,
@@ -169,7 +281,20 @@ export function EditPanel({
     clearPreviews,
     revertPreviews,
     peekOriginal,
-  } = useEditPreview(selectedElement, targetScope, elementState, pinned?.state ?? null);
+    versions,
+    activeVersion,
+    addVersion,
+    selectVersion,
+    removeVersion,
+    removedVersion,
+    restoreVersion,
+  } = useEditPreview(
+    selectedElement,
+    targetScope,
+    elementState,
+    pinned?.state ?? null,
+    objectVersions
+  );
 
   const unpinRef = useRef<(() => void) | null>(null);
   const pin = useMemo(
@@ -226,7 +351,11 @@ export function EditPanel({
   };
 
   const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
-  const totalPendingCount = stylePendingCount + reorder.pending.length + extraPendingCount;
+  const interacting = useInteractKey();
+  const three = useThreeObject(selectedElement, interacting, pushUndo);
+  objectVersions.current = three.versions;
+  const totalPendingCount =
+    stylePendingCount + reorder.pending.length + three.pendingCount + extraPendingCount;
   const resize = useResizeHandles(selectedElement, updateProperties, undo, onSelectElement);
   const gridResize = useGridResize(
     selectedElement,
@@ -266,15 +395,19 @@ export function EditPanel({
   const [comparing, setComparing] = useState(false);
   const putBackRef = useRef<(() => void) | null>(null);
   const startCompare = useCallback(() => {
-    if (putBackRef.current || stylePendingCount + reorder.pending.length === 0) return;
+    if (putBackRef.current || stylePendingCount + reorder.pending.length + three.pendingCount === 0) {
+      return;
+    }
     const putBackStyles = peekOriginal();
     const putBackOrders = reorder.pending.map(peekReorder);
+    const putBackObjects = three.peekOriginal();
     putBackRef.current = () => {
       putBackStyles();
+      putBackObjects();
       for (const putBack of putBackOrders) putBack();
     };
     setComparing(true);
-  }, [peekOriginal, stylePendingCount, reorder.pending]);
+  }, [peekOriginal, stylePendingCount, reorder.pending, three.pendingCount, three.peekOriginal]);
   const endCompare = useCallback(() => {
     putBackRef.current?.();
     putBackRef.current = null;
@@ -330,6 +463,13 @@ export function EditPanel({
         return;
       }
 
+      if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !typing) {
+        if (!canUndo) return;
+        e.preventDefault();
+        undo();
+        return;
+      }
+
       if (e.key !== 'Escape') return;
       if (document.querySelector('[data-pixelagent-picker-portal]')) return;
       if (typing && field instanceof HTMLElement && panelRef.current?.contains(field)) {
@@ -350,6 +490,8 @@ export function EditPanel({
   }, [
     activeSection,
     canExitWithEscape,
+    canUndo,
+    undo,
     onDeactivate,
     onSelectElement,
     selectedElement,
@@ -377,6 +519,13 @@ export function EditPanel({
     setActiveSection(first);
   }, [selectedElement]);
 
+  const pickedObject = three.picked?.object;
+  useEffect(() => {
+    setActiveSection((current) =>
+      pickedObject ? 'transform' : current === 'transform' ? 'layout' : current
+    );
+  }, [pickedObject]);
+
   useEffect(() => {
     if (totalPendingCount > 0) return;
     setNotice(null);
@@ -388,7 +537,6 @@ export function EditPanel({
     return () => onPreviewApi?.(null);
   }, [onPreviewApi, clearPreviews, revertPreviews]);
 
-  const interacting = useInteractKey();
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
@@ -464,32 +612,99 @@ export function EditPanel({
         pending.set(element, stamped);
       }
     }
-    const result = await onApply(pending, reorder.pending);
+    const result = await onApply(
+      pending,
+      reorder.pending,
+      three.pending.map(({ tag, payload }) => ({ ...payload, tagName: tag }))
+    );
     if (!result.applied) return;
-    clearAllPending();
+    const kept: typeof pendingByElement = new Map();
+    for (const [element, states] of pendingByElement) {
+      const left = new Map<ElementState, StyleChange[]>();
+      for (const [state, changes] of states) {
+        const unwritten = result.unwritten?.get(element)?.get(state) ?? [];
+        const list = changes.filter((c) => unwritten.some((u) => u.property === c.property));
+        if (list.length > 0) left.set(state, list);
+      }
+      if (left.size > 0) kept.set(element, left);
+    }
+    clearAllPending(kept);
+    three.applied(result.unwrittenObjects);
     // Runtime mode commits the inline preview as the final resting style,
     // so reverting would erase the applied edit. The file-patch path needs
     // the revert so the patched source/sidecar takes over rendering.
-    if (!result.skipRevert) revertPreviews();
+    if (!result.skipRevert) revertPreviews(kept);
     result.afterRevert?.();
   };
 
   const resetAll = () => {
     reset();
     reorder.reset();
+    three.reset();
   };
 
-  const ownPendingCount = stylePendingCount + reorder.pending.length;
-  const toolbarActions = useRef({ apply: handleApply, reset: resetAll });
-  toolbarActions.current = { apply: handleApply, reset: resetAll };
+  // Note: one picture per version, of whichever element was selected when it was last drawn.
+  const [thumbs, setThumbs] = useState<Record<number, string>>({});
+  const frames = useRef(new WeakMap<Element, Frame>());
+  const pictured = selectedElement ?? pendingByElement.keys().next().value;
+  useEffect(() => {
+    if (versions.length < 2 && stylePendingCount === 0) {
+      setThumbs({});
+      frames.current = new WeakMap();
+      return;
+    }
+    if (!(pictured instanceof HTMLElement)) return;
+    const id = activeVersion;
+    const timer = window.setTimeout(() => {
+      void drawThumb(pictured, frames.current).then(
+        (thumb) => setThumbs((shown) => ({ ...shown, [id]: thumb })),
+        () => {}
+      );
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pictured, pendingByElement, activeVersion]);
+
+  const addPicturedVersion = () => {
+    const from = activeVersion;
+    const to = versions[versions.length - 1].id + 1;
+    addVersion();
+    setThumbs((shown) => (shown[from] ? { ...shown, [to]: shown[from] } : shown));
+    if (!(pictured instanceof HTMLElement)) return;
+    void drawThumb(pictured, frames.current).then(
+      (thumb) => setThumbs((shown) => ({ ...shown, [from]: thumb, [to]: thumb })),
+      () => {}
+    );
+  };
+
+  const ownPendingCount = stylePendingCount + reorder.pending.length + three.pendingCount;
+  const actions = {
+    apply: handleApply,
+    reset: resetAll,
+    addVersion: addPicturedVersion,
+    selectVersion,
+    removeVersion,
+    restoreVersion,
+  };
+  const toolbarActions = useRef(actions);
+  toolbarActions.current = actions;
+  const versionKey = versions.map((v) => `${v.id}:${v.summary}`).join('|');
   useEffect(() => {
     onToolbarApi?.({
       pendingCount: totalPendingCount,
       ownPendingCount,
       apply: () => void toolbarActions.current.apply(),
       reset: () => toolbarActions.current.reset(),
+      versions: versions.map((v) => ({ ...v, thumb: thumbs[v.id] })),
+      activeVersion,
+      addVersion: () => toolbarActions.current.addVersion(),
+      selectVersion: (id) => toolbarActions.current.selectVersion(id),
+      removeVersion: (id) => toolbarActions.current.removeVersion(id),
+      removedVersion,
+      restoreVersion: () => toolbarActions.current.restoreVersion(),
     });
-  }, [onToolbarApi, totalPendingCount, ownPendingCount]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onToolbarApi, totalPendingCount, ownPendingCount, versionKey, activeVersion, thumbs, removedVersion]);
   useEffect(() => () => onToolbarApi?.(null), [onToolbarApi]);
 
   const source = selectedElement ? readReactSource(selectedElement) : null;
@@ -527,6 +742,7 @@ export function EditPanel({
   }, [selectedElement, targetScope]);
 
   const changedSections = new Set(pendingChanges.map((c) => sectionForProperty(c.property)));
+  if (three.pendingCount > 0) changedSections.add('transform');
   const noVariables = useMemo(
     () => !selectedElement || readElementVariables(selectedElement).length === 0,
     [selectedElement]
@@ -535,12 +751,17 @@ export function EditPanel({
   if (selectedElement && textKind === 'none') emptySections.add('content');
   if (selectedElement && readMotionRows(values).length === 0) emptySections.add('motion');
   if (selectedElement && noVariables) emptySections.add('variables');
+  if (selectedElement && !three.picked) emptySections.add('transform');
   const changeGroups = [...pendingByElement].flatMap(([el, byState]) =>
     [...byState]
       .filter(([, changes]) => changes.length > 0)
       .map(([state, changes]) => ({ el, state, changes }))
   );
   const pendingLabel = `${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`;
+  const changesLabel = `${totalPendingCount} change${totalPendingCount !== 1 ? 's' : ''}`;
+  const discards = discardedByApply({ versions, activeVersion });
+  const applyNaming = (label: string) =>
+    discards ? `Apply V${activeVersion}, ${label}. Discards ${discards}` : `Apply ${label}`;
   const status = comparing ? 'Original · release to return' : (applyStatus ?? notice);
 
   const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
@@ -558,16 +779,19 @@ export function EditPanel({
       return;
     }
     const box = flyout.getBoundingClientRect();
+    // The flyout may be clipped by the max-height of its last position; place it by its full height.
+    const scroll = flyout.querySelector('.pa-edit-panel-scroll');
+    const height = box.height + (scroll ? scroll.scrollHeight - scroll.clientHeight : 0);
     const target = selectedElement.getBoundingClientRect();
     const covers =
       target.left < box.right &&
       target.right > box.left &&
-      target.top < railY + box.height &&
+      target.top < railY + height &&
       target.bottom > railY;
     const below = target.bottom + 12;
-    const above = target.top - 40 - box.height;
+    const above = target.top - 40 - height;
     if (!covers) setFlyoutTop(0);
-    else if (below + box.height <= window.innerHeight - 8) setFlyoutTop(below - railY);
+    else if (below + height <= window.innerHeight - 8) setFlyoutTop(below - railY);
     else if (above >= 8) setFlyoutTop(above - railY);
     else setFlyoutTop(0);
   }, [selectedElement, activeSection, railX, railY, flyoutSide, panelRef]);
@@ -601,10 +825,14 @@ export function EditPanel({
   };
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
 
+  const quiet = activeSection === 'motion' || !!three.picked;
+  const selectedShown = three.picked ? null : selectedElement;
+
   return (
     <>
+      <ThreeObjectOutline three={three} />
       <div className={`pa-edit-outlines${interacting ? ' pa-passthrough' : ''}`}>
-        {selectedElement && !reorder.isDragging ? (
+        {selectedElement && !reorder.isDragging && !quiet ? (
           <SpacingOverlay
             element={selectedElement}
             state={elementState}
@@ -614,12 +842,16 @@ export function EditPanel({
         ) : null}
         <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
           <ElementOverlay
-            element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
-            selected={selectedElement}
-            multiSelected={scopeMatchedElements}
-            primarySelected={selectedElement}
+            element={
+              (targetScope === 'all-instances' && !handoff) || hoveredElement === three.picked?.canvas
+                ? null
+                : hoveredElement
+            }
+            selected={selectedShown}
+            multiSelected={three.picked ? [] : scopeMatchedElements}
+            primarySelected={selectedShown}
             outlineOnly
-            primaryAction={
+            primaryAction={quiet ? null : (
               <>
                 {selectedElement ? (
                   <ImageFocusHandle element={selectedElement} values={values} onChange={updateProperties} />
@@ -684,7 +916,7 @@ export function EditPanel({
                   </div>
                 ) : null}
               </>
-            }
+            )}
           />
         </div>
 
@@ -751,7 +983,7 @@ export function EditPanel({
         />
       ) : null}
 
-      {gridResize.target && gridResize.spans ? (
+      {gridResize.target && gridResize.spans && !quiet ? (
         <div className={`pa-reorder-target pa-span-target${interacting ? ' pa-passthrough' : ''}`}>
           <ElementOverlay
             element={null}
@@ -856,7 +1088,7 @@ export function EditPanel({
               aria-label="Reset"
               data-tip="Reset"
               onClick={resetAll}
-              disabled={!canReset && reorder.pending.length === 0}
+              disabled={!canReset && reorder.pending.length === 0 && three.pendingCount === 0}
             >
               <IconReset />
             </GlassButton>
@@ -865,7 +1097,7 @@ export function EditPanel({
                 variant="glass-primary"
                 className="pa-edit-rail-btn"
                 aria-label={
-                  handoff ? `Copy handoff (${pendingLabel})` : `Apply ${pendingLabel}`
+                  handoff ? `Copy handoff (${pendingLabel})` : applyNaming(pendingLabel)
                 }
                 onClick={handleApply}
                 disabled={totalPendingCount === 0}
@@ -873,7 +1105,9 @@ export function EditPanel({
                   handoff
                     ? 'Copy handoff'
                     : source?.sourceFile
-                    ? 'Apply'
+                    ? discards
+                      ? `Apply V${activeVersion} · discards ${discards}`
+                      : 'Apply'
                     : 'No source file — Apply copies selector + changes to clipboard'
                 }
               >
@@ -931,7 +1165,7 @@ export function EditPanel({
                     <section className="pa-edit-section">
                       <div className="pa-edit-section-header pa-changes-header">
                         <h4 className="pa-edit-section-title">Changes</h4>
-                        {stylePendingCount + reorder.pending.length > 0 ? (
+                        {stylePendingCount + reorder.pending.length + three.pendingCount > 0 ? (
                           <button
                             type="button"
                             className="pa-compare-btn"
@@ -984,6 +1218,29 @@ export function EditPanel({
                             </ul>
                           </div>
                         ))}
+                        {three.pending.map(({ label, tag, payload }) => (
+                          <div
+                            key={`${payload.sourceFile}:${payload.lineNumber}`}
+                            className="pa-changes-group"
+                          >
+                            <div className="pa-edit-meta-row">
+                              <ElementLabel tag={tag} label={label} />
+                            </div>
+                            <ul className="pa-changes-list">
+                              {payload.changes.map((c) => (
+                                <li key={c.property} className="pa-changes-row pa-changes-row--stacked">
+                                  <span className="pa-changes-prop">{c.property}</span>
+                                  <span className="pa-changes-old" title={c.oldValue}>
+                                    {c.oldValue}
+                                  </span>
+                                  <span className="pa-changes-new" title={c.newValue}>
+                                    {c.newValue}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
                         {reorder.pending.map((r, i) => (
                           <div key={i} className="pa-changes-group">
                             <div className="pa-edit-meta-row">
@@ -1006,9 +1263,45 @@ export function EditPanel({
                       </div>
                     </section>
                   </div>
-                  <GlassButton variant="glass-primary" className="pa-changes-apply" onClick={handleApply}>
-                    {handoff ? 'Copy handoff' : `Apply ${totalPendingCount} change${totalPendingCount !== 1 ? 's' : ''}`}
+                  {discards && !handoff ? (
+                    <p className="pa-changes-discards">Discards {discards}</p>
+                  ) : null}
+                  <GlassButton
+                    variant="glass-primary"
+                    className="pa-changes-apply"
+                    aria-label={handoff ? undefined : applyNaming(changesLabel)}
+                    onClick={handleApply}
+                  >
+                    {handoff ? 'Copy handoff' : `Apply ${discards ? `V${activeVersion}, ` : ''}${changesLabel}`}
                   </GlassButton>
+                </>
+              ) : activeSection === 'transform' ? (
+                <>
+                  {three.picked ? (
+                    <div className="pa-edit-meta">
+                      <div className="pa-edit-meta-row">
+                        <ElementLabel
+                          tag={three.picked.tagName}
+                          label={three.picked.label}
+                        />
+                      </div>
+                      <div className="pa-edit-meta-row pa-edit-meta-row--spread">
+                        <span
+                          className="pa-edit-source"
+                          title={`${three.picked.sourceFile}:${three.picked.lineNumber}`}
+                        >
+                          <IconFile className="pa-edit-source-icon" />
+                          <code>
+                            {three.picked.sourceFile.split('/').pop()}:{three.picked.lineNumber}
+                          </code>
+                        </span>
+                        <span className="pa-edit-meta-badge">jsx props</span>
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="pa-edit-panel-scroll">
+                    <TransformSection three={three} />
+                  </div>
                 </>
               ) : (
                 <>
@@ -1111,11 +1404,7 @@ export function EditPanel({
             role="status"
             title={applyStatusDetail ?? undefined}
             className={`pa-edit-rail-status pa-edit-rail-status--${flyoutSide} pa-change-count ${
-              !applyStatus
-                ? ''
-                : /fail|not match/i.test(applyStatus)
-                  ? 'pa-change-count--error'
-                  : 'pa-change-count--success'
+              applyStatus ? `pa-change-count--${applyStatusTone(applyStatus)}` : ''
             }`}
           >
             {status}

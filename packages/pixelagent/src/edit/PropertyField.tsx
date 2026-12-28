@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   formatLength,
   formatSliderValue,
@@ -16,10 +16,10 @@ interface PropertyFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  /** Inside a named section — smaller label, no extra uppercase row chrome. */
-  compact?: boolean;
   /** Shows the value without letting it be typed or scrubbed. */
   disabled?: boolean;
+  /** Drawn inside the field, before the value. */
+  icon?: ReactNode;
 }
 
 export function PropertyField({
@@ -27,15 +27,12 @@ export function PropertyField({
   label,
   value,
   onChange,
-  compact = false,
   disabled = false,
+  icon,
 }: PropertyFieldProps) {
   const config = PROP_CONTROLS[property] ?? { kind: 'text' as const };
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
-
-  const rowClass = compact ? 'pa-prop-row pa-prop-row--compact' : 'pa-prop-row';
-  const labelClass = compact ? 'pa-edit-field-label' : 'pa-prop-label';
 
   const min = config.min ?? -Infinity;
   const max = config.max ?? Infinity;
@@ -43,14 +40,14 @@ export function PropertyField({
   // line-height nudges by 0.1 while px nudges by 1.
   const isLength = config.kind === 'length';
   const step = isLength
-    ? stepForUnit(parseLength(value)?.unit ?? '')
+    ? config.step ?? stepForUnit(parseLength(value)?.unit ?? '')
     : config.step ?? 1;
 
   const commit = (next: number) => {
     setDraft(null);
     onChange(
       isLength
-        ? formatLength(value, next)
+        ? formatLength(value, next, config.step)
         : formatSliderValue(property, next, config)
     );
   };
@@ -61,13 +58,13 @@ export function PropertyField({
     max,
     step,
     onChange: commit,
-    pxPerStep: config.kind === 'opacity' ? 2 : 3,
+    pxPerStep: config.kind === 'number' ? 12 : config.kind === 'opacity' ? 2 : 3,
   });
 
   if (config.kind === 'text') {
     return (
-      <label className={rowClass}>
-        <span className={labelClass}>{label}</span>
+      <label className="pa-field-stack">
+        <span className="pa-edit-field-label">{label}</span>
         <input
           className="pa-input"
           type="text"
@@ -97,33 +94,44 @@ export function PropertyField({
   const rested = size ? value.replace(/^(\d+\.\d+)px$/, (_, n) => `${Math.round(n)}px`) : value;
   const shown = opacity === null ? rested : `${Math.round(opacity * 100)}%`;
 
+  const input = (
+    <input
+      className="pa-input pa-prop-scrub-value"
+      type="text"
+      value={draft ?? shown}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(withDefaultUnit(property, e.target.value, config));
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setDraft(null);
+      }}
+      onKeyDown={handleArrows}
+      aria-label={`${label} value`}
+      spellCheck={false}
+      disabled={disabled}
+    />
+  );
+
   return (
-    <div className={rowClass}>
+    <div className="pa-field-stack">
       <span
-        className={`${labelClass}${scrubbable ? ' pa-scrub-label' : ''}${scrub.scrubbing ? ' pa-scrub-label--active' : ''}`}
+        className={`pa-edit-field-label${scrubbable ? ' pa-scrub-label' : ''}${scrub.scrubbing ? ' pa-scrub-label--active' : ''}`}
         data-hint={scrubbable ? 'Drag to adjust' : undefined}
         {...(scrubbable ? scrub.handleProps : {})}
       >
         {label}
       </span>
-      <input
-        className="pa-input pa-prop-scrub-value"
-        type="text"
-        value={draft ?? shown}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          onChange(withDefaultUnit(property, e.target.value, config));
-        }}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          setDraft(null);
-        }}
-        onKeyDown={handleArrows}
-        aria-label={`${label} value`}
-        spellCheck={false}
-        disabled={disabled}
-      />
+      {icon ? (
+        <span className="pa-field-input">
+          <span className="pa-field-input-icon">{icon}</span>
+          {input}
+        </span>
+      ) : (
+        input
+      )}
     </div>
   );
 }

@@ -25,7 +25,6 @@ export interface PastedBlock {
 
 /** Properties compared here that the Edit panel has no control for. */
 export const MATCH_EXTRA_PROPERTIES = [
-  'letter-spacing',
   'text-transform',
   'box-shadow',
   'flex-direction',

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StyleChange } from '@pixelagent/shared';
 import { formatHandoff, type Handoff } from '@pixelagent/shared';
 import { verifyPastedHandoff } from './useVerifyPastedHandoff';
-import { verifyAfterApply, verifyEdits, type VerifyEdit } from './verifyApply';
+import { compareStyleValue, verifyAfterApply, verifyEdits, type VerifyEdit } from './verifyApply';
+import { springEasing } from './motion';
 
 function mount(html: string): void {
   document.body.innerHTML = html;
@@ -26,6 +27,20 @@ function edit(
 afterEach(() => {
   document.body.innerHTML = '';
   vi.useRealTimers();
+});
+
+it('matches timing the browser reads back in another notation, and catches one that is not there', () => {
+  const computed = springEasing(0.3)
+    .slice(7, -1)
+    .split(', ')
+    .map((stop, i) => `${stop} ${(i / 19) * 100}%`)
+    .join(', ');
+  const status = (property: string, asked: string, actual: string) =>
+    compareStyleValue(property, asked, actual).status;
+  expect(status('transition-timing-function', springEasing(0.3), `linear(${computed})`)).toBe('matched');
+  expect(status('transition-timing-function', springEasing(0.3), 'ease-out')).toBe('mismatched');
+  expect(status('transition-duration', '300ms, 1200ms', '0.3s, 1.2s')).toBe('matched');
+  expect(status('animation-timing-function', 'cubic-bezier(0.2,0,0,1)', 'cubic-bezier(0.2, 0, 0, 1)')).toBe('matched');
 });
 
 describe('verifyEdits', () => {

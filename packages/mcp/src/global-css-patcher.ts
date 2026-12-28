@@ -1,10 +1,11 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
-import type { StyleChange } from '@pixelagent/shared';
+import type { StyleChange, UnwrittenChange } from '@pixelagent/shared';
 import { assertWithinProject } from './path-utils.js';
 import {
   applyChangeToRuleBody,
   computeChangedLines,
+  failAll,
   escapeRegex,
   extractPrimaryClass,
   findCssRule,
@@ -18,6 +19,7 @@ export interface GlobalCssPatchResult {
   patchedFile: string;
   linesChanged: number[];
   warnings: string[];
+  unwritten: UnwrittenChange[];
 }
 
 const PREFERRED_CSS_PATHS = [
@@ -34,21 +36,36 @@ export async function patchGlobalCssFile(
   changes: StyleChange[],
   ctx: PatchContext = { state: 'normal', targetScope: 'all-instances' }
 ): Promise<GlobalCssPatchResult | null> {
-  const className = extractPrimaryClass(elementSelector);
-  if (!className) {
+  const primaryClass = extractPrimaryClass(elementSelector);
+  if (!primaryClass) {
     return {
       patchedFile: '',
       linesChanged: [],
-      warnings: [`STYLING_AMBIGUOUS: No class in selector "${elementSelector}"`],
+      ...failAll(changes, `STYLING_AMBIGUOUS: No class in selector "${elementSelector}"`),
     };
   }
 
-  const cssRelPath = await findStylesheetForClass(projectRoot, className);
+  const ownClasses =
+    elementSelector.trim().split(/[\s>+~]+/).pop()?.match(/\.[a-zA-Z_][\w-]*/g) ?? [];
+  const candidates = ownClasses.length
+    ? ownClasses.map((c) => c.slice(1)).reverse()
+    : [primaryClass];
+
+  let className = primaryClass;
+  let cssRelPath: string | null = null;
+  for (const candidate of candidates) {
+    cssRelPath = await findStylesheetForClass(projectRoot, candidate);
+    if (cssRelPath) {
+      className = candidate;
+      break;
+    }
+  }
   if (!cssRelPath) {
+    const tried = candidates.map((c) => `.${c}`).join(' or ');
     return {
       patchedFile: '',
       linesChanged: [],
-      warnings: [`SOURCE_NOT_FOUND: No stylesheet rule for .${className}`],
+      ...failAll(changes, `SOURCE_NOT_FOUND: No stylesheet rule for ${tried}`),
     };
   }
 
@@ -65,6 +82,7 @@ export async function patchGlobalCssFile(
   // patch the matching declarations in place.
   if (rule) {
     const warnings: string[] = [];
+    const unwritten: UnwrittenChange[] = [];
     let newBody = rule.body;
 
     for (const change of changes) {
@@ -73,6 +91,7 @@ export async function patchGlobalCssFile(
         newBody = updated.body;
       } else if (updated.warning) {
         warnings.push(updated.warning);
+        unwritten.push({ property: change.property, reason: updated.warning });
       }
     }
 
@@ -80,7 +99,7 @@ export async function patchGlobalCssFile(
       cssContent.slice(0, rule.start) + newBody + cssContent.slice(rule.end);
 
     if (newContent === cssContent) {
-      return { patchedFile: cssRelPath, linesChanged: [], warnings };
+      return { patchedFile: cssRelPath, linesChanged: [], warnings, unwritten };
     }
 
     await writeFile(cssAbsPath, newContent, 'utf-8');
@@ -88,6 +107,7 @@ export async function patchGlobalCssFile(
       patchedFile: cssRelPath,
       linesChanged: computeChangedLines(cssContent, newContent),
       warnings,
+      unwritten,
     };
   }
 
@@ -101,13 +121,14 @@ export async function patchGlobalCssFile(
       patchedFile: cssRelPath,
       linesChanged: computeChangedLines(cssContent, newContent),
       warnings: [],
+      unwritten: [],
     };
   }
 
   return {
     patchedFile: cssRelPath,
     linesChanged: [],
-    warnings: [`SOURCE_NOT_FOUND: No .${ruleKey} rule in ${cssRelPath}`],
+    ...failAll(changes, `SOURCE_NOT_FOUND: No .${ruleKey} rule in ${cssRelPath}`),
   };
 }
 
@@ -120,7 +141,12 @@ export async function patchCssRulesBySelector(
   projectRoot: string,
   changes: StyleChange[]
 ): Promise<GlobalCssPatchResult> {
-  const result: GlobalCssPatchResult = { patchedFile: '', linesChanged: [], warnings: [] };
+  const result: GlobalCssPatchResult = {
+    patchedFile: '',
+    linesChanged: [],
+    warnings: [],
+    unwritten: [],
+  };
 
   for (const change of changes) {
     const selector = change.ruleSelector ?? '';
@@ -134,7 +160,9 @@ export async function patchCssRulesBySelector(
         ? await findStylesheet(projectRoot, (css) => findCssRule(css, baseClass) !== null)
         : null);
     if (!cssRelPath) {
-      result.warnings.push(`SOURCE_NOT_FOUND: No stylesheet rule for ${selector}`);
+      const reason = `SOURCE_NOT_FOUND: No stylesheet rule for ${selector}`;
+      result.warnings.push(reason);
+      result.unwritten.push({ property: change.property, reason });
       continue;
     }
 
@@ -147,7 +175,10 @@ export async function patchCssRulesBySelector(
     let next = css;
     if (rule) {
       const updated = applyChangeToRuleBody(rule.body, change);
-      if (updated.warning) result.warnings.push(updated.warning);
+      if (updated.warning) {
+        result.warnings.push(updated.warning);
+        result.unwritten.push({ property: change.property, reason: updated.warning });
+      }
       next = css.slice(0, rule.start) + updated.body + css.slice(rule.end);
     } else {
       const end = findCssRule(css, baseClass ?? '')?.end ?? css.length;

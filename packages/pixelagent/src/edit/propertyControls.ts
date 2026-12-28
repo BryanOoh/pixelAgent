@@ -57,14 +57,14 @@ export function stepForUnit(unit: string): number {
 }
 
 /** Reformat a length to a new number, preserving its unit and a unit-appropriate precision. */
-export function formatLength(currentValue: string, num: number): string {
+export function formatLength(currentValue: string, num: number, step?: number): string {
   const unit = parseLength(currentValue)?.unit ?? 'px';
   const rounded =
-    stepForUnit(unit) < 1 ? Math.round(num * 10) / 10 : Math.round(num);
+    (step ?? stepForUnit(unit)) < 1 ? Math.round(num * 10) / 10 : Math.round(num);
   return `${rounded}${unit}`;
 }
 
-export type PropControlKind = 'text' | 'opacity' | 'px' | 'uniform-px' | 'length' | 'ms';
+export type PropControlKind = 'text' | 'opacity' | 'px' | 'uniform-px' | 'length' | 'number' | 'ms';
 
 export interface PropControlConfig {
   kind: PropControlKind;
@@ -81,7 +81,10 @@ export const PROP_CONTROLS: Record<string, PropControlConfig> = {
   'background-color': { kind: 'text' },
   color: { kind: 'text' },
   'font-size': { kind: 'px', min: 8, max: 128, step: 1 },
+  'font-weight': { kind: 'number', min: 100, max: 900, step: 100 },
   'line-height': { kind: 'length', min: 0 },
+  // Note: one 0.1 step for every unit; give em its own 0.01 step if em tracking gets typed often
+  'letter-spacing': { kind: 'length', step: 0.1 },
   gap: { kind: 'uniform-px', min: 0, max: 80, step: 1 },
   'border-width': { kind: 'uniform-px', min: 0, max: 24, step: 1 },
   'border-radius': { kind: 'px', min: 0, max: 48, step: 1 },
@@ -105,6 +108,7 @@ export function sliderValueForProperty(
     case 'uniform-px':
       return parseUniformPx(cssValue);
     case 'length':
+    case 'number':
       return parseLength(cssValue)?.num ?? null;
     case 'ms':
       return parseTime(cssValue);

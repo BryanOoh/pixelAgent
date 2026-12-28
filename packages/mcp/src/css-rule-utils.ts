@@ -1,4 +1,14 @@
-import type { StyleChange } from '@pixelagent/shared';
+import type { StyleChange, UnwrittenChange } from '@pixelagent/shared';
+
+export function failAll(
+  changes: StyleChange[],
+  reason: string
+): { warnings: string[]; unwritten: UnwrittenChange[] } {
+  return {
+    warnings: [reason],
+    unwritten: changes.map((change) => ({ property: change.property, reason })),
+  };
+}
 
 export interface RuleMatch {
   className: string;

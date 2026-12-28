@@ -189,3 +189,116 @@ describe('applyVisualDiff (inline + state)', () => {
     expect(css).toMatch(/\.pa-App-5:hover\s*\{[\s\S]*background-color:\s*yellow\s*!important/);
   });
 });
+
+describe('applyVisualDiff (unwritten changes)', () => {
+  let dir: string;
+
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  const base: Omit<ApplyPayload, 'changes' | 'stylingSystem'> = {
+    schemaVersion: 1,
+    elementSelector: 'div.card',
+    sourceFile: 'App.tsx',
+    lineNumber: 1,
+    targetScope: 'all-instances',
+    state: 'normal',
+  };
+
+  it('writes what it can and names each change it left out', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pixelagent-unwritten-'));
+    await writeFile(join(dir, 'App.tsx'), '<div className="card p-4">Hi</div>', 'utf-8');
+
+    const result = await applyVisualDiff(dir, {
+      ...base,
+      stylingSystem: 'tailwind',
+      changes: [
+        { property: 'padding', oldValue: '16px', newValue: '24px' },
+        { property: 'clip-path', oldValue: 'none', newValue: 'circle(50%)' },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(await readFile(join(dir, 'App.tsx'), 'utf-8')).toBe('<div className="card p-6">Hi</div>');
+    expect(result.unwritten).toEqual([
+      { property: 'clip-path', reason: 'STYLING_AMBIGUOUS: No Tailwind mapping for "clip-path"' },
+    ]);
+  });
+
+  it('leaves the file alone when the text is not in it, even if other lines hold text', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pixelagent-unwritten-'));
+    const before = ['<h1>Title</h1>', '<p className="lead">{copy}</p>'].join('\n');
+    await writeFile(join(dir, 'App.tsx'), before, 'utf-8');
+
+    const result = await applyVisualDiff(dir, {
+      ...base,
+      lineNumber: 2,
+      stylingSystem: 'inline',
+      changes: [{ property: 'textContent', oldValue: 'Hello there', newValue: 'Hi' }],
+    });
+
+    expect(await readFile(join(dir, 'App.tsx'), 'utf-8')).toBe(before);
+    expect(result.success).toBe(false);
+    expect(result.unwritten).toEqual([
+      { property: 'textContent', reason: 'Could not locate text "Hello there"' },
+    ]);
+  });
+
+  it('changes the text at the element, not an earlier match in the file', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pixelagent-unwritten-'));
+    await writeFile(
+      join(dir, 'App.tsx'),
+      ["import { Brand } from 'brand';", '<span className="logo">', '  Brand', '</span>'].join('\n'),
+      'utf-8'
+    );
+
+    await applyVisualDiff(dir, {
+      ...base,
+      lineNumber: 2,
+      stylingSystem: 'inline',
+      changes: [{ property: 'textContent', oldValue: 'Brand', newValue: 'Brand!' }],
+    });
+
+    expect(await readFile(join(dir, 'App.tsx'), 'utf-8')).toBe(
+      ["import { Brand } from 'brand';", '<span className="logo">', '  Brand!', '</span>'].join('\n')
+    );
+  });
+
+  it('reports a Tailwind grid span set by a container query instead of writing it', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pixelagent-unwritten-'));
+    const before = '<div className="card col-span-2">Hi</div>';
+    await writeFile(join(dir, 'App.tsx'), before, 'utf-8');
+
+    const result = await applyVisualDiff(dir, {
+      ...base,
+      container: '(min-width: 560px)',
+      stylingSystem: 'tailwind',
+      changes: [{ property: 'grid-column', oldValue: 'span 2', newValue: 'span 3' }],
+    });
+
+    expect(await readFile(join(dir, 'App.tsx'), 'utf-8')).toBe(before);
+    expect(result.unwritten).toEqual([
+      {
+        property: 'grid-column',
+        reason: 'STYLING_AMBIGUOUS: No Tailwind variant for @container (min-width: 560px)',
+      },
+    ]);
+  });
+
+  it('names every change when the stylesheet has no rule for the class', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pixelagent-unwritten-'));
+    await writeFile(join(dir, 'App.tsx'), '<div className="card">Hi</div>', 'utf-8');
+
+    const result = await applyVisualDiff(dir, {
+      ...base,
+      stylingSystem: 'global-css',
+      changes: [{ property: 'color', oldValue: 'black', newValue: 'red' }],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.unwritten).toEqual([
+      { property: 'color', reason: 'SOURCE_NOT_FOUND: No stylesheet rule for .card' },
+    ]);
+  });
+});

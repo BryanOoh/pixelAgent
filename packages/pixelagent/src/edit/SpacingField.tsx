@@ -237,85 +237,9 @@ export function SpacingField({ property, label, value, onChange }: SpacingFieldP
     a === b ? parsePx(a) : null;
 
   return (
-    <div className="pa-prop-row pa-prop-row--compact pa-spacing-row">
-      <span className="pa-edit-field-label">{label}</span>
-      <div
-        className={`pa-spacing-control ${
-          showSplit ? 'pa-spacing-control--split' : 'pa-spacing-control--pair'
-        }`}
-      >
-        {showSplit ? (
-          // Grid mirrors pair-view columns:
-          //   Col 1 (horizontal pair) → L on top, R on bottom
-          //   Col 2 (vertical pair)   → T on top, B on bottom
-          <div className="pa-spacing-grid">
-            <Cell
-              icon={<IconSide side="left" />}
-              display={displayNum(sides.left)}
-              ariaLabel={`${label} left`}
-              onCommit={(raw) => writeSides({ left: normalizeWrite(raw) })}
-              scrubValue={parsePx(sides.left)}
-              scrubMin={scrubMin}
-              onScrub={(n) => writeSides({ left: `${n}px` })}
-            />
-            <Cell
-              icon={<IconSide side="top" />}
-              display={displayNum(sides.top)}
-              ariaLabel={`${label} top`}
-              onCommit={(raw) => writeSides({ top: normalizeWrite(raw) })}
-              scrubValue={parsePx(sides.top)}
-              scrubMin={scrubMin}
-              onScrub={(n) => writeSides({ top: `${n}px` })}
-            />
-            <Cell
-              icon={<IconSide side="right" />}
-              display={displayNum(sides.right)}
-              ariaLabel={`${label} right`}
-              onCommit={(raw) => writeSides({ right: normalizeWrite(raw) })}
-              scrubValue={parsePx(sides.right)}
-              scrubMin={scrubMin}
-              onScrub={(n) => writeSides({ right: `${n}px` })}
-            />
-            <Cell
-              icon={<IconSide side="bottom" />}
-              display={displayNum(sides.bottom)}
-              ariaLabel={`${label} bottom`}
-              onCommit={(raw) => writeSides({ bottom: normalizeWrite(raw) })}
-              scrubValue={parsePx(sides.bottom)}
-              scrubMin={scrubMin}
-              onScrub={(n) => writeSides({ bottom: `${n}px` })}
-            />
-          </div>
-        ) : (
-          <div className="pa-spacing-pair">
-            <Cell
-              icon={<IconHorizontalPair />}
-              display={formatPairDisplay(sides.left, sides.right)}
-              mixed={horizontalMixed}
-              ariaLabel={`${label} horizontal`}
-              onCommit={(raw) => {
-                const [left, right] = parsePairCommit(raw, sides.left);
-                writeSides({ left, right });
-              }}
-              scrubValue={pairScrubValue(sides.left, sides.right)}
-              scrubMin={scrubMin}
-              onScrub={(n) => writeSides({ left: `${n}px`, right: `${n}px` })}
-            />
-            <Cell
-              icon={<IconVerticalPair />}
-              display={formatPairDisplay(sides.top, sides.bottom)}
-              mixed={verticalMixed}
-              ariaLabel={`${label} vertical`}
-              onCommit={(raw) => {
-                const [top, bottom] = parsePairCommit(raw, sides.top);
-                writeSides({ top, bottom });
-              }}
-              scrubValue={pairScrubValue(sides.top, sides.bottom)}
-              scrubMin={scrubMin}
-              onScrub={(n) => writeSides({ top: `${n}px`, bottom: `${n}px` })}
-            />
-          </div>
-        )}
+    <div className="pa-field-stack pa-field-wide pa-spacing-row">
+      <div className="pa-field-label-row">
+        <span className="pa-edit-field-label">{label}</span>
         <button
           type="button"
           className={`pa-spacing-toggle ${showSplit ? 'pa-spacing-toggle--on' : ''}`}
@@ -327,6 +251,78 @@ export function SpacingField({ property, label, value, onChange }: SpacingFieldP
           <IconExpand />
         </button>
       </div>
+      {showSplit ? (
+        // Grid mirrors pair-view columns:
+        //   Col 1 (horizontal pair) → L on top, R on bottom
+        //   Col 2 (vertical pair)   → T on top, B on bottom
+        <div className="pa-spacing-grid">
+          <Cell
+            icon={<IconSide side="left" />}
+            display={displayNum(sides.left)}
+            ariaLabel={`${label} left`}
+            onCommit={(raw) => writeSides({ left: normalizeWrite(raw) })}
+            scrubValue={parsePx(sides.left)}
+            scrubMin={scrubMin}
+            onScrub={(n) => writeSides({ left: `${n}px` })}
+          />
+          <Cell
+            icon={<IconSide side="top" />}
+            display={displayNum(sides.top)}
+            ariaLabel={`${label} top`}
+            onCommit={(raw) => writeSides({ top: normalizeWrite(raw) })}
+            scrubValue={parsePx(sides.top)}
+            scrubMin={scrubMin}
+            onScrub={(n) => writeSides({ top: `${n}px` })}
+          />
+          <Cell
+            icon={<IconSide side="right" />}
+            display={displayNum(sides.right)}
+            ariaLabel={`${label} right`}
+            onCommit={(raw) => writeSides({ right: normalizeWrite(raw) })}
+            scrubValue={parsePx(sides.right)}
+            scrubMin={scrubMin}
+            onScrub={(n) => writeSides({ right: `${n}px` })}
+          />
+          <Cell
+            icon={<IconSide side="bottom" />}
+            display={displayNum(sides.bottom)}
+            ariaLabel={`${label} bottom`}
+            onCommit={(raw) => writeSides({ bottom: normalizeWrite(raw) })}
+            scrubValue={parsePx(sides.bottom)}
+            scrubMin={scrubMin}
+            onScrub={(n) => writeSides({ bottom: `${n}px` })}
+          />
+        </div>
+      ) : (
+        <div className="pa-spacing-pair">
+          <Cell
+            icon={<IconHorizontalPair />}
+            display={formatPairDisplay(sides.left, sides.right)}
+            mixed={horizontalMixed}
+            ariaLabel={`${label} horizontal`}
+            onCommit={(raw) => {
+              const [left, right] = parsePairCommit(raw, sides.left);
+              writeSides({ left, right });
+            }}
+            scrubValue={pairScrubValue(sides.left, sides.right)}
+            scrubMin={scrubMin}
+            onScrub={(n) => writeSides({ left: `${n}px`, right: `${n}px` })}
+          />
+          <Cell
+            icon={<IconVerticalPair />}
+            display={formatPairDisplay(sides.top, sides.bottom)}
+            mixed={verticalMixed}
+            ariaLabel={`${label} vertical`}
+            onCommit={(raw) => {
+              const [top, bottom] = parsePairCommit(raw, sides.top);
+              writeSides({ top, bottom });
+            }}
+            scrubValue={pairScrubValue(sides.top, sides.bottom)}
+            scrubMin={scrubMin}
+            onScrub={(n) => writeSides({ top: `${n}px`, bottom: `${n}px` })}
+          />
+        </div>
+      )}
     </div>
   );
 }

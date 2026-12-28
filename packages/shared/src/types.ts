@@ -2,7 +2,8 @@ export type TargetScope = 'this-instance' | 'all-instances';
 
 export type ElementState = 'normal' | 'hover' | 'focus' | 'active' | 'disabled';
 
-export type StylingSystem = 'tailwind' | 'css-modules' | 'global-css' | 'inline';
+/** `jsx-props` writes each change as a JSX prop of the tag: a react-three-fiber object's `rotation` or `scale`. */
+export type StylingSystem = 'tailwind' | 'css-modules' | 'global-css' | 'inline' | 'jsx-props';
 
 export type SourceConfidence = 'high' | 'medium' | 'low';
 
@@ -105,11 +106,22 @@ export interface ResolveElementResult {
   method: SourceMethod;
 }
 
+export interface UnwrittenChange {
+  property: string;
+  reason: string;
+}
+
+export interface UnwrittenEdit extends Omit<ApplyPayload, 'changes'> {
+  changes: Array<StyleChange & { reason: string }>;
+}
+
 export interface ApplyVisualDiffResult {
   success: boolean;
   patchedFile: string;
   linesChanged: number[];
   warnings?: string[];
+  /** Changes of the payload that were not written, each with the patcher's reason. Absent when every change was written. */
+  unwritten?: UnwrittenChange[];
   /** Extra files written outside the primary source (e.g. inline-state sidecars). */
   sidecarFiles?: string[];
 }

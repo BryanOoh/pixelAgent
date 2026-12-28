@@ -1,5 +1,4 @@
-import type { ApplyPayload, ApplyVisualDiffResult } from '@pixelagent/shared';
-import { copyToClipboard } from '@pixelagent/shared';
+import type { ApplyPayload, ApplyVisualDiffResult, UnwrittenEdit } from '@pixelagent/shared';
 
 export type ApplyTransportResult =
   | { mode: 'mcp'; result: ApplyVisualDiffResult }
@@ -44,33 +43,69 @@ export async function submitApply(
     }
   }
 
-  await copyToClipboard(JSON.stringify(payload, null, 2));
   return { mode: 'clipboard' };
 }
 
-/**
- * Two outcomes only: applied or failed. Anything that didn't actually write
- * source (errors, clipboard fallback, partial-success without lines changed)
- * collapses to "Apply failed". Detail goes to the console for debugging.
- */
-export function formatApplyFeedback(transport: ApplyTransportResult): string {
-  if (
-    transport.mode === 'mcp' &&
-    transport.result.success &&
-    transport.result.linesChanged.length > 0
-  ) {
-    if (transport.result.warnings?.length) {
-      console.warn('[pixelagent] Apply succeeded with warnings:', transport.result.warnings);
-    }
-    return 'Change applied';
-  }
+const REASONS: Record<string, string> = {
+  SOURCE_NOT_FOUND: "Couldn't find this in the source",
+  PATCH_CONFLICT: "The source isn't in the shape the patcher expected",
+  STYLING_AMBIGUOUS: "The project's styling has no clear place for this",
+};
 
-  if (transport.mode === 'error') {
-    console.error('[pixelagent] Apply failed:', transport.message);
-  } else if (transport.mode === 'mcp') {
-    console.warn('[pixelagent] Apply reported no changes:', transport.result);
-  } else {
-    console.warn('[pixelagent] Apply fell back to clipboard — no source patched');
+function readableReason(raw: string): string {
+  const [, code, detail] = /^([A-Z_]+): (.*)$/s.exec(raw) ?? [];
+  return REASONS[code] ? `${REASONS[code]} (${detail})` : raw;
+}
+
+export interface ApplyAttempt {
+  payload: ApplyPayload;
+  transport: ApplyTransportResult;
+}
+
+export interface ApplySummary {
+  written: number;
+  unwritten: UnwrittenEdit[];
+  /** What the patcher said about changes it did write, such as a width-specific change written for every width. */
+  notes: string[];
+}
+
+export function summarizeApply(attempts: ApplyAttempt[]): ApplySummary {
+  let written = 0;
+  const unwritten: UnwrittenEdit[] = [];
+  const notes: string[] = [];
+  for (const { payload, transport } of attempts) {
+    const reasonFor = (property: string): string | undefined => {
+      if (transport.mode === 'error') return transport.message;
+      if (transport.mode === 'clipboard') return 'No apply endpoint is connected';
+      const skipped = transport.result.unwritten ?? [];
+      if (skipped.length === 0 && !transport.result.success) return 'Nothing changed in the source';
+      return skipped.find((change) => change.property === property)?.reason;
+    };
+    const changes = payload.changes.flatMap((change) => {
+      const reason = reasonFor(change.property);
+      return reason ? [{ ...change, reason: readableReason(reason) }] : [];
+    });
+    written += payload.changes.length - changes.length;
+    if (changes.length > 0) unwritten.push({ ...payload, changes });
+    if (transport.mode === 'mcp') {
+      const skipped = transport.result.unwritten ?? [];
+      notes.push(
+        ...(transport.result.warnings ?? []).filter(
+          (warning) => !skipped.some((change) => warning.includes(change.reason))
+        )
+      );
+    }
   }
-  return 'Apply failed';
+  return { written, unwritten, notes };
+}
+
+export function applyStatus(written: number, unwritten: number, copied = true): string {
+  if (unwritten === 0) return 'Change applied';
+  const rest = copied ? `Copied ${unwritten} for your agent` : `${unwritten} not applied`;
+  return `${written > 0 ? `Applied ${written}` : 'Apply failed'}. ${rest}`;
+}
+
+export function applyStatusTone(status: string): 'success' | 'warning' | 'error' {
+  if (/fail|not match/i.test(status)) return 'error';
+  return /^Applied \d/.test(status) ? 'warning' : 'success';
 }

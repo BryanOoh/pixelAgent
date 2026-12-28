@@ -2,6 +2,70 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+## [0.1.33] - 2026-12-28
+
+### Added
+
+- **Versions.** Edit mode can hold several sets of unapplied changes. `+` on
+  the toolbar freezes the changes so far and continues in a copy; clicking a
+  slot puts that version on the page. Apply writes the version on the page and
+  drops the others. Reset and Undo work inside the current version. Reorders
+  and Check fixes are shared by all versions, and versions do not survive a
+  reload.
+- **3D objects.** Edit mode can pick a react-three-fiber object inside a canvas
+  and change its position, rotation and scale: drag the object to turn it, drag
+  a corner to scale it, double-click to go inside a group. The new Transform
+  section has the same values as fields, a turn knob on Rotation and a
+  proportions lock on Scale. Apply writes them as JSX props
+  (`rotation={[0, 0.52, 0]}`); a prop already set from anything but numbers is
+  left alone and reported as not written. Payloads have a new `stylingSystem`
+  value, `jsx-props`.
+- **Weight field in Typography.** Drag the label or use the arrow keys to move
+  from 100 to 900 in steps of 100, or type any value. Bold lights at 600 and up.
+- **Letter spacing field in Typography**, in steps of 0.1px. With Tailwind it
+  is written as `[letter-spacing:…]`, not as a `tracking-*` utility.
+- **Motion: Preview speed.** A button beside Replay plays the element's
+  transitions and animations at 100%, 25% or 5%. Nothing is added to the
+  pending changes.
+- **Motion: spring easing.** One number, Bounce, and a preview of the curve.
+  Apply writes it as `linear(...)`, which needs Chrome or Edge 113, Firefox 112
+  or Safari 17.2.
+- **Apply says what it could not write.** The status gives the count
+  (`Applied 1. Copied 1 for your agent`), a panel lists the unwritten changes
+  with the reason and the source line, and those changes are copied for the
+  agent and stay pending on the page.
+
+### Changed
+
+- Every Edit section uses one layout: two columns, with the caption above each
+  control. Padding's and Margin's per-side toggle sits beside the caption.
+- With more than one version, the Apply buttons name the version they write and
+  the ones they discard.
+- While the Motion section is open, the selected element shows only its
+  outline. The size handles, spacing bands and move controls come back when
+  Motion closes.
+- When Apply has nowhere to write, it copies the changes in the handoff format
+  instead of the payload JSON.
+
+### Fixed
+
+- **The dev server's Apply endpoint accepts requests only from this computer
+  and from a page this dev server served.** Before, a page on another site open
+  in the same browser could post to `/__pixelagent/apply` and change source
+  files while the dev server was running. A dev server reached from another
+  machine or from outside a container is now refused, and Apply falls back to
+  the clipboard; a host other than `localhost` has to be listed in Vite's
+  `server.allowedHosts`.
+- Apply to a global stylesheet no longer fails with "No stylesheet rule" when
+  the element has several classes and only an earlier one has a rule, such as
+  `class="logo react"` styled by `.logo`.
+- Dragging a label back to where it started restores the starting value, and
+  a drag records an undo step only when the value moves.
+- The Edit flyout is placed by its full height, so it no longer lands low and
+  scrolls after a section change.
+
 ## [0.1.32] - 2026-12-27
 
 ### Added

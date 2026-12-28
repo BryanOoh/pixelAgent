@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
 import { EditPanel, type EditToolbarApi } from './EditPanel';
+import { springEasing } from './motion';
 import { columnSnap, coveredColumns, draggedSize, resizeTarget, sizeProperties } from './useResizeHandles';
 
 vi.stubGlobal(
@@ -206,7 +207,7 @@ it('records a scrubbed transition duration as one pending change', async () => {
   Object.defineProperty(el, 'innerText', { value: '' });
   document.body.append(sheet, el);
   const onApply = vi.fn(async () => ({ applied: false }));
-  const { findByRole, getByRole, getByText, getByLabelText } = render(
+  const { container, findByRole, getByRole, getByText, getByLabelText } = render(
     <EditPanel
       selectedElement={el}
       hoveredElement={null}
@@ -242,7 +243,149 @@ it('records a scrubbed transition duration as one pending change', async () => {
   expect(pending.get(el)?.get('normal')).toEqual([
     { property: 'transition-duration', oldValue: '0.15s', newValue: '300ms' },
   ]);
+
+  fireEvent.change(container.querySelector('.pa-motion-easing select')!, {
+    target: { value: springEasing(0.2) },
+  });
+  expect((getByLabelText('Bounce value') as HTMLInputElement).value).toBe('0.2');
+  fireEvent.change(getByLabelText('Bounce value'), { target: { value: '0.4' } });
+  fireEvent.click(getByRole('button', { name: 'Apply 2 pending changes' }));
+  const calls = onApply.mock.calls as unknown as Array<
+    [Map<Element, Map<string, Array<Record<string, string>>>>]
+  >;
+  const easing = calls[1][0]
+    .get(el)
+    ?.get('normal')
+    ?.find((change) => change.property === 'transition-timing-function');
+  expect(easing?.oldValue).toBe('ease');
+  expect(easing?.newValue).toBe(springEasing(0.4));
+  expect(easing?.newValue.startsWith('linear(')).toBe(true);
   sheet.remove();
+  el.remove();
+});
+
+it('slows the preview without touching the timing that Apply writes, and lets go of it on a new selection', async () => {
+  vi.stubGlobal('CSSAnimation', class {});
+  vi.stubGlobal('CSSTransition', class {});
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.hasPointerCapture = () => false;
+  const sheet = document.createElement('style');
+  sheet.textContent =
+    '.fade { transition-property: opacity; transition-duration: 0.15s; transition-delay: 0s; transition-timing-function: ease; }';
+  const el = document.createElement('div');
+  el.className = 'fade';
+  Object.defineProperty(el, 'innerText', { value: '' });
+  const other = document.createElement('div');
+  other.className = 'fade';
+  Object.defineProperty(other, 'innerText', { value: '' });
+  document.body.append(sheet, el, other);
+  const running = Object.assign(new CSSTransition(), { playbackRate: 1 });
+  Element.prototype.getAnimations = function () {
+    return this === el ? [running] : [];
+  };
+  const onApply = vi.fn(async () => ({ applied: false }));
+  const panel = (selected: Element) => (
+    <EditPanel
+      selectedElement={selected}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      onlyMedia={undefined}
+      onOnlyMediaChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  const { findByRole, getByRole, getByText, queryByRole, rerender } = render(panel(el));
+  await findByRole('heading');
+  fireEvent.click(getByRole('button', { name: 'Motion' }));
+
+  const speed = getByRole('button', { name: 'Preview speed' });
+  expect(speed.textContent).toBe('100%');
+  fireEvent.click(speed);
+  expect(running.playbackRate).toBe(0.25);
+  fireEvent.click(speed);
+  expect(speed.textContent).toBe('5%');
+  expect(running.playbackRate).toBe(0.05);
+  expect(queryByRole('button', { name: 'Apply 1 pending change' })).toBeNull();
+
+  const label = getByText('Duration');
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(label, Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1 }));
+  pointer('pointerdown', 0);
+  pointer('pointermove', 45);
+  pointer('pointerup', 45);
+  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  const [[pending]] = onApply.mock.calls as unknown as [[Map<Element, Map<string, unknown>>]];
+  expect(pending.get(el)?.get('normal')).toEqual([
+    { property: 'transition-duration', oldValue: '0.15s', newValue: '300ms' },
+  ]);
+
+  rerender(panel(other));
+  await waitFor(() => expect(running.playbackRate).toBe(1));
+  sheet.remove();
+  el.remove();
+  other.remove();
+});
+
+it('drags Weight in steps of 100, keeps Bold in agreement and undoes one step at a time', async () => {
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.hasPointerCapture = () => false;
+  const el = document.createElement('p');
+  el.style.fontWeight = '400';
+  Object.defineProperty(el, 'innerText', { value: 'Hello' });
+  document.body.append(el);
+  const { findByRole, getByRole, getByText, getByLabelText } = render(
+    <EditPanel
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      onlyMedia={undefined}
+      onOnlyMediaChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={async () => ({ applied: false })}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  await findByRole('heading');
+  fireEvent.click(getByRole('button', { name: 'Typography' }));
+  const field = getByLabelText('Weight value') as HTMLInputElement;
+  const bold = getByRole('button', { name: 'Bold' });
+  const label = getByText('Weight');
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(label, Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1 }));
+
+  pointer('pointerdown', 0);
+  pointer('pointermove', 12);
+  pointer('pointermove', 14);
+  expect([el.style.fontWeight, bold.getAttribute('aria-pressed')]).toEqual(['500', 'false']);
+  pointer('pointermove', 24);
+  expect([el.style.fontWeight, bold.getAttribute('aria-pressed')]).toEqual(['600', 'true']);
+  pointer('pointermove', 0);
+  expect(field.value).toBe('400');
+  pointer('pointermove', 500);
+  pointer('pointermove', 540);
+  pointer('pointerup', 500);
+  expect(field.value).toBe('900');
+
+  fireEvent.click(bold);
+  expect(field.value).toBe('400');
+  fireEvent.click(getByRole('button', { name: /^Undo/ }));
+  expect([field.value, bold.getAttribute('aria-pressed')]).toEqual(['900', 'true']);
+  fireEvent.click(getByRole('button', { name: /^Undo/ }));
+  expect(field.value).toBe('400');
   el.remove();
 });
 
@@ -293,6 +436,68 @@ it('lists pending changes from the count badge and explains a blocked Escape, an
   act(() => toolbarApi?.reset());
   expect(toolbarApi).toMatchObject({ pendingCount: 0, ownPendingCount: 0 });
   expect(queryByRole('button', { name: /Review/ })).toBeNull();
+  el.remove();
+});
+
+it('applies only the selected version, drops the others, and keeps what a partial apply left unwritten', async () => {
+  const el = document.createElement('p');
+  el.textContent = 'Hello';
+  Object.defineProperty(el, 'innerText', {
+    get: () => el.textContent,
+    set: (text: string) => {
+      el.textContent = text;
+    },
+  });
+  document.body.append(el);
+  type Pending = Parameters<ComponentProps<typeof EditPanel>['onApply']>[0];
+  const onApply = vi.fn(async (pending: Pending) => ({
+    applied: true,
+    unwritten: onApply.mock.calls.length === 1 ? pending : undefined,
+  }));
+  let toolbarApi: EditToolbarApi | null = null;
+  const { findByRole, getByRole } = render(
+    <EditPanel
+      onToolbarApi={(api) => {
+        toolbarApi = api;
+      }}
+      selectedElement={el}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      onlyMedia={undefined}
+      onOnlyMediaChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  await findByRole('heading', { name: 'Content' });
+
+  fireEvent.change(getByRole('textbox'), { target: { value: 'Goodbye' } });
+  act(() => toolbarApi?.addVersion());
+  fireEvent.change(getByRole('textbox'), { target: { value: 'Later' } });
+  expect(toolbarApi).toMatchObject({ activeVersion: 2, versions: [{ id: 1 }, { id: 2 }] });
+
+  act(() => toolbarApi?.selectVersion(1));
+  expect((getByRole('textbox') as HTMLTextAreaElement).value).toBe('Goodbye');
+  expect(getByRole('button', { name: 'Apply V1, 1 pending change. Discards V2' })).toBeTruthy();
+  fireEvent.click(getByRole('button', { name: 'Review 1 pending change' }));
+  fireEvent.click(getByRole('button', { name: 'Apply V1, 1 change. Discards V2' }));
+  await waitFor(() => expect(toolbarApi?.versions).toHaveLength(1));
+  expect(getByRole('button', { name: 'Apply 1 change' })).toBeTruthy();
+  expect(toolbarApi).toMatchObject({ pendingCount: 1, activeVersion: 1, versions: [{ id: 1, count: 1 }] });
+  expect(el.textContent).toBe('Goodbye');
+  const [sent] = onApply.mock.calls[0];
+  expect(sent.get(el)?.get('normal')?.map((c) => c.newValue)).toEqual(['Goodbye']);
+
+  act(() => toolbarApi?.apply());
+  await waitFor(() => expect(toolbarApi).toMatchObject({ pendingCount: 0, versions: [{ id: 1 }] }));
+  expect(onApply).toHaveBeenCalledTimes(2);
   el.remove();
 });
 
@@ -355,6 +560,13 @@ it('resizes the selected element from a corner handle as pending width and heigh
     { property: 'width', oldValue: '100px', newValue: '120px' },
     { property: 'height', oldValue: '50px', newValue: '60px' },
   ]);
+
+  fireEvent.click(getByRole('button', { name: 'Motion' }));
+  expect(container.querySelector('.pa-size-handle')).toBeNull();
+  expect(container.querySelector('.pa-spacing-handle')).toBeNull();
+  expect(container.querySelector('.pa-highlight-primary')).toBeTruthy();
+  fireEvent.click(getByRole('button', { name: 'Motion' }));
+  expect(handle('se')).toBeTruthy();
 
   rerender(panel(inline));
   await waitFor(() => expect(container.querySelector('.pa-highlight-primary')).toBeTruthy());
@@ -739,4 +951,160 @@ it('follows a selected element the page has replaced with a new node', async () 
 
   main.innerHTML = '<hr /><section class="hero">Hello</section>';
   await waitFor(() => expect(onSelectElement).toHaveBeenCalledWith(main.lastElementChild));
+});
+
+/** A canvas whose scene holds `set > monitor`, both stamped, with every ray hitting the monitor. */
+function mountThreeScene() {
+  const canvas = document.createElement('canvas');
+  document.body.append(canvas);
+  const vec = (v: number) => ({
+    x: v,
+    y: v,
+    z: v,
+    set(x: number, y: number, z: number) {
+      Object.assign(this, { x, y, z });
+    },
+  });
+  const monitor = {
+    uuid: 'monitor',
+    name: 'monitor',
+    type: 'Group',
+    parent: null,
+    children: [],
+    position: vec(0),
+    rotation: vec(0),
+    scale: vec(1),
+    matrixWorld: { elements: [] },
+    paSrc: 'group@src/Scene.tsx:17',
+  };
+  const set = { ...monitor, uuid: 'set', name: 'set', children: [monitor], paSrc: 'group@src/Scene.tsx:16' };
+  Object.assign(monitor, { parent: set });
+  const raycaster = { setFromCamera() {}, intersectObjects: () => [{ object: monitor }] };
+  const scene = {
+    isScene: true,
+    children: [set],
+    __r3f: { root: { getState: () => ({ raycaster, invalidate() {} }) } },
+  };
+  const renderer = { isWebGLRenderer: true, domElement: canvas, render(_scene: unknown, _camera: unknown) {} };
+  (window as unknown as { __THREE_DEVTOOLS__: EventTarget }).__THREE_DEVTOOLS__.dispatchEvent(
+    new CustomEvent('observe', { detail: renderer })
+  );
+  renderer.render(scene, {});
+  return { canvas, monitor };
+}
+
+it('picks a three.js object by level, edits it in the Transform section and sends it with the one Apply', async () => {
+  const { canvas, monitor } = mountThreeScene();
+
+  const onApply = vi.fn(async (..._sent: unknown[]) => ({ applied: true }));
+  let toolbarApi: EditToolbarApi | null = null;
+  const { findByRole, getByRole } = render(
+    <EditPanel
+      onToolbarApi={(api) => {
+        toolbarApi = api;
+      }}
+      selectedElement={canvas}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      onlyMedia={undefined}
+      onOnlyMediaChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+
+  fireEvent.click(canvas);
+  expect(await findByRole('heading', { name: 'Transform' })).toBeTruthy();
+  const current = (name: string) => getByRole('button', { name }).getAttribute('aria-current');
+  expect(current('set')).toBe('true');
+  fireEvent.click(canvas);
+  expect(current('set')).toBe('true');
+  fireEvent.dblClick(canvas);
+  expect(current('monitor')).toBe('true');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(current('set')).toBe('true');
+  fireEvent.click(getByRole('button', { name: 'monitor' }));
+  expect(current('monitor')).toBe('true');
+  fireEvent.change(getByRole('textbox', { name: 'Rotation Y' }), { target: { value: '30' } });
+  expect(monitor.rotation.y).toBeCloseTo(Math.PI / 6);
+  await waitFor(() => expect(toolbarApi).toMatchObject({ pendingCount: 1, ownPendingCount: 1 }));
+
+  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  expect(monitor.rotation.y).toBe(0);
+  fireEvent.change(getByRole('textbox', { name: 'Rotation Y' }), { target: { value: '30' } });
+
+  await act(async () => toolbarApi!.apply());
+  expect(onApply.mock.calls[0][2]).toEqual([
+    expect.objectContaining({
+      stylingSystem: 'jsx-props',
+      tagName: 'group',
+      sourceFile: 'src/Scene.tsx',
+      lineNumber: 17,
+      changes: [{ property: 'rotation', oldValue: '[0, 0, 0]', newValue: '[0, 0.5236, 0]' }],
+    }),
+  ]);
+  await waitFor(() => expect(toolbarApi).toMatchObject({ pendingCount: 0 }));
+  canvas.remove();
+});
+
+it('keeps a three.js object change in the version it was made in', async () => {
+  const { canvas, monitor } = mountThreeScene();
+  const onApply = vi.fn(async (..._sent: unknown[]) => ({ applied: true }));
+  let api: EditToolbarApi | null = null;
+  const { findByRole, getByRole } = render(
+    <EditPanel
+      onToolbarApi={(next) => {
+        api = next;
+      }}
+      selectedElement={canvas}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      onlyMedia={undefined}
+      onOnlyMediaChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+  const turnTo = (degrees: string) =>
+    fireEvent.change(getByRole('textbox', { name: 'Rotation Y' }), { target: { value: degrees } });
+  const counts = () => api!.versions.map((v) => `V${v.id}:${v.count}`).join(' ');
+
+  fireEvent.click(canvas);
+  await findByRole('heading', { name: 'Transform' });
+  fireEvent.dblClick(canvas);
+  turnTo('30');
+  await waitFor(() => expect(counts()).toBe('V1:1'));
+
+  act(() => api!.addVersion());
+  expect(monitor.rotation.y).toBeCloseTo(Math.PI / 6);
+  turnTo('60');
+  await waitFor(() => expect(counts()).toBe('V1:1 V2:1'));
+  expect(api!.versions[1].summary).toEqual(['rotation [0, 1.0472, 0]']);
+
+  act(() => api!.selectVersion(1));
+  expect(monitor.rotation.y).toBeCloseTo(Math.PI / 6);
+  act(() => api!.selectVersion(2));
+  expect(monitor.rotation.y).toBeCloseTo(Math.PI / 3);
+
+  await act(async () => api!.apply());
+  expect(onApply.mock.calls[0][2]).toEqual([
+    expect.objectContaining({
+      changes: [{ property: 'rotation', oldValue: '[0, 0, 0]', newValue: '[0, 1.0472, 0]' }],
+    }),
+  ]);
+  canvas.remove();
 });

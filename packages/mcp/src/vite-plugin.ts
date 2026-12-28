@@ -23,6 +23,50 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+const LOOPBACK_ADDRESS = /^(::ffff:)?127\.|^::1$/;
+
+function isServedHost(hostname: string, allowedHosts: string[] | true | undefined): boolean {
+  if (allowedHosts === true) return true;
+  if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true;
+  if (hostname === '127.0.0.1' || hostname === '[::1]') return true;
+  return (allowedHosts ?? []).some((allowed) =>
+    allowed.startsWith('.')
+      ? allowed.slice(1) === hostname || hostname.endsWith(allowed)
+      : allowed === hostname
+  );
+}
+
+function refusal(
+  req: IncomingMessage,
+  allowedHosts: string[] | true | undefined
+): { status: number; code: string; message: string } | null {
+  const forbidden = (message: string) => ({ status: 403, code: 'FORBIDDEN', message });
+
+  if (!LOOPBACK_ADDRESS.test(req.socket.remoteAddress ?? '')) {
+    return forbidden('Apply only accepts requests from this computer');
+  }
+
+  const host = String(req.headers.host ?? req.headers[':authority'] ?? '').toLowerCase();
+  if (!isServedHost(host.replace(/:\d+$/, ''), allowedHosts)) {
+    return forbidden(`Host ${host} is not localhost or in server.allowedHosts`);
+  }
+
+  const origin = req.headers.origin;
+  if (origin !== undefined && origin.toLowerCase().replace(/^https?:\/\//, '') !== host) {
+    return forbidden(`Origin ${origin} is not this dev server`);
+  }
+
+  if (req.method === 'POST' && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
+    return {
+      status: 415,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+      message: 'Apply expects Content-Type: application/json',
+    };
+  }
+
+  return null;
+}
+
 export interface PixelagentVitePluginOptions {
   /** Monorepo / app root for apply_visual_diff (defaults to Vite config root). */
   projectRoot?: string;
@@ -42,6 +86,18 @@ export function pixelagentVitePlugin(options: PixelagentVitePluginOptions = {}):
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith(PIXELAGENT_APPLY_PATH)) {
           next();
+          return;
+        }
+
+        const refused = refusal(req, server.config.server.allowedHosts);
+        if (refused) {
+          res.setHeader('Content-Type', 'application/json');
+          res.statusCode = refused.status;
+          res.end(
+            JSON.stringify({
+              error: { code: refused.code, message: refused.message, retryable: false },
+            })
+          );
           return;
         }
 

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type {
   AnnotateCaptureMode,
@@ -7,13 +13,14 @@ import type {
   PixelAgentChromeMode,
 } from '@pixelagent/shared';
 import type { PixelAgentMode } from '../PixelAgent';
-import type { EditToolbarApi } from '../edit/EditPanel';
+import { discardedByApply, type EditToolbarApi } from '../edit/EditPanel';
 import { GlassButton, GlassSurface } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
 import { SettingsIcon } from '../ui/icons';
 import { ToolbarSettingsMenu } from '../ui/ToolbarSettingsMenu';
 import { CopyFeedbackSlot, isCopyAllFeedback } from '../ui/CopyFeedbackSlot';
 import { PixelAgentIcon } from './PixelAgentIcon';
+import { applyStatusTone } from '../edit/submitApply';
 
 interface ToolbarProps {
   rootAttributes: Record<string, string>;
@@ -70,6 +77,103 @@ function ToolbarPiece({ className = '', children }: { className?: string; childr
   );
 }
 
+const VERSION_SLOTS = 3;
+const PEEK_LINES = 3;
+const PEEK_WIDTH = 228;
+
+interface VersionPeek {
+  id: number;
+  left: number;
+}
+
+function VersionStrip({
+  api,
+  onPeek,
+}: {
+  api: EditToolbarApi;
+  onPeek: (id: number | null, slot?: Element) => void;
+}) {
+  const { versions, activeVersion } = api;
+  const spare = Math.max(0, VERSION_SLOTS - versions.length - 1);
+  const step = (e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = versions[index + (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0)];
+    if (!next || next === versions[index]) return;
+    e.preventDefault();
+    api.selectVersion(next.id);
+    e.currentTarget
+      .closest('.pa-versions')
+      ?.querySelectorAll<HTMLElement>('.pa-version-slot[aria-pressed]')
+      [versions.indexOf(next)]?.focus();
+  };
+
+  return (
+    <div
+      className="pa-versions"
+      role="group"
+      aria-label="Versions"
+      data-several={versions.length > 3 || undefined}
+      data-crowded={versions.length > 5 || undefined}
+    >
+      <button
+        type="button"
+        className="pa-version-slot pa-version-slot--add"
+        aria-label="New version"
+        title="Keep these changes as a version and continue in a copy"
+        onClick={api.addVersion}
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+      {versions.map(({ id, count, summary, thumb }, index) => {
+        const current = id === activeVersion;
+        return (
+          <span key={id} className="pa-version-cell">
+            <button
+              type="button"
+              className="pa-version-slot"
+              aria-pressed={current}
+              aria-label={`Version ${id}, ${count} change${count === 1 ? '' : 's'}`}
+              onClick={() => api.selectVersion(id)}
+              onKeyDown={(e) => step(e, index)}
+              onPointerEnter={(e) => onPeek(id, e.currentTarget)}
+              onPointerLeave={() => onPeek(null)}
+              onFocus={(e) => e.currentTarget.matches(':focus-visible') && onPeek(id, e.currentTarget)}
+              onBlur={() => onPeek(null)}
+            >
+              <span className="pa-version-tag">V{id}</span>
+              {thumb ? (
+                <img src={thumb} alt="" draggable={false} />
+              ) : (
+                <span className="pa-version-value">{summary[0]?.split(' ').slice(1).join(' ')}</span>
+              )}
+            </button>
+            {current && versions.length > 1 && (
+              <button
+                type="button"
+                className="pa-version-drop"
+                aria-label={`Delete V${id}`}
+                title={`Delete V${id}`}
+                onClick={() => {
+                  onPeek(null);
+                  api.removeVersion(id);
+                }}
+              >
+                <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
+                  <path d="M1 1l6 6M7 1 1 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </span>
+        );
+      })}
+      {Array.from({ length: spare }, (_, i) => (
+        <span key={i} className="pa-version-slot pa-version-slot--empty" aria-hidden="true" />
+      ))}
+    </div>
+  );
+}
+
 export function Toolbar({
   rootAttributes,
   hostTheme,
@@ -99,6 +203,7 @@ export function Toolbar({
   const { elementRef, isDragging, style, dragHandleProps } = useDraggable({ keepCentered: true });
   const tabsRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const [peek, setPeek] = useState<VersionPeek | null>(null);
   useEffect(() => {
     const tabs = tabsRef.current;
     if (!tabs) return;
@@ -111,6 +216,20 @@ export function Toolbar({
     observer.observe(tabs);
     return () => observer.disconnect();
   }, [active, mode]);
+  const editing = active && mode === 'edit' ? editApi : null;
+  const peeked = editing?.versions.find((v) => v.id === peek?.id);
+  const discards = editing && !handoff ? discardedByApply(editing) : '';
+  const applyTarget = discards ? ` V${editing?.activeVersion}` : '';
+  const applyHint = discards
+    ? `Writes V${editing?.activeVersion} to your code and discards ${discards}`
+    : undefined;
+  const removed = editing?.removedVersion ?? null;
+  const [undoExpired, setUndoExpired] = useState<number | null>(null);
+  useEffect(() => {
+    if (removed === null) return setUndoExpired(null);
+    const timer = window.setTimeout(() => setUndoExpired(removed), 6000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
   const toolbar = (
     <div
       ref={elementRef}
@@ -131,6 +250,32 @@ export function Toolbar({
           applyCopiesOnly={applyCopiesOnly}
           onChromeModeChange={onChromeModeChange}
         />
+      )}
+
+      {peeked && peek && (
+        <span className="pa-version-peek" style={{ left: peek.left }} aria-hidden="true">
+          {peeked.thumb && <img src={peeked.thumb} alt="" />}
+          <span className="pa-version-peek-title">
+            V{peeked.id}
+            {peeked.id === editing?.activeVersion ? ' · on the page' : ''}
+          </span>
+          {peeked.summary.length === 0 && <span>No changes yet</span>}
+          {peeked.summary.slice(0, PEEK_LINES).map((line) => (
+            <span key={line} className="pa-version-peek-line">
+              {line}
+            </span>
+          ))}
+          {peeked.summary.length > PEEK_LINES && <span>+{peeked.summary.length - PEEK_LINES} more</span>}
+        </span>
+      )}
+
+      {editing && removed !== null && undoExpired !== removed && (
+        <span className="pa-toolbar-blocked pa-version-undo" role="status">
+          V{removed} deleted
+          <button type="button" onClick={editing.restoreVersion}>
+            Undo
+          </button>
+        </span>
       )}
 
       {blockedMode && (
@@ -182,7 +327,25 @@ export function Toolbar({
         </div>
       </ToolbarPiece>
 
-      {active && mode === 'edit' && editApi && editApi.pendingCount > 0 && (
+      {active && mode === 'edit' && editApi && (editApi.versions.length > 1 || editApi.ownPendingCount > 0) && (
+        <ToolbarPiece className="pa-toolbar-piece--actions pa-toolbar-piece--versions">
+          <VersionStrip
+            api={editApi}
+            onPeek={(id, slot) => {
+              const bar = elementRef.current;
+              if (id === null || !slot || !bar) return setPeek(null);
+              const box = slot.getBoundingClientRect();
+              const centre = Math.min(
+                Math.max(box.left + box.width / 2, PEEK_WIDTH / 2 + 8),
+                window.innerWidth - PEEK_WIDTH / 2 - 8
+              );
+              setPeek({ id, left: centre - bar.getBoundingClientRect().left });
+            }}
+          />
+        </ToolbarPiece>
+      )}
+
+      {active && mode === 'edit' && editApi && (editApi.pendingCount > 0 || editApi.versions.length > 1) && (
         <ToolbarPiece
           className={`pa-toolbar-piece--actions ${blockedMode ? 'pa-toolbar-piece--nudge' : ''}`}
         >
@@ -196,13 +359,17 @@ export function Toolbar({
           <GlassButton
             variant="glass-primary"
             onClick={editApi.apply}
+            disabled={editApi.pendingCount === 0}
+            title={applyHint}
             aria-label={
               handoff
                 ? `Copy handoff (${editApi.pendingCount})`
-                : `Apply all changes (${editApi.pendingCount})`
+                : applyHint
+                  ? `Apply${applyTarget}, ${editApi.pendingCount} change${editApi.pendingCount === 1 ? '' : 's'}. Discards ${discards}`
+                  : `Apply all changes (${editApi.pendingCount})`
             }
           >
-            {handoff ? 'Copy handoff' : `Apply (${editApi.pendingCount})`}
+            {handoff ? 'Copy handoff' : `Apply${applyTarget} (${editApi.pendingCount})`}
           </GlassButton>
         </ToolbarPiece>
       )}
@@ -256,7 +423,10 @@ export function Toolbar({
 
       <ToolbarPiece>
         {copyStatus && !isCopyAllFeedback(copyStatus) && copyStatus !== 'Copied!' && (
-          <span className="pa-status pa-toolbar-status" role="status">
+          <span
+            className={`pa-status pa-toolbar-status pa-status--${applyStatusTone(copyStatus)}`}
+            role="status"
+          >
             {copyStatus}
           </span>
         )}

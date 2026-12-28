@@ -857,6 +857,13 @@ body {
   height: 130px;
 }
 
+.site-scene {
+  height: 400px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 35%, #ece6da, #b3ab9d);
+}
+
 @media (max-width: 480px) {
   .site-nav-actions .site-btn-outline {
     display: none;

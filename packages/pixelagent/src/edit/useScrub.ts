@@ -37,13 +37,13 @@ export function useScrub({
   pxPerStep = 3,
 }: ScrubOptions): { scrubbing: boolean; handleProps: ScrubHandleProps } {
   const [scrubbing, setScrubbing] = useState(false);
-  const dragRef = useRef<{ startX: number; startValue: number } | null>(null);
+  const dragRef = useRef<{ startX: number; startValue: number; value: number } | null>(null);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     const start = getValue();
     if (start === null || !Number.isFinite(start)) return;
     e.preventDefault();
-    dragRef.current = { startX: e.clientX, startValue: start };
+    dragRef.current = { startX: e.clientX, startValue: start, value: start };
     setScrubbing(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -52,11 +52,13 @@ export function useScrub({
     const drag = dragRef.current;
     if (!drag) return;
     const deltaSteps = Math.round((e.clientX - drag.startX) / pxPerStep);
-    if (deltaSteps === 0) return;
     const raw = drag.startValue + deltaSteps * step;
     // Snap to the step grid so float-based steps (e.g. opacity 0.01) stay clean.
-    const snapped = Math.round(raw / step) * step;
-    onChange(clamp(snapped, min, max));
+    const snapped = clamp(Math.round(raw / step) * step, min, max);
+    const next = deltaSteps === 0 ? drag.startValue : snapped;
+    if (next === drag.value) return;
+    drag.value = next;
+    onChange(next);
   };
 
   const end = (e: ReactPointerEvent<HTMLElement>) => {

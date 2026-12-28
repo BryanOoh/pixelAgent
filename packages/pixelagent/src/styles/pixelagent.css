@@ -1032,6 +1032,14 @@
   -webkit-line-clamp: 2;
 }
 
+.pa-changes-discards {
+  flex-shrink: 0;
+  margin: 0;
+  color: var(--pa-text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
 .pa-changes-apply.pa-glass-btn {
   display: block;
   flex-shrink: 0;
@@ -1438,7 +1446,8 @@
 }
 
 .pa-edit-section-action:hover,
-.pa-edit-section-action[aria-expanded='true'] {
+.pa-edit-section-action[aria-expanded='true'],
+.pa-edit-section-action[aria-pressed='true'] {
   color: rgba(255, 255, 255, 0.95);
   background: rgba(255, 255, 255, 0.08);
 }
@@ -1507,9 +1516,6 @@
 }
 
 .pa-targeting-advanced-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   padding-top: 2px;
 }
 
@@ -1569,10 +1575,15 @@
 }
 
 .pa-motion-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   padding-top: 4px;
+}
+
+.pa-motion-row > :not(.pa-field-stack) {
+  grid-column: 1 / -1;
+}
+
+.pa-field-stack > .pa-motion-replay {
+  align-self: flex-start;
 }
 
 .pa-motion-easing {
@@ -1635,6 +1646,10 @@
   cursor: crosshair;
 }
 
+.pa-motion-graph--spring svg {
+  cursor: default;
+}
+
 .pa-motion-graph-arm {
   stroke: var(--pa-text-secondary);
 }
@@ -1643,6 +1658,7 @@
   stroke: var(--pa-text);
   stroke-width: 2;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .pa-motion-graph-anchor {
@@ -1692,6 +1708,12 @@
   cursor: default;
 }
 
+.pa-motion-replay--on {
+  color: #fff;
+  background: var(--pa-accent);
+  font-variant-numeric: tabular-nums;
+}
+
 .pa-motion-curve path {
   vector-effect: non-scaling-stroke;
 }
@@ -1702,18 +1724,69 @@
   opacity: 0.4;
 }
 
-/* Two fields on one row. The first label takes the same 72px column as
-   single-field rows so its input starts on the shared control edge. */
-.pa-edit-split-fields {
+/* Section body: two columns, each field under its own caption (Figma's layout) */
+.pa-field-grid {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  padding: 2px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.pa-edit-split-fields .pa-prop-row {
-  display: contents;
+.pa-field-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pa-field-input {
+  position: relative;
+  display: block;
+}
+
+.pa-field-input-icon {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  display: flex;
+  color: var(--pa-text-secondary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.pa-edit-panel-glass .pa-field-stack .pa-field-input .pa-input {
+  padding-left: 30px;
+}
+
+.pa-field-grid > .pa-font-family-select,
+.pa-field-wide {
+  grid-column: 1 / -1;
+}
+
+.pa-field-grid .pa-color-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+/* Room for "Transparent" in a half-width field */
+.pa-field-grid .pa-color-field-hex {
+  padding: 0 2px;
+}
+
+/* Caption rows are one height whether or not they hold a button, so the fields under them line up. */
+.pa-field-grid .pa-edit-field-label {
+  line-height: 14px;
+}
+
+.pa-field-grid .pa-color-field-label-row,
+.pa-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 14px;
+  margin-bottom: 5px;
+}
+
+.pa-field-label-row .pa-edit-field-label {
+  margin-bottom: 0;
 }
 
 /* Segmented control bar (Figma / AI Studio style) */
@@ -2381,8 +2454,7 @@
   gap: 8px;
 }
 
-.pa-color-field-label-row .pa-edit-field-label,
-.pa-prop-row .pa-edit-field-label {
+.pa-color-field-label-row .pa-edit-field-label {
   margin-bottom: 0;
 }
 
@@ -2393,26 +2465,6 @@
   border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-}
-
-.pa-prop-row {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  padding: 2px 0;
-}
-
-.pa-prop-row--compact {
-  grid-template-columns: 72px minmax(0, 1fr);
-}
-
-.pa-prop-label {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--pa-text-secondary);
 }
 
 /* Figma-style drag-to-adjust: the label/icon is the scrub handle. */
@@ -2492,19 +2544,11 @@
   text-align: left;
 }
 
-.pa-spacing-control {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  min-width: 0;
-}
-
 .pa-spacing-pair,
 .pa-spacing-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  flex: 1;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -2561,10 +2605,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  min-height: 26px;
+  width: 22px;
+  height: 22px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
   color: rgba(255, 255, 255, 0.55);
   cursor: pointer;
   flex-shrink: 0;
@@ -2590,17 +2634,12 @@
   cursor: not-allowed;
 }
 
-.pa-edit-panel-glass .pa-prop-row .pa-input {
+.pa-edit-panel-glass .pa-field-stack .pa-input {
   font-family: var(--pa-font-mono);
   font-size: 11px;
   padding: 6px 8px;
   border-radius: 6px;
   color: rgba(255, 255, 255, 0.88);
-}
-
-.pa-edit-panel-glass .pa-edit-split-fields .pa-input {
-  padding-left: 4px;
-  padding-right: 0;
 }
 
 .pa-edit-panel-glass .pa-select,
@@ -2618,6 +2657,15 @@
 }
 
 .pa-change-count--error {
+  color: #fca5a5;
+}
+
+.pa-change-count--warning,
+.pa-status.pa-status--warning {
+  color: var(--pa-warning, #e8a838);
+}
+
+.pa-status.pa-status--error {
   color: #fca5a5;
 }
 
@@ -3247,4 +3295,212 @@
 
 .pa-tooltip:has(.pa-tooltip-caption) {
   max-width: 420px;
+}
+
+/* A picked three.js object: its outline and scale handles on the page, and
+   the Transform section's rows in the Edit flyout. */
+.pa-three-outline {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--pa-z) + 2);
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--pa-accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.pa-three-outline--hover {
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.pa-three-edge--back {
+  opacity: 0.35;
+  stroke-dasharray: 3 4;
+}
+
+.pa-three-handle {
+  all: unset;
+  position: fixed;
+  z-index: calc(var(--pa-z) + 2);
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1.5px solid var(--pa-accent);
+  border-radius: 2px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pa-three-handle::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.pa-three-outline g {
+  transition:
+    opacity 120ms ease,
+    stroke-width 120ms ease;
+}
+
+.pa-three-outline g[data-active='false'] {
+  opacity: 0.25;
+}
+
+/* On the object only: the usual red, green and blue of 3D axes. */
+.pa-three-axis--x { stroke: #ff8a8a; fill: #ff8a8a; }
+.pa-three-axis--y { stroke: #7fd88a; fill: #7fd88a; }
+.pa-three-axis--z { stroke: #86a8ff; fill: #86a8ff; }
+
+.pa-three-outline g path {
+  stroke-width: 2;
+}
+
+.pa-three-outline g[data-active='true'] path {
+  stroke-width: 3;
+}
+
+.pa-three-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  margin: 0 -4px 8px;
+  color: var(--pa-text-secondary);
+}
+
+.pa-three-crumb {
+  all: unset;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
+  color: var(--pa-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.pa-three-crumb:hover {
+  color: var(--pa-text);
+  background: var(--pa-glass-control-hover);
+}
+
+.pa-three-crumb[aria-current] {
+  font-weight: 600;
+  color: var(--pa-text);
+}
+
+/* The last column is the row's action (turn knob, proportions lock). Position
+   has none and leaves it empty, so X, Y and Z line up down the three rows. */
+.pa-three-cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 22px;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-three-cells .pa-three-axis {
+  left: 7px;
+}
+
+.pa-three-axis {
+  font-family: var(--pa-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.pa-three-cell {
+  position: relative;
+  min-width: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.pa-three-cell:focus-within {
+  cursor: text;
+}
+
+.pa-edit-flyout .pa-three-cell .pa-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 4px 6px 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pa-three-cell .pa-input:not(:focus) {
+  pointer-events: none;
+  user-select: none;
+}
+
+.pa-three-cell:hover .pa-input:not(:focus),
+.pa-three-cell--scrubbing .pa-input {
+  background-color: var(--pa-field-bg-hover);
+  border-color: var(--pa-field-border-hover);
+}
+
+.pa-three-cell--knobbed .pa-three-axis {
+  color: var(--pa-text);
+}
+
+.pa-three-knob {
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pa-three-knob:active {
+  cursor: grabbing;
+}
+
+.pa-three-knob-dial {
+  position: absolute;
+  inset: 1px;
+  box-sizing: border-box;
+  border: 1.4px solid currentColor;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.pa-three-knob-dial::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1.5px);
+  top: 1px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pa-three-knob-axis {
+  margin-top: 2px;
+  font-family: var(--pa-font-mono);
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.pa-three-hint {
+  margin-top: 10px;
+}
+
+.pa-three-crumb:focus-visible,
+.pa-three-knob:focus-visible,
+.pa-three-handle:focus-visible {
+  outline: 2px solid var(--pa-accent-bright);
+  outline-offset: 1px;
 }

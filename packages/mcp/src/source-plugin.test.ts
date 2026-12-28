@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { pixelagentSourcePlugin, PIXELAGENT_SOURCE_ATTR } from './source-plugin.js';
+import {
+  pixelagentSourcePlugin,
+  PIXELAGENT_SOURCE_ATTR,
+  THREE_SOURCE_PROP,
+} from './source-plugin.js';
 
 interface InlineTransformResult {
   code: string;
@@ -65,7 +69,7 @@ describe('pixelagentSourcePlugin', () => {
     expect(result).toBeNull();
   });
 
-  it('leaves three.js objects and drei components unstamped', () => {
+  it('stamps three.js objects with a plain prop and leaves drei components alone', () => {
     const plugin = pixelagentSourcePlugin({ projectRoot });
     const result = runTransform(
       plugin,
@@ -81,9 +85,33 @@ export const Scene = () => (
 );`,
       '/project/src/Scene.tsx'
     );
-    const stamped = result!.code.split('\n').filter((line) => line.includes(PIXELAGENT_SOURCE_ATTR));
+    const lines = result!.code.split('\n');
+    const stamped = lines.filter((line) => line.includes(PIXELAGENT_SOURCE_ATTR));
     expect(stamped).toHaveLength(1);
     expect(stamped[0]).toContain('<Canvas');
+    expect(lines.filter((line) => line.includes(THREE_SOURCE_PROP)).map((line) => line.trim())).toEqual([
+      '<mesh paSrc="mesh@src/Scene.tsx:5">',
+      '<meshStandardMaterial color="red" paSrc="meshStandardMaterial@src/Scene.tsx:6" />',
+    ]);
+  });
+
+  it('leaves a keyed Fragment alone, which takes no props but key and children', () => {
+    const plugin = pixelagentSourcePlugin({ projectRoot });
+    const result = runTransform(
+      plugin,
+      `import React, { Fragment } from 'react';
+export const Rows = () => (
+  <ul>
+    <Fragment key="a"><li>a</li></Fragment>
+    <React.Fragment key="b"><li>b</li></React.Fragment>
+  </ul>
+);`,
+      '/project/src/Rows.tsx'
+    );
+    const fragments = result!.code.split('\n').filter((line) => line.includes('Fragment key'));
+    expect(fragments).toHaveLength(2);
+    expect(fragments.some((line) => line.includes(`Fragment key="a" ${PIXELAGENT_SOURCE_ATTR}`))).toBe(false);
+    expect(fragments.some((line) => line.includes(`Fragment key="b" ${PIXELAGENT_SOURCE_ATTR}`))).toBe(false);
   });
 
   it('skips non-JSX files', () => {

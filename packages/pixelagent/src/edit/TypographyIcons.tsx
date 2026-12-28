@@ -73,3 +73,41 @@ export function IconStrikethrough({ className }: IconProps) {
     </svg>
   );
 }
+
+export function IconLineHeight({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 2.5h11M2.5 13.5h11M5.25 11 8 4.75 10.75 11M6.3 9h3.4" />
+    </svg>
+  );
+}
+
+export function IconLetterSpacing({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 2.5v11M13.5 2.5v11M5.25 11 8 4.75 10.75 11M6.3 9h3.4" />
+    </svg>
+  );
+}

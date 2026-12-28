@@ -67,4 +67,16 @@ describe('PropertyField', () => {
     fireEvent.focus(input);
     expect(input.value).toBe('150.531px');
   });
+
+  it('nudges Letter spacing by a tenth of a pixel and adds px to a bare number', () => {
+    const seen: string[] = [];
+    render(<Harness seen={seen} property="letter-spacing" label="Letter spacing" initial="0px" />);
+    const input = screen.getByLabelText('Letter spacing value') as HTMLInputElement;
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.change(input, { target: { value: '1.5' } });
+
+    expect(seen).toEqual(['-0.1px', '-0.2px', '1.5px']);
+  });
 });

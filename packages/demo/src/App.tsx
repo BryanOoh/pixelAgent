@@ -4,7 +4,9 @@ import { PixelAgent } from 'pixelagent';
 import { AgentBento } from './AgentBento';
 import { AgentTilesBento } from './AgentTilesBento';
 import { Bento } from './Bento';
+import { ShowcaseBento } from './ShowcaseBento';
 import { CanvasStrip, STRIP_TILE_COUNT } from './CanvasStrip';
+import { FloppyScene } from './FloppyScene';
 import { MotionLab } from './MotionLab';
 import { RingCarousel } from './RingCarousel';
 import './app.css';
@@ -316,9 +318,21 @@ export function App() {
               <code>grid</code>
               <span>A feature grid: select a tile in Edit mode and drag its corner to resize it</span>
             </div>
+            <ShowcaseBento />
             <AgentBento />
             <AgentTilesBento />
             <Bento />
+          </div>
+
+          <div className="site-specimen">
+            <div className="site-specimen-label">
+              <code>3d</code>
+              <span>
+                Floppy disks as react-three-fiber objects: click one in Edit mode, drag it to turn
+                it, drag a corner to scale it
+              </span>
+            </div>
+            <FloppyScene />
           </div>
 
           <Specimen kind="canvas" title="Tiles painted on one canvas" count={STRIP_TILE_COUNT}>
