@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 
 interface Position {
   x: number;
@@ -10,11 +11,14 @@ interface UseDraggableOptions {
   defaultPosition?: Position | null;
   /** Custom default placement when position is not set */
   computeDefaultPosition?: (rect: DOMRect) => Position;
+  /** Grow and shrink around the centre instead of from the left edge */
+  keepCentered?: boolean;
 }
 
 export function useDraggable({
   defaultPosition = null,
   computeDefaultPosition,
+  keepCentered = false,
 }: UseDraggableOptions = {}) {
   const [position, setPosition] = useState<Position | null>(defaultPosition);
   const [isDragging, setIsDragging] = useState(false);
@@ -61,6 +65,29 @@ export function useDraggable({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  useEffect(() => {
+    const el = elementRef.current;
+    if (!keepCentered || !el || typeof ResizeObserver === 'undefined') return;
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      const next = el.offsetWidth;
+      const delta = next - width;
+      width = next;
+      if (delta === 0) return;
+      flushSync(() =>
+        setPosition(
+          (prev) =>
+            prev && {
+              ...prev,
+              x: Math.max(8, Math.min(window.innerWidth - next - 8, prev.x - delta / 2)),
+            }
+        )
+      );
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [keepCentered]);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {

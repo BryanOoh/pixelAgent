@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from '@testing-library/react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  peekReorder,
   applyOrder,
+  blockMoveTarget,
   describeReorder,
   edgePull,
   hitItem,
@@ -230,4 +232,127 @@ it('undoes a reorder one step at a time, also after another element is selected'
   expect([a, b, c].map((el) => el.hasAttribute('style'))).toEqual([false, false, false]);
   expect(result.current.reorder.pending).toHaveLength(0);
   expect(result.current.preview.canUndo).toBe(false);
+});
+
+function page(lines: number[]): HTMLElement[] {
+  document.body.innerHTML = `<div data-pa-src="src/App.tsx:3">${lines
+    .map((line, i) => `<div data-pa-src="src/App.tsx:${line}">Section ${i}</div>`)
+    .join('')}</div>`;
+  return Array.from(document.body.firstElementChild!.children) as HTMLElement[];
+}
+
+it('moves a block among its siblings in the DOM, and undo and reset put it back', () => {
+  const [hero, features, pricing] = page([4, 9, 13]);
+  const shown = () => Array.from(hero.parentElement!.children);
+  const { result } = renderHook(() => {
+    const preview = useEditPreview(hero, 'this-instance', 'normal');
+    return { preview, reorder: useReorder(hero, true, preview.pushUndo, () => {}) };
+  });
+  expect(result.current.reorder.blockMove).toMatchObject({ canMoveUp: false, canMoveDown: true });
+
+  act(() => result.current.reorder.blockMove!.move(1));
+  act(() => result.current.reorder.blockMove!.move(1));
+  expect(shown()).toEqual([features, pricing, hero]);
+  expect(result.current.reorder.blockMove).toMatchObject({ canMoveUp: true, canMoveDown: false });
+  expect(result.current.reorder.pending).toHaveLength(1);
+  expect(
+    describeReorder(result.current.reorder.pending[0]).items.map((item) => [
+      item.lineNumber,
+      item.newIndex,
+    ])
+  ).toEqual([
+    [4, 2],
+    [9, 0],
+    [13, 1],
+  ]);
+
+  act(() => result.current.preview.undo());
+  expect(shown()).toEqual([features, hero, pricing]);
+
+  act(() => result.current.reorder.reset());
+  expect(shown()).toEqual([hero, features, pricing]);
+  expect(result.current.reorder.pending).toHaveLength(0);
+  expect(hero.hasAttribute('style')).toBe(false);
+});
+
+it('offers no block move when the siblings share a source line or one has none', () => {
+  expect(blockMoveTarget(page([4, 4])[0])).toBeNull();
+  const [first, second] = page([4, 9]);
+  second.removeAttribute('data-pa-src');
+  expect(blockMoveTarget(first)).toBeNull();
+  expect(blockMoveTarget(page([4, 9])[0])).not.toBeNull();
+});
+
+it('scrolls with a moved block so it stays where it was on screen', () => {
+  const [hero, features] = page([4, 9]);
+  const top = (el: Element) => Array.from(hero.parentElement!.children).indexOf(el) * 300;
+  for (const el of [hero, features]) {
+    el.getBoundingClientRect = () => ({ top: top(el), left: 0 }) as DOMRect;
+  }
+  const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  const { result } = renderHook(() => useReorder(hero, true, () => {}, () => {}));
+
+  act(() => result.current.blockMove!.move(1));
+  expect(scrollBy).toHaveBeenCalledWith({ top: 300, behavior: 'instant' });
+  scrollBy.mockRestore();
+});
+
+it('drags a block past the siblings whose middle the pointer crosses, as one undo step', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const [hero, features, pricing] = page([4, 9, 13]);
+  const shown = () => Array.from(hero.parentElement!.children);
+  for (const el of [hero, features, pricing]) {
+    el.getBoundingClientRect = () =>
+      ({ top: shown().indexOf(el) * 300, left: 0, width: 800, height: 300 }) as DOMRect;
+    el.animate = () =>
+      ({ cancel() {}, effect: { setKeyframes() {} }, playState: 'finished' }) as unknown as Animation;
+  }
+  const { result } = renderHook(() => {
+    const preview = useEditPreview(hero, 'this-instance', 'normal');
+    return { preview, reorder: useReorder(hero, true, preview.pushUndo, () => {}) };
+  });
+  const pointer = (type: string, clientY: number) =>
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new MouseEvent(type, { clientX: 20, clientY }), { pointerId: 1 })
+      );
+    });
+
+  act(() =>
+    result.current.reorder.blockMove!.dragProps.onPointerDown({
+      button: 0,
+      pointerId: 1,
+      clientX: 20,
+      clientY: 150,
+      preventDefault() {},
+    } as PointerEvent)
+  );
+  pointer('pointermove', 500);
+  expect(shown()).toEqual([features, hero, pricing]);
+  pointer('pointermove', 800);
+  pointer('pointerup', 800);
+  expect(shown()).toEqual([features, pricing, hero]);
+  expect(result.current.reorder.pending).toHaveLength(1);
+
+  act(() => result.current.preview.undo());
+  expect(shown()).toEqual([hero, features, pricing]);
+});
+
+it('peeks at the original order and puts the pending one back, for both kinds of preview', () => {
+  const parent = document.createElement('ul');
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => Object.assign(document.createElement('li'), { id }));
+  parent.append(a, b, c);
+  a.style.order = '2';
+  b.style.order = '1';
+  const byOrder = { parent, children: [a, b, c], previous: ['', '', ''], order: [1, 0, 2] };
+  let putBack = peekReorder(byOrder);
+  expect([a.style.order, b.style.order]).toEqual(['', '']);
+  putBack();
+  expect([a.style.order, b.style.order]).toEqual(['2', '1']);
+
+  parent.append(c, a, b);
+  putBack = peekReorder({ ...byOrder, order: [2, 0, 1], movesNodes: true });
+  expect([...parent.children]).toEqual([a, b, c]);
+  putBack();
+  expect([...parent.children]).toEqual([c, a, b]);
 });

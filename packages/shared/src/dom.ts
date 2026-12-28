@@ -1,4 +1,4 @@
-import type { AnnotationEntry, TargetScope } from './types.js';
+import type { AnnotationEntry, ElementState, StyleChange, TargetScope } from './types.js';
 
 const RELEVANT_STYLE_PROPS = [
   'font-family',
@@ -21,6 +21,18 @@ const RELEVANT_STYLE_PROPS = [
   'opacity',
   'display',
   'gap',
+  'grid-column',
+  'grid-row',
+  'transition-property',
+  'transition-duration',
+  'transition-delay',
+  'transition-timing-function',
+  'animation-name',
+  'animation-duration',
+  'animation-delay',
+  'animation-timing-function',
+  'object-position',
+  'background-position',
 ] as const;
 
 function escapeCssIdent(value: string): string {
@@ -826,3 +838,181 @@ export function setEditableTextPreview(
   }
 }
 
+
+const STATE_PSEUDO = /:(hover|focus|active|disabled)\b/;
+
+function selectorTargets(element: Element, selectorText: string, state: ElementState): boolean {
+  return selectorText.split(',').some((selector) => {
+    if (state === 'normal' ? STATE_PSEUDO.test(selector) : !selector.includes(`:${state}`)) return false;
+    try {
+      return element.matches(selector.replace(`:${state}`, ''));
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Whether a width condition of an `@container` rule holds for the container a rule on `element` would query. */
+// Note: one px or rem width comparison, optionally named; other conditions (height, and/or, style()) read as not matching, so their rules are never picked. Evaluate more of the grammar when a page needs it.
+export function containerMatches(element: Element, condition: string): boolean {
+  const m = condition.match(
+    /^(?:([\w-]+)\s+)?\((min-width|max-width|width)\s*(:|>=|<=|>|<)\s*([\d.]+)(px|rem)\)$/
+  );
+  if (!m) return false;
+  const [, name, feature, operator, amount, unit] = m;
+  let box = element.parentElement;
+  while (box) {
+    const style = getComputedStyle(box);
+    const type = style.getPropertyValue('container-type');
+    if (type && type !== 'normal' && (!name || style.getPropertyValue('container-name').split(' ').includes(name))) break;
+    box = box.parentElement;
+  }
+  if (!box) return false;
+  const style = getComputedStyle(box);
+  const width = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const limit = Number(amount) * (unit === 'rem' ? 16 : 1);
+  if (feature === 'max-width' || operator === '<=') return width <= limit;
+  if (operator === '<') return width < limit;
+  if (operator === '>') return width > limit;
+  return width >= limit;
+}
+
+export interface RuleCondition {
+  media?: string;
+  container?: string;
+}
+
+/**
+ * Condition of the `@media` or `@container` rule that sets `property` on the
+ * element at its current size, or undefined when no such rule sets it.
+ */
+// Note: the last such rule in source order wins, specificity and !important are not weighed; compare them if a page stacks conditional rules of different weight on one element.
+export function activeCondition(
+  element: Element,
+  property: string,
+  state: ElementState
+): RuleCondition | undefined {
+  let found: RuleCondition | undefined;
+  const shorthand = property
+    .replace(/^(row|column)-gap$/, 'gap')
+    .replace(/^(padding|margin)-.*/, '$1');
+
+  const visit = (
+    rules: CSSRuleList,
+    within: RuleCondition | undefined,
+    targeted: boolean,
+    parentSelector: string
+  ) => {
+    for (const rule of Array.from(rules)) {
+      let inside = within;
+      let hit = targeted;
+      let selector = parentSelector;
+      const nested = (rule as CSSGroupingRule).cssRules as CSSRuleList | undefined;
+      const media = (rule as CSSMediaRule).media?.mediaText;
+      if (media && nested) {
+        if (!window.matchMedia(media).matches) continue;
+        inside = { media };
+      } else if (rule.constructor.name === 'CSSContainerRule') {
+        const container = (rule as CSSConditionRule).conditionText;
+        if (!containerMatches(element, container)) continue;
+        inside = { container };
+      }
+      const { selectorText, style } = rule as CSSStyleRule;
+      if (selectorText) {
+        // A nested rule's selector is relative to its parent rule (`& .tile`).
+        selector = parentSelector ? selectorText.replace(/&/g, `:is(${parentSelector})`) : selectorText;
+        hit = selectorTargets(element, selector, state);
+      }
+      if (hit && inside && (style?.getPropertyValue(property) || style?.getPropertyValue(shorthand))) {
+        found = inside;
+      }
+      if (nested) visit(nested, inside, hit, selector);
+    }
+  };
+
+  for (const sheet of Array.from(element.ownerDocument.styleSheets)) {
+    try {
+      visit(sheet.cssRules, undefined, false, '');
+    } catch {
+      continue;
+    }
+  }
+  return found;
+}
+
+/** Condition of the `@media` rule that sets `property` on the element at the current window size. */
+export function activeMedia(
+  element: Element,
+  property: string,
+  state: ElementState
+): string | undefined {
+  return activeCondition(element, property, state)?.media;
+}
+
+/**
+ * The tightest width condition among the page's `@media` rules that matches
+ * the window now, so a new override lands on a breakpoint the project already
+ * uses; a condition made from the window width when none matches.
+ */
+// Note: a matching min-width wins over a matching max-width; ask the user if a project mixes both.
+export function widthMedia(doc: Document = document): string {
+  const size = (media: string) => {
+    const m = media.match(/^\((min-width:|max-width:|width >=)\s*([\d.]+)(px|rem)\)$/);
+    return m ? { max: m[1] === 'max-width:', px: Number(m[2]) * (m[3] === 'rem' ? 16 : 1) } : null;
+  };
+  const matching: string[] = [];
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      const nested = (rule as CSSGroupingRule).cssRules as CSSRuleList | undefined;
+      const condition = (rule as CSSMediaRule).media?.mediaText;
+      if (condition && nested && size(condition) && window.matchMedia(condition).matches) {
+        matching.push(condition);
+      }
+      if (nested) visit(nested);
+    }
+  };
+  for (const sheet of Array.from(doc.styleSheets)) {
+    try {
+      visit(sheet.cssRules);
+    } catch {
+      continue;
+    }
+  }
+  const byKind = (max: boolean) =>
+    matching
+      .filter((m) => size(m)!.max === max)
+      .sort((a, b) => (size(a)!.px - size(b)!.px) * (max ? 1 : -1))[0];
+  return byKind(false) ?? byKind(true) ?? `(max-width: ${window.innerWidth}px)`;
+}
+
+/**
+ * The changes grouped by the `@media` or `@container` rule each one belongs
+ * to; the group outside any such rule comes first. `fallbackMedia` scopes the
+ * changes no rule sets yet, for an override at one width only.
+ *
+ * A grid item's span belongs to the rule that gives its grid the current
+ * columns, before the rule that set the old span: the span was chosen for that
+ * many columns and breaks a layout with fewer.
+ */
+// Note: read when the payload is built, so resizing across a breakpoint between the edit and Apply moves the edit; record it on the change if that bites.
+export function splitByMedia(
+  element: Element,
+  state: ElementState,
+  changes: StyleChange[],
+  fallbackMedia?: string
+): Array<RuleCondition & { changes: StyleChange[] }> {
+  const groups = new Map<string, RuleCondition & { changes: StyleChange[] }>([['', { changes: [] }]]);
+  for (const change of changes) {
+    const grid =
+      (change.property === 'grid-column' || change.property === 'grid-row') && element.parentElement;
+    const condition =
+      (grid ? activeCondition(grid, 'grid-template-columns', 'normal') : undefined) ??
+      activeCondition(element, change.property, state) ??
+      (fallbackMedia ? { media: fallbackMedia } : {});
+    const key = condition.container ? `container ${condition.container}` : (condition.media ?? '');
+    const group = groups.get(key) ?? { ...condition, changes: [] };
+    group.changes.push(change);
+    groups.set(key, group);
+  }
+  return [...groups.values()].filter((group) => group.changes.length > 0);
+}

@@ -65,6 +65,27 @@ describe('pixelagentSourcePlugin', () => {
     expect(result).toBeNull();
   });
 
+  it('leaves three.js objects and drei components unstamped', () => {
+    const plugin = pixelagentSourcePlugin({ projectRoot });
+    const result = runTransform(
+      plugin,
+      `import { Canvas } from '@react-three/fiber';
+import { Box } from '@react-three/drei';
+export const Scene = () => (
+  <Canvas>
+    <mesh>
+      <meshStandardMaterial color="red" />
+    </mesh>
+    <Box />
+  </Canvas>
+);`,
+      '/project/src/Scene.tsx'
+    );
+    const stamped = result!.code.split('\n').filter((line) => line.includes(PIXELAGENT_SOURCE_ATTR));
+    expect(stamped).toHaveLength(1);
+    expect(stamped[0]).toContain('<Canvas');
+  });
+
   it('skips non-JSX files', () => {
     const plugin = pixelagentSourcePlugin({ projectRoot });
     const result = runTransform(

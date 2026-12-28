@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AnnotateCaptureMode,
   ApplyPayload,
@@ -9,20 +9,25 @@ import type {
   TargetScope,
 } from '@pixelagent/shared';
 import {
+  changesByScope,
   copyToClipboard,
   getApplyStylingSystem,
+  splitByMedia,
   formatAllAnnotations,
   formatAnnotation,
   formatHandoff,
   countElementInstances,
   getScopeSelector,
   getElementsInArea,
+  getPreviewTargets,
   readReactSource,
 } from '@pixelagent/shared';
 import { buildHandoff } from './edit/buildHandoff';
-import { EditPanel } from './edit/EditPanel';
+import { EditPanel, type EditToolbarApi } from './edit/EditPanel';
 import type { PendingReorder } from './edit/reorder';
 import { submitApply } from './edit/submitApply';
+import { useVerifyPastedHandoff, type HandoffVerdict } from './edit/useVerifyPastedHandoff';
+import { summarizeChecks, verifyAfterApply, type VerifyEdit } from './edit/verifyApply';
 import { AnnotationPopover } from './annotate/AnnotationPopover';
 import { AreaSelectOverlay } from './annotate/AreaSelectOverlay';
 import { buildAnnotationEntry } from './annotate/buildAnnotationEntry';
@@ -31,7 +36,11 @@ import { ElementOverlay } from './annotate/ElementOverlay';
 import { isPixelAgentElement, pickElementAt, PA_OWN_SELECTOR } from './annotate/pickElement';
 import { SessionPanel } from './annotate/SessionPanel';
 import { Toolbar } from './shadow/Toolbar';
+import { CheckPanel } from './check/CheckPanel';
+import type { LintFixes } from './lint/LintSection';
+import { mergePending } from './lint/lintRules';
 import { useAnnotationSession } from './hooks/useAnnotationSession';
+import { forwardLinkClick, useInteractKey } from './hooks/useInteractKey';
 import { usePixelAgentUi } from './ui/usePixelAgentUi';
 import pixelagentBaseCss from './styles/pixelagent.css?inline';
 
@@ -55,13 +64,14 @@ function ensureBaseStyles(): void {
 
 ensureBaseStyles();
 
-export type PixelAgentMode = 'annotate' | 'edit' | 'idle';
+export type PixelAgentMode = 'annotate' | 'edit' | 'check' | 'idle';
 
 export interface PixelAgentProps {
   /** Glass chrome + host theme sync; extend as new UI knobs ship. */
   ui?: PixelAgentUiSettings;
   /** Controlled host page theme (e.g. demo `data-theme`). */
   hostTheme?: HostTheme;
+  /** @deprecated Never called: the settings menu no longer has a theme control. */
   onHostThemeChange?: (theme: HostTheme) => void;
   /**
    * Explicit POST endpoint for Apply. When unset, the component auto-probes
@@ -94,6 +104,7 @@ export interface PixelAgentProps {
 
 const AUTO_APPLY_PATH = '/__pixelagent/apply';
 const AUTO_APPLY_PROBE_HEADER = 'x-pixelagent-apply';
+const VERIFY_STATUS_MS = 10_000;
 const RUNTIME_STYLE_ELEMENT_ID = 'pixelagent-runtime-styles';
 let runtimeClassCounter = 0;
 const runtimeClassByElement = new WeakMap<Element, string>();
@@ -188,13 +199,12 @@ function normalizeAreaRect(drag: AreaDragState) {
 export function PixelAgent({
   ui,
   hostTheme,
-  onHostThemeChange,
   applyEndpoint,
   onApply,
   runtimeStateStyles,
   handoff,
 }: PixelAgentProps = {}) {
-  const pixelAgentUi = usePixelAgentUi({ ui, hostTheme, onHostThemeChange });
+  const pixelAgentUi = usePixelAgentUi({ ui, hostTheme });
   const [autoEndpoint, setAutoEndpoint] = useState<string | null>(null);
 
   // Auto-probe the Vite plugin endpoint. The plugin answers HEAD with a marker
@@ -241,23 +251,33 @@ export function PixelAgent({
     handoff ? 'all-instances' : 'this-instance'
   );
   const [elementState, setElementState] = useState<ElementState>('normal');
+  const [onlyMedia, setOnlyMedia] = useState<string>();
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [copyStatusDetail, setCopyStatusDetail] = useState<string | null>(null);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [copyAllFrom, setCopyAllFrom] = useState<'toolbar' | 'session' | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const copyStatusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showCopyStatus = useCallback(
-    (message: string, options?: { entryId?: string; copyAllFrom?: 'toolbar' | 'session' }) => {
+    (
+      message: string,
+      options?: { entryId?: string; copyAllFrom?: 'toolbar' | 'session'; detail?: string }
+    ) => {
       if (copyStatusTimer.current) clearTimeout(copyStatusTimer.current);
       setCopyStatus(message);
+      setCopyStatusDetail(options?.detail ?? null);
       setCopiedEntryId(options?.entryId ?? null);
       setCopyAllFrom(options?.copyAllFrom ?? null);
-      copyStatusTimer.current = setTimeout(() => {
-        setCopyStatus(null);
-        setCopiedEntryId(null);
-        setCopyAllFrom(null);
-      }, 2500);
+      copyStatusTimer.current = setTimeout(
+        () => {
+          setCopyStatus(null);
+          setCopyStatusDetail(null);
+          setCopiedEntryId(null);
+          setCopyAllFrom(null);
+        },
+        options?.detail ? VERIFY_STATUS_MS : 2500
+      );
     },
     []
   );
@@ -288,8 +308,23 @@ export function PixelAgent({
     []
   );
 
+  const interacting = useInteractKey(active);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const point = lastPointer.current;
+    const resume =
+      !interacting &&
+      point &&
+      !(mode === 'annotate' && captureMode === 'area') &&
+      !isPixelAgentElement(document.elementFromPoint(point.x, point.y));
+    setHoveredElement(resume ? pickElementAt(point.x, point.y) : null);
+  }, [interacting]);
+
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
+      lastPointer.current = { x: e.clientX, y: e.clientY };
+      if (interacting) return;
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
 
       if (areaDrag) {
@@ -303,11 +338,12 @@ export function PixelAgent({
         setHoveredElement(pickElementAt(e.clientX, e.clientY));
       }
     },
-    [active, mode, areaDrag, captureMode]
+    [active, mode, areaDrag, captureMode, interacting]
   );
 
   const handleMouseDown = useCallback(
     (e: MouseEvent) => {
+      if (interacting) return;
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
       if (captureMode !== 'area' || e.button !== 0) return;
 
@@ -321,7 +357,7 @@ export function PixelAgent({
       });
       setPendingAnnotation(null);
     },
-    [active, mode, captureMode]
+    [active, mode, captureMode, interacting]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -338,6 +374,10 @@ export function PixelAgent({
 
   const handleClick = useCallback(
     (e: MouseEvent) => {
+      if (interacting) {
+        if (mode === 'annotate') forwardLinkClick(e);
+        return;
+      }
       if (!active || mode !== 'annotate' || isPixelAgentElement(e.target)) return;
       if (captureMode === 'area') return;
 
@@ -359,7 +399,7 @@ export function PixelAgent({
       const elements = multiSelected.length > 0 ? multiSelected : [target];
       openAnnotationPopover(elements.includes(target) ? elements : [target]);
     },
-    [active, mode, captureMode, multiSelected, openAnnotationPopover]
+    [active, mode, captureMode, multiSelected, openAnnotationPopover, interacting]
   );
 
   useEffect(() => {
@@ -368,6 +408,18 @@ export function PixelAgent({
       setTargetScope('this-instance');
     }
   }, [selectedElement, targetScope, handoff]);
+
+  useEffect(() => {
+    if (!selectedElement) return;
+    const observer = new MutationObserver(() => {
+      if (selectedElement.isConnected) return;
+      setSelectedElement(null);
+      setPendingAnnotation(null);
+      setMultiSelected((prev) => prev.filter((el) => el.isConnected));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [selectedElement]);
 
   useEffect(() => {
     if (!active) return;
@@ -424,7 +476,7 @@ export function PixelAgent({
       from?: 'toolbar' | 'session',
       reorders?: PendingReorder[]
     ) => {
-      const bundle = buildHandoff(pendingByElement, annotations, targetScope, reorders);
+      const bundle = buildHandoff(pendingByElement, annotations, targetScope, reorders, onlyMedia);
       if (!bundle) return;
       await copyText(
         formatHandoff(bundle),
@@ -432,7 +484,7 @@ export function PixelAgent({
         from ? { copyAllFrom: from } : undefined
       );
     },
-    [annotations, targetScope, copyText]
+    [annotations, targetScope, onlyMedia, copyText]
   );
 
   const copyAllAnnotations = useCallback(
@@ -447,6 +499,17 @@ export function PixelAgent({
     [annotations, copyText, handoff, copyHandoff]
   );
 
+  const [lintFixes, setLintFixes] = useState<LintFixes>(new Map());
+  const lintChanges = useMemo(() => {
+    const changes = new Map<Element, ApplyPayload['changes']>();
+    for (const fix of lintFixes.values()) {
+      for (const [element, list] of fix.changes) {
+        changes.set(element, [...(changes.get(element) ?? []), ...list]);
+      }
+    }
+    return changes;
+  }, [lintFixes]);
+
   const copyOneAnnotation = useCallback(
     async (id: string) => {
       const entry = annotations.find((a) => a.id === id);
@@ -460,7 +523,7 @@ export function PixelAgent({
     async (
       pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
       reorders: PendingReorder[]
-    ): Promise<{ applied: boolean; skipRevert?: boolean }> => {
+    ): Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }> => {
       if (handoff) {
         await copyHandoff(pendingByElement, undefined, reorders);
         return { applied: false };
@@ -499,19 +562,31 @@ export function PixelAgent({
 
       const effectiveEndpoint = applyEndpoint ?? autoEndpoint ?? undefined;
       const results = [];
+      const applied: VerifyEdit[] = [];
       for (const [element, state, changes] of entries) {
         const source = readReactSource(element);
-        const payload: ApplyPayload = {
-          schemaVersion: 1,
-          elementSelector: getScopeSelector(element, targetScope),
-          sourceFile: source.sourceFile,
-          lineNumber: source.lineNumber,
-          targetScope,
-          state,
-          stylingSystem: getApplyStylingSystem(element, targetScope),
-          changes,
-        };
-        results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
+        for (const scoped of changesByScope(changes, targetScope)) {
+          const elementSelector = getScopeSelector(element, scoped.scope);
+          applied.push({
+            elementSelector,
+            state,
+            changes: scoped.changes,
+            elements: getPreviewTargets(element, scoped.scope),
+          });
+          for (const group of splitByMedia(element, state, scoped.changes, onlyMedia)) {
+            const payload: ApplyPayload = {
+              schemaVersion: 1,
+              elementSelector,
+              sourceFile: source.sourceFile,
+              lineNumber: source.lineNumber,
+              targetScope: scoped.scope,
+              state,
+              stylingSystem: getApplyStylingSystem(element, scoped.scope),
+              ...group,
+            };
+            results.push(await submitApply(payload, { applyEndpoint: effectiveEndpoint, onApply }));
+          }
+        }
       }
 
       const allApplied = results.every(
@@ -529,10 +604,26 @@ export function PixelAgent({
           console.warn(`[pixelagent] Apply #${i} reported no changes:`, r.result);
       });
 
-      return { applied: allApplied };
+      if (!allApplied) return { applied: false };
+
+      const afterRevert = () => {
+        void verifyAfterApply(applied).then((checks) => {
+          const { total, mismatched, notChecked, detail } = summarizeChecks(checks);
+          if (mismatched === 0 && notChecked === 0) return;
+          console.warn(`[pixelagent] Apply verification:\n${detail}`);
+          showCopyStatus(
+            mismatched > 0
+              ? `${mismatched} of ${total} did not match`
+              : `Change applied, ${notChecked} not checked`,
+            { detail }
+          );
+        });
+      };
+      return { applied: true, afterRevert };
     },
     [
       targetScope,
+      onlyMedia,
       applyEndpoint,
       autoEndpoint,
       onApply,
@@ -543,7 +634,48 @@ export function PixelAgent({
     ]
   );
 
+  const lintPendingCount = Array.from(lintChanges.values()).reduce(
+    (count, changes) => count + changes.length,
+    0
+  );
+
+  const applyWithFixes = useCallback(
+    async (
+      pendingByElement: Map<Element, Map<ElementState, ApplyPayload['changes']>>,
+      reorders: PendingReorder[]
+    ) => {
+      const result = await handleApply(mergePending(lintChanges, pendingByElement), reorders);
+      if (result.applied) setLintFixes(new Map());
+      return result;
+    },
+    [handleApply, lintChanges]
+  );
+
+  const showHandoffVerdict = useCallback(
+    ({ message, detail }: HandoffVerdict) => {
+      if (detail) console.warn(`[pixelagent] Handoff verification:\n${detail}`);
+      showCopyStatus(message, { detail });
+    },
+    [showCopyStatus]
+  );
+  useVerifyPastedHandoff(
+    active && mode === 'edit' && !selectedElement && !handoff && !runtimeStateStyles,
+    showHandoffVerdict
+  );
+
+  const [editApi, setEditApi] = useState<EditToolbarApi | null>(null);
+  const [blockedMode, setBlockedMode] = useState<PixelAgentMode | null>(null);
+  const blockedTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(blockedTimer.current), []);
+
   const activateMode = (nextMode: PixelAgentMode) => {
+    window.clearTimeout(blockedTimer.current);
+    if (active && mode === 'edit' && !handoff && (editApi?.ownPendingCount ?? 0) > 0) {
+      setBlockedMode(nextMode);
+      blockedTimer.current = window.setTimeout(() => setBlockedMode(null), 6000);
+      return;
+    }
+    setBlockedMode(null);
     pixelAgentUi.setSettingsOpen(false);
     setActive(true);
     setMode(nextMode);
@@ -556,7 +688,17 @@ export function PixelAgent({
     if (nextMode === 'annotate') setSessionDismissed(false);
   };
 
+  const editOwnPending = editApi?.ownPendingCount ?? 0;
+  const lastEditOwnPending = useRef(0);
+  useEffect(() => {
+    if (blockedMode && editOwnPending === 0) activateMode(blockedMode);
+    else if (editOwnPending > lastEditOwnPending.current) setBlockedMode(null);
+    lastEditOwnPending.current = editOwnPending;
+  }, [editOwnPending]);
+
   const deactivate = () => {
+    window.clearTimeout(blockedTimer.current);
+    setBlockedMode(null);
     setActive(false);
     setMode('idle');
     setSelectedElement(null);
@@ -581,10 +723,14 @@ export function PixelAgent({
         rootAttributes={pixelAgentUi.rootAttributes}
         hostTheme={pixelAgentUi.hostTheme}
         chrome={pixelAgentUi.chrome}
+        chromeMode={pixelAgentUi.chromeMode}
+        onChromeModeChange={pixelAgentUi.setChromeMode}
+        applyCopiesOnly={
+          !handoff && !runtimeStateStyles && !onApply && !(applyEndpoint ?? autoEndpoint)
+        }
         settingsOpen={pixelAgentUi.settingsOpen}
         onToggleSettings={pixelAgentUi.toggleSettings}
         onCloseSettings={() => pixelAgentUi.setSettingsOpen(false)}
-        onToggleHostTheme={pixelAgentUi.toggleHostTheme}
         active={active}
         mode={mode}
         captureMode={captureMode}
@@ -592,8 +738,10 @@ export function PixelAgent({
         multiSelectCount={multiSelected.length}
         copyStatus={copyStatus}
         copyAllFrom={copyAllFrom}
-        onActivateAnnotate={() => activateMode('annotate')}
-        onActivateEdit={() => activateMode('edit')}
+        onActivate={activateMode}
+        editApi={editApi}
+        blockedMode={blockedMode}
+        handoff={!!handoff}
         onDeactivate={deactivate}
         onCopyAll={() => copyAllAnnotations('toolbar')}
         onCaptureModeChange={setCaptureMode}
@@ -635,13 +783,35 @@ export function PixelAgent({
           onHoverElement={setHoveredElement}
           targetScope={targetScope}
           onTargetScopeChange={setTargetScope}
+          onlyMedia={onlyMedia}
+          onOnlyMediaChange={setOnlyMedia}
           elementState={elementState}
           onElementStateChange={setElementState}
-          onApply={handleApply}
+          onApply={applyWithFixes}
+          extraPendingCount={lintPendingCount}
           applyStatus={mode === 'edit' ? copyStatus : null}
+          applyStatusDetail={copyStatusDetail}
           isToolbarTarget={isPixelAgentElement}
           handoff={handoff}
+          onToolbarApi={setEditApi}
           onDeactivate={deactivate}
+        />
+      )}
+
+      {active && mode === 'check' && (
+        <CheckPanel
+          annotations={annotations}
+          fixes={lintFixes}
+          onFixesChange={setLintFixes}
+          onApply={() => applyWithFixes(new Map(), [])}
+          applyStatus={copyStatus}
+          handoff={handoff}
+          onAddNote={(elements, note) =>
+            setAnnotations((prev) => [
+              ...prev,
+              buildAnnotationEntry({ elements, note }),
+            ])
+          }
         />
       )}
 

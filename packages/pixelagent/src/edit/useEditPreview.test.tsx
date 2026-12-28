@@ -85,6 +85,43 @@ describe('useEditPreview — scope', () => {
     expect(a.style.fontSize).toBe('');
     expect(b.style.fontSize).toBe('');
   });
+  it('previews a grid span on the selected item only, whatever the scope', () => {
+    const a = document.createElement('div');
+    a.className = 'card';
+    const b = document.createElement('div');
+    b.className = 'card';
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'all-instances', state: 'normal' });
+
+    act(() => result.current.updateProperties({ 'grid-column': 'span 2', color: 'red' }));
+    expect([a.style.getPropertyValue('grid-column'), a.style.color]).toEqual(['span 2', 'red']);
+    expect([b.style.getPropertyValue('grid-column'), b.style.color]).toEqual(['', 'red']);
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    rerender({ el: a, scope: 'all-instances', state: 'normal' });
+    expect(a.style.getPropertyValue('grid-column')).toBe('span 2');
+    expect(b.style.getPropertyValue('grid-column')).toBe('');
+  });
+
+  it('re-reads the size an edit changed without setting it', () => {
+    const style = document.createElement('style');
+    style.textContent = '.card { width: 178px } .card[style*="span 2"] { width: 368px }';
+    document.head.append(style);
+    const a = document.createElement('div');
+    a.className = 'card';
+    document.body.append(a);
+
+    const { result } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(result.current.values.width).toBe('178px');
+
+    act(() => result.current.updateProperties({ 'grid-column': 'span 2' }));
+    expect(result.current.values.width).toBe('368px');
+
+    act(() => result.current.updateProperties({ width: '200px' }));
+    act(() => result.current.updateProperties({ 'grid-column': 'span 1' }));
+    expect(result.current.values.width).toBe('200px');
+  });
 });
 
 describe('useEditPreview — state', () => {
@@ -142,6 +179,55 @@ describe('useEditPreview — state', () => {
   });
 });
 
+describe('useEditPreview — undo', () => {
+  it('takes the pending change back together with the style', () => {
+    const el = document.createElement('button');
+    document.body.append(el);
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateProperty('font-size', '30px'));
+    act(() => result.current.updateProperty('opacity', '0.5'));
+
+    act(() => result.current.undo());
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('22px');
+    expect(result.current.pendingChanges).toMatchObject([{ property: 'font-size', newValue: '22px' }]);
+
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('');
+    expect(result.current.totalPendingCount).toBe(0);
+  });
+});
+
+describe('useEditPreview — compare', () => {
+  it('shows the original while peeking and puts every edit back after', () => {
+    const el = document.createElement('p');
+    el.style.color = 'red';
+    el.textContent = 'Before';
+    document.body.append(el);
+
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('color', 'blue'));
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateText('After'));
+
+    let putBack = () => {};
+    act(() => {
+      putBack = result.current.peekOriginal();
+    });
+    expect([el.style.color, el.style.fontSize, el.textContent]).toEqual(['red', '', 'Before']);
+    expect(result.current.totalPendingCount).toBe(3);
+
+    act(() => putBack());
+    expect([el.style.color, el.style.fontSize, el.textContent]).toEqual(['blue', '22px', 'After']);
+    expect(result.current.totalPendingCount).toBe(3);
+
+    act(() => result.current.reset());
+    expect([el.style.color, el.style.fontSize, el.textContent]).toEqual(['red', '', 'Before']);
+  });
+});
+
 describe('useEditPreview — text', () => {
   it('reset reverts text edits on ALL instances to their own originals (regression)', () => {
     const a = document.createElement('a');
@@ -165,5 +251,115 @@ describe('useEditPreview — text', () => {
     // Before the fix `b` kept 'ZZZ' because initialTextRef held a single snapshot.
     expect(a.textContent).toBe('One');
     expect(b.textContent).toBe('Two');
+  });
+});
+
+describe('useEditPreview — other elements', () => {
+  it('can reset an edit that only touched a descendant of the selection', () => {
+    const section = document.createElement('section');
+    const child = document.createElement('p');
+    section.append(child);
+    document.body.append(section);
+
+    const { result } = render({ el: section, scope: 'this-instance', state: 'normal' });
+    expect(result.current.canReset).toBe(false);
+
+    act(() =>
+      result.current.updateElements({}, [{ element: child, changes: { 'font-size': '22px' } }])
+    );
+    expect(child.style.fontSize).toBe('22px');
+    expect(result.current.canReset).toBe(true);
+
+    act(() => result.current.reset());
+    expect(child.style.fontSize).toBe('');
+    expect(result.current.canReset).toBe(false);
+  });
+});
+
+describe('useEditPreview — several elements', () => {
+  it('revertPreviews reverts every edited element, not only the selected one', () => {
+    const a = document.createElement('p');
+    a.textContent = 'First';
+    const b = document.createElement('button');
+    b.style.fontSize = '12px';
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-weight', '700'));
+    act(() => result.current.updateText('Changed'));
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '30px'));
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    expect(result.current.totalPendingCount).toBe(3);
+
+    act(() => {
+      result.current.clearAllPending();
+      result.current.revertPreviews();
+    });
+
+    expect(a.style.fontWeight).toBe('');
+    expect(a.textContent).toBe('First');
+    expect(b.style.fontSize).toBe('12px');
+  });
+
+  it('keeps the original value as oldValue when an edited element is selected again', () => {
+    const a = document.createElement('p');
+    a.textContent = 'First';
+    a.style.fontSize = '12px';
+    const b = document.createElement('button');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    act(() => result.current.updateText('Changed'));
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(result.current.values['font-size']).toBe('22px');
+    expect(a.style.fontSize).toBe('22px');
+
+    act(() => result.current.updateProperty('font-size', '30px'));
+    act(() => result.current.updateText('Again'));
+    expect(result.current.pendingChanges).toEqual([
+      { property: 'font-size', oldValue: '12px', newValue: '30px' },
+      { property: 'textContent', oldValue: 'First', newValue: 'Again' },
+    ]);
+
+    act(() => result.current.updateProperty('font-size', '12px'));
+    expect(result.current.pendingChanges.map((c) => c.property)).toEqual(['textContent']);
+  });
+
+  it('takes the state overlay off an element when another one is selected', () => {
+    const style = document.createElement('style');
+    style.textContent = '.hov:hover { opacity: 0.5; cursor: pointer; }';
+    document.head.appendChild(style);
+    const a = document.createElement('button');
+    a.className = 'hov';
+    const b = document.createElement('button');
+    document.body.append(a, b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    act(() => result.current.updateProperty('font-size', '22px'));
+    rerender({ el: a, scope: 'this-instance', state: 'hover' });
+    act(() => result.current.updateProperty('color', 'rgb(255, 0, 0)'));
+    expect(a.style.opacity).toBe('0.5');
+
+    rerender({ el: b, scope: 'this-instance', state: 'hover' });
+    expect(a.style.opacity).toBe('');
+    expect(a.style.cursor).toBe('');
+    expect(a.style.color).toBe('');
+    expect(a.style.fontSize).toBe('22px');
+
+    rerender({ el: a, scope: 'this-instance', state: 'hover' });
+    expect(a.style.opacity).toBe('0.5');
+    expect(a.style.color).toBe('rgb(255, 0, 0)');
+    expect(result.current.totalPendingCount).toBe(2);
+
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
+    expect(a.style.cursor).toBe('');
+    expect(a.style.fontSize).toBe('22px');
   });
 });

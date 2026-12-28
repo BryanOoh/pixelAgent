@@ -38,6 +38,14 @@ const base: Handoff = {
   annotations: [{ id: 'n1', selector: 'h1', note: 'wrap in ``` fences?', createdAt: 1 }],
 };
 
+it('names the @media an edit is scoped to', () => {
+  const md = formatHandoff({
+    ...base,
+    edits: [{ ...base.edits[1], media: '(min-width: 900px)' }],
+  });
+  expect(md).toContain('1. `button.hero-cta` (hover) @media (min-width: 900px) — components/Hero.tsx:42');
+});
+
 function extractJson(md: string): unknown {
   const start = md.lastIndexOf('```json\n') + 8;
   return JSON.parse(md.slice(start, md.lastIndexOf('\n```')));

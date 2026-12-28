@@ -2,10 +2,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyTailwindStatePreview,
+  captureTextSnapshot,
+  changesByScope,
   clearTailwindStatePreview,
   getPreviewTargets,
   PA_PREVIEW_CLASSES_ATTR,
   PA_PREVIEW_DISABLED_CLASS,
+  restoreTextSnapshot,
+  PA_PIN_ATTR,
+  pinState,
+  pinnedRuleSelector,
+  readElementVariables,
+  readRootVariants,
+  setRootVariant,
+  variantRuleSelector,
 } from './edit-preview.js';
 import { readStateRuleDeclarations } from './dom.js';
 
@@ -154,6 +164,20 @@ describe('clearTailwindStatePreview', () => {
     expect(div.getAttribute('aria-disabled')).toBeNull();
     expect(div.classList.contains(PA_PREVIEW_DISABLED_CLASS)).toBe(false);
   });
+
+  it('takes focus back off an element the focus preview focused, and only that one', () => {
+    const previewed = document.createElement('button');
+    const own = document.createElement('button');
+    document.body.append(previewed, own);
+
+    applyTailwindStatePreview([previewed], 'focus');
+    clearTailwindStatePreview([previewed]);
+    expect(document.activeElement).not.toBe(previewed);
+
+    own.focus();
+    clearTailwindStatePreview([own]);
+    expect(document.activeElement).toBe(own);
+  });
 });
 
 describe('readStateRuleDeclarations', () => {
@@ -199,5 +223,129 @@ describe('readStateRuleDeclarations', () => {
     document.body.appendChild(el);
 
     expect(readStateRuleDeclarations(el, 'hover')).toEqual({});
+  });
+});
+
+describe('restoreTextSnapshot', () => {
+  it('keeps child elements when the text was never edited', () => {
+    const card = document.createElement('div');
+    card.innerHTML = '<strong>Title</strong><span>Body</span>';
+
+    restoreTextSnapshot(captureTextSnapshot(card, 'textContent'));
+
+    expect(card.querySelector('strong')?.textContent).toBe('Title');
+  });
+});
+
+describe('changesByScope', () => {
+  const color = { property: 'color', oldValue: 'red', newValue: 'blue' };
+  const span = { property: 'grid-column', oldValue: 'auto', newValue: 'span 2' };
+
+  it('sends an item\'s grid placement for this instance even when the rest goes to all', () => {
+    expect(changesByScope([color, span], 'all-instances')).toEqual([
+      { scope: 'all-instances', changes: [color] },
+      { scope: 'this-instance', changes: [span] },
+    ]);
+    expect(changesByScope([span], 'all-instances')).toEqual([
+      { scope: 'this-instance', changes: [span] },
+    ]);
+    expect(changesByScope([color, span], 'this-instance')).toEqual([
+      { scope: 'this-instance', changes: [color, span] },
+    ]);
+  });
+});
+
+describe('pinState', () => {
+  afterEach(() => {
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+  });
+
+  it('holds a hover state so what it reveals stays visible, and releases it', () => {
+    const style = document.createElement('style');
+    style.textContent =
+      '.thumb { opacity: 0; pointer-events: none; } .link:hover .thumb { opacity: 1; }';
+    document.head.appendChild(style);
+    document.body.innerHTML = '<a class="link"><span class="label"></span><img class="thumb"></a>';
+    const thumb = document.querySelector('.thumb')!;
+
+    const unpin = pinState(document.querySelector('.label')!, 'hover');
+    expect(getComputedStyle(thumb).opacity).toBe('1');
+    expect(getComputedStyle(thumb).pointerEvents).toBe('auto');
+    expect(pinnedRuleSelector(thumb, 'hover', 'opacity')).toBe('.link:hover .thumb');
+    expect(pinnedRuleSelector(thumb, 'hover', 'color')).toBeNull();
+
+    unpin();
+    expect(getComputedStyle(thumb).opacity).toBe('0');
+    expect(document.querySelector(`[${PA_PIN_ATTR}]`)).toBeNull();
+  });
+});
+
+describe('readElementVariables', () => {
+  afterEach(() => {
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('lists the variables an element uses with the rule that defines each', () => {
+    const style = document.createElement('style');
+    style.textContent =
+      ':root { --gap: 8px; --unused: 1px; --tw-ring: 1px; } .card { padding: var(--gap); rotate: var(--angle); outline-width: var(--tw-ring); }';
+    document.head.appendChild(style);
+    document.documentElement.style.setProperty('--angle', '35deg');
+    document.body.innerHTML = '<div class="card"></div>';
+
+    expect(readElementVariables(document.querySelector('.card')!)).toEqual([
+      { name: '--gap', value: '8px', owner: document.documentElement, ruleSelector: ':root' },
+      { name: '--angle', value: '35deg', owner: document.documentElement, ruleSelector: null },
+    ]);
+  });
+});
+
+describe('readRootVariants', () => {
+  afterEach(() => {
+    document.head.innerHTML = '';
+    document.documentElement.removeAttribute('data-kit');
+  });
+
+  it('finds root attribute switches and their values in the stylesheets', () => {
+    const style = document.createElement('style');
+    style.textContent =
+      'html[data-theme="dark"] .btn { color: white; } :root[data-theme="light"] .btn { color: black; }' +
+      ' [data-kit="calm"] p { margin: 0; } .tab[data-open="true"] { color: red; }';
+    document.head.appendChild(style);
+    document.documentElement.setAttribute('data-kit', 'calm');
+
+    expect(readRootVariants()).toEqual([
+      { attr: 'data-theme', values: ['dark', 'light'], current: null },
+      { attr: 'data-kit', values: ['calm'], current: 'calm' },
+    ]);
+    expect(variantRuleSelector('button.btn', 'hover', { attr: 'data-theme', value: 'dark' })).toBe(
+      'html[data-theme="dark"] .btn:hover'
+    );
+  });
+
+  it('finds a class theme switch and flips it without touching other root classes', () => {
+    const style = document.createElement('style');
+    style.textContent =
+      '.dark { --card: black; } .dark\\:p-2:where(.dark, .dark *) { padding: 8px; } .darker { color: red; }';
+    document.head.appendChild(style);
+    const root = document.documentElement;
+    root.className = 'font-sans';
+
+    const [theme] = readRootVariants();
+    expect(theme).toEqual({ attr: 'class', values: ['dark'], current: null });
+
+    setRootVariant(theme, 'dark');
+    expect(root.className).toBe('font-sans dark');
+    expect(readRootVariants()[0].current).toBe('dark');
+    setRootVariant(theme, null);
+    expect(root.className).toBe('font-sans');
+
+    expect(variantRuleSelector('button.btn', 'normal', { attr: 'class', value: 'dark' })).toBe(
+      'html.dark .btn'
+    );
+    root.removeAttribute('class');
   });
 });

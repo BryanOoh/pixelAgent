@@ -32,6 +32,28 @@
   box-sizing: border-box;
 }
 
+/* Every scroll area in the overlay gets the same thin, quiet scrollbar. The
+   ::-webkit-scrollbar rules cover Safari before 18.2, which ignores the two
+   standard properties. */
+.pa-root * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.pa-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.pa-root ::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.pa-root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 /* ── Content layer (NOT glass) ── */
 
 .pa-highlight {
@@ -100,15 +122,259 @@
   outline-offset: 1px;
 }
 
+.pa-resize-handle {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: nwse-resize;
+  background: rgb(99, 102, 241);
+  border: 1px solid #fff;
+}
+
+/* A 9px square is a small target; this widens it without drawing more. */
+.pa-resize-handle::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+.pa-resize-handle:focus-visible {
+  outline: 2px solid rgb(99, 102, 241);
+  outline-offset: 2px;
+}
+
+/* While the handle is in use the rings track the item, not ease after it. */
+.pa-root:has(.pa-resize-handle:focus) .pa-highlight {
+  transition: background var(--pa-glass-morph-duration) ease;
+}
+
+.pa-block-move {
+  position: absolute;
+  top: var(--pa-action-top, 6px);
+  left: 6px;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.pa-block-move button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  cursor: pointer;
+  color: #fff;
+  background: rgb(99, 102, 241);
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.pa-block-move .pa-block-drag {
+  touch-action: none;
+  cursor: grab;
+}
+
+.pa-block-move .pa-block-drag--dragging {
+  cursor: grabbing;
+}
+
+.pa-block-move button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.pa-block-move button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.pa-block-move svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pa-focus-handle {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
 .pa-edit-outlines .pa-highlight-selected,
 .pa-reorder-target .pa-highlight {
   background: none;
 }
 
-/* The white hairline keeps the outline readable on artwork close to the accent. */
-.pa-edit-outlines .pa-highlight-primary {
-  border-color: rgb(99, 102, 241);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+.pa-edit-outlines .pa-highlight-selected:not(.pa-highlight-shaped) {
+  box-sizing: content-box;
+  margin: -4px;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+/* A thin line clear of the element, so its own border, ring or shadow stays visible. */
+.pa-edit-outlines .pa-highlight-primary:not(.pa-highlight-shaped),
+.pa-span-target .pa-highlight {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: 1px solid rgb(99, 102, 241);
+  outline-offset: 2px;
+  container-type: size;
+}
+
+.pa-size-handle {
+  position: absolute;
+  left: calc(50% - 3.5px);
+  top: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  pointer-events: auto;
+  touch-action: none;
+  background: #fff;
+  border: 1px solid rgb(99, 102, 241);
+}
+
+/* A 7px square is a small target; this widens it without drawing more. */
+.pa-size-handle::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+.pa-size-handle--nw,
+.pa-size-handle--n,
+.pa-size-handle--ne {
+  top: -6px;
+}
+
+.pa-size-handle--sw,
+.pa-size-handle--s,
+.pa-size-handle--se {
+  top: calc(100% - 1px);
+}
+
+.pa-size-handle--nw,
+.pa-size-handle--w,
+.pa-size-handle--sw {
+  left: -6px;
+}
+
+.pa-size-handle--ne,
+.pa-size-handle--e,
+.pa-size-handle--se {
+  left: calc(100% - 1px);
+}
+
+.pa-size-handle--nw,
+.pa-size-handle--se {
+  cursor: nwse-resize;
+}
+
+.pa-size-handle--ne,
+.pa-size-handle--sw {
+  cursor: nesw-resize;
+}
+
+.pa-size-handle--n,
+.pa-size-handle--s {
+  cursor: ns-resize;
+}
+
+.pa-size-handle--e,
+.pa-size-handle--w {
+  cursor: ew-resize;
+}
+
+.pa-size-label {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  font-family: var(--pa-font);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: #fff;
+  background: rgb(99, 102, 241);
+  border-radius: 4px;
+}
+
+/* The container's twelve columns, drawn while a drag snaps a width to them. */
+.pa-column-guide {
+  position: fixed;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  pointer-events: none;
+  z-index: calc(var(--pa-z) - 3);
+}
+
+.pa-column-guide > span {
+  background: rgba(99, 102, 241, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.25);
+}
+
+.pa-column-guide > .pa-column-guide-on {
+  background: rgba(99, 102, 241, 0.18);
+}
+
+/* Edge handles only where the edge is long enough to keep them off the corners. */
+@container (max-width: 40px) {
+  .pa-size-handle--n,
+  .pa-size-handle--s {
+    display: none;
+  }
+}
+
+@container (max-height: 40px) {
+  .pa-size-handle--e,
+  .pa-size-handle--w {
+    display: none;
+  }
+}
+
+/* Wider targets for a finger: 45px on the span handle, 31px on the eight size handles. */
+@media (pointer: coarse) {
+  .pa-resize-handle::before {
+    inset: -18px;
+  }
+
+  .pa-size-handle::before {
+    inset: -12px;
+  }
+}
+
+/* Keeps the label off the handles along the top edge. */
+.pa-edit-outlines .pa-tooltip {
+  margin-top: -8px;
+}
+
+/* While the interact key is held, a click lands on the page under a band or handle. */
+.pa-passthrough,
+.pa-passthrough * {
+  pointer-events: none !important;
+}
+
+/* While a handle is held the outline tracks the element, not ease after it. */
+.pa-edit-outlines:has(.pa-size-handle:active) .pa-highlight {
+  transition: none;
 }
 
 .pa-edit-outlines .pa-highlight-scope {
@@ -120,6 +386,7 @@
 .pa-edit-outlines .pa-outline-receded .pa-highlight {
   border: 1px solid rgba(129, 140, 248, 0.45);
   box-shadow: none;
+  outline: none;
 }
 
 .pa-outline-receded .pa-tooltip {
@@ -163,6 +430,7 @@
   background: none;
   border: none;
   box-shadow: none;
+  outline: none;
   transition: none;
 }
 
@@ -219,6 +487,128 @@
 .pa-highlight-scope {
   background: rgba(99, 102, 241, 0.16);
   border-style: dashed;
+}
+
+.pa-spacing-band {
+  position: fixed;
+  z-index: calc(var(--pa-z) - 2);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ns-resize;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(99, 102, 241, 0.45) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+.pa-spacing-band--x {
+  cursor: ew-resize;
+}
+
+.pa-spacing-band--gap {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(219, 39, 119, 0.5) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+.pa-spacing-band--margin {
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(234, 88, 12, 0.55) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+.pa-spacing-band:hover,
+.pa-spacing-band--active {
+  background-color: rgba(99, 102, 241, 0.22);
+}
+
+.pa-spacing-band--margin:has(.pa-spacing-handle:hover),
+.pa-spacing-band--margin.pa-spacing-band--active {
+  background-color: rgba(234, 88, 12, 0.2);
+}
+
+.pa-spacing-band:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -1px;
+}
+
+.pa-spacing-band--gap:hover,
+.pa-spacing-band--gap.pa-spacing-band--active {
+  background-color: rgba(219, 39, 119, 0.2);
+}
+
+.pa-spacing-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 4px;
+  margin: -2px 0 0 -8px;
+  border-radius: 2px;
+  background: rgb(99, 102, 241);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  opacity: 0.7;
+}
+
+.pa-spacing-band--x .pa-spacing-handle {
+  width: 4px;
+  height: 16px;
+  margin: -8px 0 0 -2px;
+}
+
+.pa-spacing-band--gap .pa-spacing-handle {
+  background: rgb(219, 39, 119);
+}
+
+/* Off-centre, so it does not sit on the padding handle when both are 0. */
+.pa-spacing-band--margin .pa-spacing-handle {
+  left: 30%;
+  pointer-events: auto;
+  background: rgb(234, 88, 12);
+}
+
+.pa-spacing-band--margin.pa-spacing-band--x .pa-spacing-handle {
+  left: 50%;
+  top: 30%;
+}
+
+.pa-spacing-hint-how {
+  font-weight: 400;
+  color: var(--pa-text-secondary);
+}
+
+.pa-spacing-input {
+  position: fixed;
+  z-index: calc(var(--pa-z) - 1);
+  width: 56px;
+  height: 24px;
+  margin: -12px 0 0 -28px;
+  padding: 0 6px;
+  border: 1px solid rgb(99, 102, 241);
+  border-radius: 6px;
+  background: rgb(18, 18, 24);
+  color: #fff;
+  font-family: var(--pa-font-mono);
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+}
+
+.pa-spacing-handle::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+.pa-spacing-band:hover .pa-spacing-handle,
+.pa-spacing-band--active .pa-spacing-handle {
+  opacity: 1;
 }
 
 /* Edit mode: no fill over the selection, so edited colours read true. */
@@ -298,7 +688,7 @@
 }
 
 .pa-annotation-preview-target {
-  font-family: var(--pa-font-mono, ui-monospace, monospace);
+  font-family: var(--pa-font);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -504,6 +894,14 @@
   padding: 0;
 }
 
+.pa-edit-rail-btn.pa-glass-btn:disabled {
+  opacity: 0.28;
+}
+
+.pa-edit-rail-btn--empty.pa-glass-btn:not(:hover):not(.pa-glass-btn--active) {
+  color: rgba(255, 255, 255, 0.45);
+}
+
 /* Ghost hover outranks the active tint; keep the open section marked. */
 .pa-edit-rail-btn.pa-glass-btn--active:hover:not(:disabled) {
   background: rgba(99, 102, 241, 0.55);
@@ -619,6 +1017,21 @@
   color: var(--pa-text);
 }
 
+.pa-changes-row--stacked {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.pa-changes-row--stacked .pa-changes-old,
+.pa-changes-row--stacked .pa-changes-new {
+  display: -webkit-box;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .pa-changes-apply.pa-glass-btn {
   display: block;
   flex-shrink: 0;
@@ -633,6 +1046,31 @@
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+
+.pa-compare-btn {
+  all: unset;
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--pa-font);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--pa-text);
+  background: var(--pa-divider);
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.pa-compare-btn:hover,
+.pa-compare-btn[aria-pressed='true'] {
+  background: var(--pa-glass-control-hover);
+}
+
+.pa-compare-btn:focus-visible {
+  outline: 2px solid var(--pa-field-border-focus);
+  outline-offset: 1px;
 }
 
 .pa-edit-rail-status {
@@ -757,8 +1195,6 @@
   overflow-x: hidden;
   margin: 0 -4px;
   padding: 0 4px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
 .pa-edit-panel-drag {
@@ -1028,11 +1464,242 @@
   margin-bottom: 5px;
 }
 
+.pa-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .pa-edit-inline-hint {
   font-size: 11px;
   line-height: 1.45;
   color: var(--pa-text-secondary);
   margin: 0;
+}
+
+.pa-targeting-advanced summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--pa-text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pa-targeting-advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.pa-targeting-advanced summary::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='rgba(255,255,255,0.45)' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  transform: rotate(-90deg);
+  transition: transform 150ms ease;
+}
+
+.pa-targeting-advanced[open] summary::before {
+  transform: none;
+}
+
+.pa-targeting-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.pa-targeting-variant-label {
+  text-transform: capitalize;
+}
+
+.pa-motion-replay {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--pa-text-primary);
+  background: var(--pa-divider);
+}
+
+.pa-motion-speed {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.pa-edit-panel-glass .pa-motion-speed .pa-input {
+  padding-right: 92px;
+}
+
+.pa-motion-speed-end {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-text-secondary);
+  pointer-events: none;
+}
+
+.pa-motion-speed-end select {
+  all: unset;
+  width: 30px;
+  height: 100%;
+  background:
+    linear-gradient(var(--pa-field-border), var(--pa-field-border)) left center / 1px 14px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='rgba(255,255,255,0.45)' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 9px center no-repeat;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pa-motion-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pa-motion-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.pa-motion-easing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pa-motion-easing .pa-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.pa-motion-curve {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  fill: none;
+  stroke: var(--pa-text);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.pa-motion-curve-toggle {
+  flex-shrink: 0;
+  display: flex;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pa-motion-curve-toggle:hover .pa-motion-curve,
+.pa-motion-curve-toggle[aria-expanded='true'] .pa-motion-curve {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pa-motion-graph svg {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  fill: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.pa-motion-graph-frame {
+  stroke: var(--pa-text-secondary);
+  stroke-dasharray: 2 3;
+  opacity: 0.4;
+}
+
+.pa-motion-graph svg {
+  cursor: crosshair;
+}
+
+.pa-motion-graph-arm {
+  stroke: var(--pa-text-secondary);
+}
+
+.pa-motion-graph-curve {
+  stroke: var(--pa-text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.pa-motion-graph-anchor {
+  fill: var(--pa-text);
+}
+
+.pa-motion-graph-handle {
+  fill: rgb(24, 24, 28);
+  stroke: var(--pa-text);
+  stroke-width: 2;
+  cursor: grab;
+  outline: none;
+}
+
+.pa-motion-graph-handle:hover,
+.pa-motion-graph-handle:focus-visible {
+  fill: var(--pa-text);
+}
+
+.pa-motion-graph svg:active,
+.pa-motion-graph svg:active .pa-motion-graph-handle {
+  cursor: grabbing;
+}
+
+.pa-motion-graph-values {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 2px 0;
+  font-family: var(--pa-font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  color: var(--pa-text-secondary);
+}
+
+.pa-motion-graph-values span:first-child {
+  color: var(--pa-text);
+}
+
+.pa-motion-nearby {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-motion-replay:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pa-motion-curve path {
+  vector-effect: non-scaling-stroke;
+}
+
+.pa-motion-curve-frame {
+  stroke: var(--pa-text-secondary);
+  stroke-width: 1;
+  opacity: 0.4;
 }
 
 /* Two fields on one row. The first label takes the same 72px column as
@@ -1041,7 +1708,7 @@
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   padding: 2px 0;
 }
 
@@ -1080,7 +1747,7 @@
   border-right: none;
 }
 
-.pa-segmented-btn:hover {
+.pa-segmented-btn:hover:not(.pa-segmented-btn--on) {
   background: rgba(255, 255, 255, 0.06);
   color: rgba(255, 255, 255, 0.82);
 }
@@ -1528,6 +2195,184 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* Match design popover — reuses the .pa-text-styles popover shell. */
+.pa-match-anchor {
+  display: inline-flex;
+}
+
+.pa-match-input {
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  max-height: 140px;
+}
+
+.pa-match-rows {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0 -2px;
+  padding: 0 2px;
+}
+
+.pa-match-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.pa-match-row--differs {
+  cursor: pointer;
+}
+
+.pa-match-row--differs:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pa-match-row-check {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: rgb(99, 102, 241);
+}
+
+.pa-match-row-check:disabled {
+  visibility: hidden;
+}
+
+.pa-match-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pa-match-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pa-match-row-property {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.pa-match-row-status {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.pa-match-row--differs .pa-match-row-status {
+  color: rgb(165, 180, 252);
+}
+
+.pa-match-row-values,
+.pa-match-row-note {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  overflow-wrap: anywhere;
+}
+
+.pa-match-row--skipped .pa-match-row-property,
+.pa-match-row--unsupported .pa-match-row-property,
+.pa-match-row--matches .pa-match-row-property {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.pa-match-row-note {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.pa-match-apply.pa-glass-btn {
+  box-sizing: border-box;
+  width: 100%;
+  text-align: center;
+}
+
+.pa-match-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 2px;
+}
+
+.pa-match-block-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-match-block-target {
+  flex-shrink: 0;
+  max-width: 170px;
+  font: inherit;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.pa-match-overlay-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.pa-match-overlay-pick,
+.pa-match-overlay-remove {
+  position: relative;
+  flex-shrink: 0;
+  font: inherit;
+  color: rgba(255, 255, 255, 0.75);
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.pa-match-overlay-pick:hover,
+.pa-match-overlay-pick:focus-within,
+.pa-match-overlay-remove:hover {
+  color: rgb(255, 255, 255);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.pa-match-overlay-file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pa-match-overlay-opacity {
+  flex: 1;
+  min-width: 0;
+  accent-color: rgb(99, 102, 241);
+}
+
+.pa-match-overlay {
+  position: fixed;
+  z-index: 2147482000;
+  height: auto;
+  max-width: none;
+  pointer-events: none;
+}
+
 /* Color token picker — reuses the .pa-text-styles popover shell. */
 .pa-color-field-label-row {
   display: flex;
@@ -1580,6 +2425,66 @@
 .pa-scrub-label:hover,
 .pa-scrub-label--active {
   color: var(--pa-text);
+}
+
+.pa-edit-panel-float .pa-scrub-label[data-hint],
+.pa-edit-panel-float .pa-motion-row > [data-hint] {
+  position: relative;
+}
+
+.pa-edit-panel-float [data-hint]::after {
+  content: attr(data-hint);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--pa-font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #fff;
+  background: rgb(24, 24, 28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  /* Not just transparent: a box that is laid out makes its scroll area longer,
+     and the flyout then shows a scrollbar for a tooltip nobody can see. */
+  display: none;
+}
+
+.pa-edit-panel-float .pa-motion-row > [data-hint]::after {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+
+/* Room for a two-line hint under the last row, so showing it does not make
+   the section scroll. */
+.pa-edit-panel-float .pa-motion-row:last-child {
+  padding-bottom: 8px;
+}
+
+.pa-edit-panel-float [data-hint]:hover::after {
+  display: block;
+  animation: pa-hint-in 80ms ease-out 120ms both;
+}
+
+@keyframes pa-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.pa-edit-panel-float .pa-scrub-label--active[data-hint]::after,
+.pa-edit-panel-float .pa-spacing-cell-icon--active[data-hint]::after {
+  display: none;
 }
 
 .pa-prop-scrub-value {
@@ -1691,6 +2596,11 @@
   padding: 6px 8px;
   border-radius: 6px;
   color: rgba(255, 255, 255, 0.88);
+}
+
+.pa-edit-panel-glass .pa-edit-split-fields .pa-input {
+  padding-left: 4px;
+  padding-right: 0;
 }
 
 .pa-edit-panel-glass .pa-select,
@@ -1985,6 +2895,10 @@
   line-height: 1.5;
 }
 
+.pa-stress-steps {
+  padding: 10px 10px 0;
+}
+
 [data-pixelagent-root] button:focus-visible,
 [data-pixelagent-toolbar-portal] button:focus-visible,
 [data-pixelagent-picker-portal] button:focus-visible {
@@ -1994,4 +2908,343 @@
 
 .pa-segmented .pa-segmented-btn:focus-visible {
   outline-offset: -2px;
+}
+
+.pa-check-panel .pa-glass-surface-bg {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 28%),
+    rgba(18, 18, 22, 0.72);
+}
+
+.pa-check-panel .pa-session-subtitle {
+  font-size: 11px;
+}
+
+.pa-check-panel .pa-segmented-btn--on {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.pa-check-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 28px;
+  text-wrap: balance;
+}
+
+.pa-check-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 0 14px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--pa-text-secondary);
+}
+
+.pa-check-info p {
+  flex: 1;
+  margin: 0;
+}
+
+.pa-check-tokens {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pa-check-info .pa-glass-btn {
+  padding: 2px 6px;
+}
+
+.pa-check-tokens-label {
+  font-weight: 600;
+  color: var(--pa-text);
+}
+
+.pa-check-tokens b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-text);
+}
+
+.pa-check-token--none b {
+  font-weight: 400;
+  color: inherit;
+}
+
+.pa-check-cap {
+  margin: 0;
+  padding: 8px 14px 0;
+  font-size: 11px;
+  color: var(--pa-warning, #e8a838);
+}
+
+.pa-check-list {
+  gap: 2px;
+  padding: 2px 8px 8px;
+}
+
+.pa-check-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 8px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pa-text);
+}
+
+.pa-check-section span,
+.pa-check-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--pa-font);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-text-secondary);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pa-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.14s ease-out;
+}
+
+.pa-check-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pa-check-row--active,
+.pa-check-row--active:hover {
+  background: rgba(99, 102, 241, 0.2);
+}
+
+.pa-check-lead {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.26);
+  box-shadow: inset 0 0 0 1px var(--pa-field-border);
+  font-family: var(--pa-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-text);
+}
+
+.pa-check-split {
+  width: 100%;
+  height: 100%;
+}
+
+.pa-check-lead--clear,
+.pa-check-row--done .pa-check-lead {
+  color: var(--pa-success);
+  background: rgba(110, 231, 183, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.35);
+}
+
+.pa-check-row--done .pa-check-lead svg {
+  animation: pa-check-pop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes pa-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.pa-check-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pa-check-target,
+.pa-check-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-check-target {
+  font-family: var(--pa-font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-text);
+}
+
+.pa-check-count {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
+.pa-check-value {
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0 1px;
+  color: var(--pa-text-secondary);
+  transition:
+    background-size 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.3s ease-out;
+}
+
+.pa-check-value--suggested {
+  color: var(--pa-accent-bright);
+}
+
+.pa-check-row--done .pa-check-value:not(.pa-check-value--suggested) {
+  background-size: 100% 1px;
+}
+
+.pa-check-row--done .pa-check-value--suggested {
+  color: var(--pa-success);
+}
+
+.pa-check-arrow {
+  margin: 0 6px;
+  color: var(--pa-text-secondary);
+}
+
+.pa-check-detail {
+  font-size: 11px;
+  color: var(--pa-text-secondary);
+}
+
+.pa-check-detail code {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--pa-font-mono);
+  font-size: 10.5px;
+  color: var(--pa-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pa-check-fix {
+  min-width: 46px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--pa-accent-bright);
+  background: rgba(99, 102, 241, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.4);
+}
+
+.pa-check-fix:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(99, 102, 241, 0.42);
+}
+
+.pa-check-fix[aria-pressed='true'] {
+  color: var(--pa-text-secondary);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--pa-field-border);
+}
+
+.pa-check-fix[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--pa-text);
+  background: var(--pa-glass-control-hover);
+}
+
+.pa-check-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--pa-text-secondary);
+}
+
+.pa-check-icon-btn:hover:not(:disabled) {
+  color: var(--pa-text);
+}
+
+.pa-check-icon-btn:disabled {
+  opacity: 1;
+  color: var(--pa-success);
+  cursor: default;
+}
+
+.pa-check-fix:focus-visible,
+.pa-check-icon-btn:focus-visible,
+.pa-check-footer .pa-glass-btn:focus-visible {
+  outline: 2px solid var(--pa-accent-bright);
+  outline-offset: 2px;
+}
+
+.pa-check-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 12px;
+  color: var(--pa-text-secondary);
+}
+
+.pa-check-footer p {
+  flex: 1;
+  margin: 0;
+}
+
+.pa-check-footer b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-check-value,
+  .pa-check-row {
+    transition: none;
+  }
+
+  .pa-check-row--done .pa-check-lead svg {
+    animation: none;
+  }
+}
+
+.pa-tooltip-caption {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--pa-tooltip-border);
+  font-family: var(--pa-font-mono);
+  font-weight: 500;
+  color: var(--pa-text-secondary);
+}
+
+.pa-tooltip-caption .pa-check-value {
+  color: var(--pa-text);
+}
+
+.pa-tooltip-caption .pa-check-value--suggested {
+  color: var(--pa-accent-bright);
+}
+
+.pa-tooltip:has(.pa-tooltip-caption) {
+  max-width: 420px;
 }

@@ -1,25 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  applyHostThemeToDocument,
   DEFAULT_PIXEL_AGENT_UI_SETTINGS,
   detectHostThemeFromDocument,
   pixelAgentRootAttributes,
   readHostThemeFromDocument,
   resolvePixelAgentChrome,
   type HostTheme,
+  type PixelAgentChromeMode,
   type PixelAgentUiSettings,
 } from '@pixelagent/shared';
 
 export interface UsePixelAgentUiOptions {
   ui?: PixelAgentUiSettings;
   hostTheme?: HostTheme;
-  onHostThemeChange?: (theme: HostTheme) => void;
 }
 
 export function usePixelAgentUi({
   ui,
   hostTheme: controlledHostTheme,
-  onHostThemeChange,
 }: UsePixelAgentUiOptions) {
   const mergedUi = useMemo(
     () => ({ ...DEFAULT_PIXEL_AGENT_UI_SETTINGS, ...ui }),
@@ -71,20 +69,12 @@ export function usePixelAgentUi({
     };
   }, [controlledHostTheme, mergedUi]);
 
+  const [chosenChromeMode, setChromeMode] = useState<PixelAgentChromeMode | null>(null);
+  const chromeMode = chosenChromeMode ?? mergedUi.chrome ?? mergedUi.chromeMode;
   const chrome = useMemo(
-    () => resolvePixelAgentChrome(mergedUi, hostTheme),
-    [mergedUi, hostTheme]
+    () => resolvePixelAgentChrome({ chromeMode }, hostTheme),
+    [chromeMode, hostTheme]
   );
-
-  const toggleHostTheme = useCallback(() => {
-    const next: HostTheme = hostTheme === 'dark' ? 'light' : 'dark';
-    if (onHostThemeChange) {
-      onHostThemeChange(next);
-      return;
-    }
-    setInternalHostTheme(next);
-    applyHostThemeToDocument(next, mergedUi);
-  }, [hostTheme, onHostThemeChange, mergedUi]);
 
   const toggleSettings = useCallback(() => {
     setSettingsOpen((open) => !open);
@@ -92,9 +82,10 @@ export function usePixelAgentUi({
 
   return {
     chrome,
+    chromeMode,
+    setChromeMode,
     rootAttributes: pixelAgentRootAttributes(chrome),
     hostTheme,
-    toggleHostTheme,
     settingsOpen,
     setSettingsOpen,
     toggleSettings,

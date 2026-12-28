@@ -1,10 +1,19 @@
 import { useState } from 'react';
-import type { ElementState, TargetScope, TextEditKind } from '@pixelagent/shared';
-import { getCssSelector } from '@pixelagent/shared';
+import type {
+  ElementState,
+  ElementVariable,
+  RootVariant,
+  StyleChange,
+  TargetScope,
+  TextEditKind,
+} from '@pixelagent/shared';
+import { getCssSelector, widthMedia } from '@pixelagent/shared';
 import type { EditSectionId } from './editSectionDefaults.js';
 import { ColorField } from './ColorField';
 import { EditSection } from './EditSection';
 import { FontFamilySelect } from './FontFamilySelect';
+import { MotionSection } from './MotionSection';
+import { VariablesSection } from './VariablesSection';
 import { PropertyField } from './PropertyField';
 import { SpacingField } from './SpacingField';
 import { TextStylesPopover } from './TextStylesPopover';
@@ -60,6 +69,7 @@ export interface EditPropertiesPanelProps {
   selectedElement: Element;
   activeSection: EditSectionId;
   values: Record<string, string>;
+  pendingChanges: StyleChange[];
   onPropertyChange: (property: string, value: string) => void;
   onApplyPreset: (changes: Record<string, string>) => void;
   textKind: TextEditKind;
@@ -67,17 +77,33 @@ export interface EditPropertiesPanelProps {
   onTextChange: (value: string) => void;
   targetScope: TargetScope;
   onTargetScopeChange: (scope: TargetScope) => void;
+  onlyMedia: string | undefined;
+  onOnlyMediaChange: (media: string | undefined) => void;
   elementState: ElementState;
   onElementStateChange: (state: ElementState) => void;
+  onSelectElement: (el: Element) => void;
   instanceCount: number;
   scopeHint?: string | null;
   stateHint?: string | null;
+  /** Why Width and Height cannot be edited here; they are read-only while set. */
+  sizeHint?: string | null;
+  onVariableChange: (variable: ElementVariable, value: string) => void;
+  /** Label of the pinned state, e.g. "hover on a.link"; null when nothing is pinned. */
+  pinLabel: string | null;
+  onTogglePin: () => void;
+  pin: { release: () => void; hold: () => void } | null;
+  variants: RootVariant[];
+  onVariantChange: (attr: string, value: string) => void;
+  writeVariant: string;
+  onWriteVariantChange: (attr: string) => void;
+  widthHint?: string | null;
 }
 
 export function EditPropertiesPanel({
   selectedElement,
   activeSection,
   values,
+  pendingChanges,
   onPropertyChange,
   onApplyPreset,
   textKind,
@@ -85,11 +111,24 @@ export function EditPropertiesPanel({
   onTextChange,
   targetScope,
   onTargetScopeChange,
+  onlyMedia,
+  onOnlyMediaChange,
   elementState,
   onElementStateChange,
+  onSelectElement,
   instanceCount,
   scopeHint,
   stateHint,
+  sizeHint,
+  onVariableChange,
+  pinLabel,
+  onTogglePin,
+  pin,
+  variants,
+  onVariantChange,
+  writeVariant,
+  onWriteVariantChange,
+  widthHint,
 }: EditPropertiesPanelProps) {
   // Type scale tokens are static per page — read the document's CSS custom
   // properties once when the panel mounts.
@@ -130,6 +169,7 @@ export function EditPropertiesPanel({
   }
 
   const sectionsResetKey = getCssSelector(selectedElement);
+  const mediaChoice = onlyMedia ?? widthMedia();
 
   return (
     <div className="pa-edit-sections" key={sectionsResetKey}>
@@ -161,7 +201,91 @@ export function EditPropertiesPanel({
             <option value="disabled">Disabled</option>
           </select>
         </label>
+        <label className="pa-prop-row pa-prop-row--compact">
+          <span className="pa-edit-field-label">Width</span>
+          <select
+            className="pa-select"
+            value={onlyMedia ?? ''}
+            onChange={(e) => onOnlyMediaChange(e.target.value || undefined)}
+          >
+            <option value="">Every width</option>
+            <option value={mediaChoice}>
+              {mediaChoice
+                .replace(/^\((?:min-width:|width >=)\s*/, '≥ ')
+                .replace(/^\(max-width:\s*/, '≤ ')
+                .replace(/\)$/, '')}{' '}
+              only
+            </option>
+          </select>
+        </label>
+        <details className="pa-targeting-advanced">
+          <summary>
+            Advanced
+            {pinLabel ? <span> · pinned</span> : null}
+            {writeVariant ? <span> · writes to a variant</span> : null}
+          </summary>
+          <div className="pa-targeting-advanced-body">
+            <div className="pa-prop-row pa-prop-row--compact">
+              <span className="pa-edit-field-label">Pin</span>
+              <button type="button" className="pa-motion-replay" onClick={onTogglePin}>
+                {pinLabel ? 'Unpin' : `Hold ${elementState === 'normal' ? 'hover' : elementState}`}
+              </button>
+            </div>
+            {pinLabel ? (
+              <p className="pa-edit-inline-hint">
+                Holding {pinLabel}. Select what it reveals; Replay in Motion runs it again.
+              </p>
+            ) : null}
+            {variants.map((variant) => (
+              <label key={variant.attr} className="pa-prop-row pa-prop-row--compact">
+                <span className="pa-edit-field-label pa-targeting-variant-label" title={variant.attr}>
+                  {variant.attr.replace(/^data-/, '')}
+                </span>
+                <select
+                  className="pa-select"
+                  value={variant.current ?? ''}
+                  onChange={(e) => onVariantChange(variant.attr, e.target.value)}
+                >
+                  <option value="">(not set)</option>
+                  {variant.current && !variant.values.includes(variant.current) ? (
+                    <option value={variant.current}>{variant.current}</option>
+                  ) : null}
+                  {variant.values.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            {variants.some((v) => v.current) ? (
+              <label className="pa-prop-row pa-prop-row--compact">
+                <span className="pa-edit-field-label">Write to</span>
+                <select
+                  className="pa-select"
+                  value={writeVariant}
+                  onChange={(e) => onWriteVariantChange(e.target.value)}
+                >
+                  <option value="">Base rule</option>
+                  {variants
+                    .filter((v) => v.current)
+                    .map((v) => (
+                      <option key={v.attr} value={v.attr}>
+                        {v.attr.replace(/^data-/, '')}={v.current}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : null}
+            {writeVariant ? (
+              <p className="pa-edit-inline-hint">
+                Edits to stylesheet classes are written under this variant only.
+              </p>
+            ) : null}
+          </div>
+        </details>
         {scopeHint ? <p className="pa-edit-inline-hint">{scopeHint}</p> : null}
+        {widthHint ? <p className="pa-edit-inline-hint">{widthHint}</p> : null}
         {stateHint ? <p className="pa-edit-inline-hint">{stateHint}</p> : null}
       </EditSection>
 
@@ -177,6 +301,11 @@ export function EditPropertiesPanel({
           />
         </EditSection>
       )}
+      {textKind === 'none' ? (
+        <EditSection title="Content" active={activeSection === 'content'}>
+          <p className="pa-edit-inline-hint">This element has no text to edit.</p>
+        </EditSection>
+      ) : null}
 
       <EditSection
         title="Typography"
@@ -313,6 +442,7 @@ export function EditPropertiesPanel({
             compact
             property="width"
             label="Width"
+            disabled={!!sizeHint}
             value={values.width ?? ''}
             onChange={(v) => onPropertyChange('width', v)}
           />
@@ -320,10 +450,12 @@ export function EditPropertiesPanel({
             compact
             property="height"
             label="Height"
+            disabled={!!sizeHint}
             value={values.height ?? ''}
             onChange={(v) => onPropertyChange('height', v)}
           />
         </div>
+        {sizeHint ? <p className="pa-edit-inline-hint">{sizeHint}</p> : null}
         <SpacingField
           property="padding"
           label="Padding"
@@ -429,6 +561,24 @@ export function EditPropertiesPanel({
           onChange={(v) => onPropertyChange('border-radius', v)}
         />
       </EditSection>
+
+      {activeSection === 'motion' ? (
+        <MotionSection
+          selectedElement={selectedElement}
+          values={values}
+          pendingChanges={pendingChanges}
+          onChange={onApplyPreset}
+          targetScope={targetScope}
+          elementState={elementState}
+          onElementStateChange={onElementStateChange}
+          onSelectElement={onSelectElement}
+          pin={pin}
+        />
+      ) : null}
+
+      {activeSection === 'variables' ? (
+        <VariablesSection selectedElement={selectedElement} onChange={onVariableChange} />
+      ) : null}
     </div>
   );
 }

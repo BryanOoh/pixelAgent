@@ -15,6 +15,8 @@
 import type { StyleChange } from '@pixelagent/shared';
 import {
   prefixTailwindUtility,
+  stripBreakpoints,
+  tailwindBreakpoint,
   stripTailwindVariants,
   tailwindClassMatchesContext,
   type PatchContext,
@@ -22,7 +24,21 @@ import {
 
 interface PropertyMeta {
   prefix: string;
-  scale: 'spacing' | 'fontSize' | 'radius' | 'opacity' | 'color' | 'fontWeight' | 'lineHeight';
+  scale:
+    | 'spacing'
+    | 'fontSize'
+    | 'radius'
+    | 'opacity'
+    | 'color'
+    | 'fontWeight'
+    | 'lineHeight'
+    | 'position'
+    | 'time'
+    | 'easing'
+    | 'span'
+    | 'arbitrary';
+  /** Type hint for an arbitrary value where the prefix is shared, e.g. `bg-[position:…]`. */
+  hint?: string;
 }
 
 const PROPERTY_MAP: Record<string, PropertyMeta> = {
@@ -38,7 +54,13 @@ const PROPERTY_MAP: Record<string, PropertyMeta> = {
   'margin-left': { prefix: 'ml', scale: 'spacing' },
   width: { prefix: 'w', scale: 'spacing' },
   height: { prefix: 'h', scale: 'spacing' },
+  'min-height': { prefix: 'min-h', scale: 'arbitrary' },
+  'max-width': { prefix: 'max-w', scale: 'arbitrary' },
+  'flex-basis': { prefix: 'basis', scale: 'spacing' },
+  'flex-grow': { prefix: 'grow', scale: 'arbitrary' },
   gap: { prefix: 'gap', scale: 'spacing' },
+  'row-gap': { prefix: 'gap-y', scale: 'spacing' },
+  'column-gap': { prefix: 'gap-x', scale: 'spacing' },
 
   'font-size': { prefix: 'text', scale: 'fontSize' },
   'font-weight': { prefix: 'font', scale: 'fontWeight' },
@@ -50,7 +72,17 @@ const PROPERTY_MAP: Record<string, PropertyMeta> = {
   color: { prefix: 'text', scale: 'color' },
   'background-color': { prefix: 'bg', scale: 'color' },
   'border-color': { prefix: 'border', scale: 'color' },
+
+  'transition-duration': { prefix: 'duration', scale: 'time' },
+  'transition-delay': { prefix: 'delay', scale: 'time' },
+  'transition-timing-function': { prefix: 'ease', scale: 'easing' },
+  'object-position': { prefix: 'object', scale: 'position' },
+  'grid-column': { prefix: 'col', scale: 'span' },
+  'grid-row': { prefix: 'row', scale: 'span' },
+  'background-position': { prefix: 'bg', scale: 'position', hint: 'position:' },
 };
+
+const TIME_STEPS = new Set([0, 75, 100, 150, 200, 300, 500, 700, 1000]);
 
 const SPACING_SCALE: Record<string, string> = {
   '0': '0',
@@ -156,6 +188,18 @@ const LINE_HEIGHT_SCALE: Record<string, string> = {
   '2': 'loose',
 };
 
+const POSITION_SCALE: Record<string, string> = {
+  '50%50%': 'center',
+  '50%0%': 'top',
+  '50%100%': 'bottom',
+  '0%50%': 'left',
+  '100%50%': 'right',
+  '0%0%': 'left-top',
+  '0%100%': 'left-bottom',
+  '100%0%': 'right-top',
+  '100%100%': 'right-bottom',
+};
+
 function normalize(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, '');
 }
@@ -181,8 +225,24 @@ function lookupScale(scale: PropertyMeta['scale'], value: string): string | null
       if (pct % 5 === 0 && pct >= 0 && pct <= 100) return String(pct);
       return null;
     }
+    case 'position':
+      return POSITION_SCALE[v] ?? null;
     case 'color':
       return null; // always use arbitrary value for colors
+    case 'time': {
+      const m = v.match(/^([\d.]+)(ms|s)$/);
+      const ms = m ? Number(m[1]) * (m[2] === 's' ? 1000 : 1) : NaN;
+      return TIME_STEPS.has(ms) ? String(ms) : null;
+    }
+    case 'easing':
+      return v === 'linear' ? 'linear' : null;
+    case 'span': {
+      if (v === 'auto') return 'auto';
+      const count = value.trim().match(/^span\s+(\d+)$/)?.[1];
+      return count ? `span-${count}` : null;
+    }
+    case 'arbitrary':
+      return null;
   }
 }
 
@@ -190,14 +250,16 @@ export function toTailwindClass(property: string, value: string): string | null 
   const meta = PROPERTY_MAP[property];
   if (!meta) return null;
 
-  const scaled = lookupScale(meta.scale, value);
+  const items = new Set(value.split(/,(?![^(]*\))/).map((item) => item.trim()));
+  const single = items.size === 1 ? [...items][0] : value;
+  const scaled = lookupScale(meta.scale, single);
   if (scaled !== null) {
     return scaled === '' ? meta.prefix : `${meta.prefix}-${scaled}`;
   }
 
   // Arbitrary value fallback: bg-[#fff], p-[13px], text-[2.1rem]
-  const arbValue = value.trim().replace(/\s+/g, '_');
-  return `${meta.prefix}-[${arbValue}]`;
+  const arbValue = single.trim().replace(/\s+/g, '_');
+  return `${meta.prefix}-[${meta.hint ?? ''}${arbValue}]`;
 }
 
 const FONT_SIZE_TOKENS = new Set([
@@ -224,6 +286,29 @@ const SIZE_KEYWORDS = new Set([
 ]);
 
 /**
+ * One-word utilities that share a colour prefix but set something else. A
+ * custom theme colour (`bg-primary`) is also one word, so these are listed
+ * and every other word counts as a colour.
+ */
+const NON_COLOR_WORDS: Record<string, Set<string>> = {
+  bg: new Set([
+    'center', 'top', 'bottom', 'left', 'right',
+    'cover', 'contain', 'auto',
+    'fixed', 'local', 'scroll',
+    'repeat', 'none', 'linear', 'radial', 'conic',
+  ]),
+  text: new Set([
+    'left', 'center', 'right', 'justify', 'start', 'end',
+    'wrap', 'nowrap', 'balance', 'pretty', 'ellipsis', 'clip',
+  ]),
+  border: new Set([
+    'solid', 'dashed', 'dotted', 'double', 'hidden', 'none',
+    'collapse', 'separate',
+    't', 'r', 'b', 'l', 'x', 'y', 's', 'e',
+  ]),
+};
+
+/**
  * Should a given Tailwind class be removed when patching `property`?
  * Precise per-property matchers so e.g. patching `font-size` doesn't strip
  * `text-blue-500` (a color utility that shares the `text-` prefix).
@@ -238,7 +323,8 @@ function shouldRemove(cls: string, property: string): boolean {
       const arb = m[1].slice(1, -1);
       return !/(px|rem|em|%|vh|vw)$/.test(arb);
     }
-    return /^[a-z]+(-\d+)?$/.test(m[1]); // red-500, white, current
+    const word = /^([a-z]+)(-\d+)?$/.exec(m[1])?.[1]; // red-500, white, current
+    return word !== undefined && !NON_COLOR_WORDS[prefix].has(word);
   };
 
   const spacingClass = (prefix: string): boolean => {
@@ -263,7 +349,13 @@ function shouldRemove(cls: string, property: string): boolean {
     case 'margin-left': return spacingClass('ml');
     case 'width': return spacingClass('w');
     case 'height': return spacingClass('h');
+    case 'min-height': return /^min-h-/.test(cls);
+    case 'max-width': return /^max-w-/.test(cls);
+    case 'flex-basis': return /^basis-/.test(cls);
+    case 'flex-grow': return /^grow(-|$)/.test(cls);
     case 'gap': return spacingClass('gap');
+    case 'row-gap': return spacingClass('gap-y');
+    case 'column-gap': return spacingClass('gap-x');
 
     case 'font-size': {
       const m = cls.match(/^text-(.+)$/);
@@ -303,9 +395,20 @@ function shouldRemove(cls: string, property: string): boolean {
       if (/^\[[^\]]+\]$/.test(m[1])) return true;
       return false;
     }
+    case 'transition-duration': return /^duration-(\d+|initial|\[.+\])$/.test(cls);
+    case 'transition-delay': return /^delay-(\d+|\[.+\])$/.test(cls);
+    case 'transition-timing-function':
+      return /^ease-(linear|in|out|in-out|initial|\[.+\])$/.test(cls);
     case 'color': return colorClass('text');
     case 'background-color': return colorClass('bg');
     case 'border-color': return colorClass('border');
+    case 'grid-column': return /^col-(auto|span-(\d+|full|\[.+\])|\[.+\])$/.test(cls);
+    case 'grid-row': return /^row-(auto|span-(\d+|full|\[.+\])|\[.+\])$/.test(cls);
+    case 'object-position':
+      // object-cover, object-contain and the other object-fit utilities stay.
+      return /^object-(\[[^\]]+\]|(left|right|top|bottom|center)(-(left|right|top|bottom))?)$/.test(cls);
+    case 'background-position':
+      return /^bg-(\[position:[^\]]+\]|position-\[[^\]]+\]|(left|right|top|bottom|center)(-(left|right|top|bottom))?)$/.test(cls);
     default: return false;
   }
 }
@@ -330,6 +433,22 @@ export function patchTailwindLine(
       line,
       changed: false,
       warning: `STYLING_AMBIGUOUS: No Tailwind mapping for "${change.property}"`,
+    };
+  }
+
+  if (ctx?.container) {
+    return {
+      line,
+      changed: false,
+      warning: `STYLING_AMBIGUOUS: No Tailwind variant for @container ${ctx.container}`,
+    };
+  }
+
+  if (ctx?.media && !tailwindBreakpoint(ctx.media)) {
+    return {
+      line,
+      changed: false,
+      warning: `STYLING_AMBIGUOUS: No Tailwind breakpoint for @media ${ctx.media}`,
     };
   }
 
@@ -373,12 +492,74 @@ export function patchTailwindLine(
   });
   filtered.push(newClass);
 
+  const atBreakpoint = classes.filter(
+    (c) =>
+      stripBreakpoints(c) !== c &&
+      tailwindClassMatchesContext(stripBreakpoints(c), patchCtx) &&
+      shouldRemove(stripTailwindVariants(c), change.property)
+  );
+
   const newClassStr = filtered.join(' ');
   return {
     line: line.replace(
       literalRegex,
       `${attr}=${quote}${newClassStr}${quote}`
     ),
+    changed: true,
+    ...(atBreakpoint.length > 0
+      ? {
+          warning: `${atBreakpoint.join(' ')} also sets ${change.property} at its breakpoint and was left as it is; ${newClass} applies below it`,
+        }
+      : null),
+  };
+}
+
+function variantPrefix(cls: string): string {
+  let depth = 0;
+  let end = 0;
+  for (let i = 0; i < cls.length; i++) {
+    if (cls[i] === '[') depth++;
+    if (cls[i] === ']') depth--;
+    if (cls[i] === ':' && depth === 0) end = i + 1;
+  }
+  return cls.slice(0, end);
+}
+
+/**
+ * Rewrite the utility for `change.property` where it stands on `line`, keeping
+ * its variant prefix. With `change.ruleSelector` (a compiled variant rule such
+ * as the one from `group-hover:opacity-100`) only the utilities that rule came
+ * from are considered; without it, only utilities with no variant.
+ */
+export function replaceTailwindUtility(line: string, change: StyleChange): TailwindPatchResult {
+  const literalRegex = /\b(className|class)\s*=\s*(["'])([^"']*)\2/;
+  const literalMatch = line.match(literalRegex);
+  // Note: dropping backslashes undoes Tailwind's escaping except hex escapes (a class starting with a digit); decode those if such a variant class shows up.
+  const selector = (change.ruleSelector ?? '').replace(/\\/g, '');
+  const classes = literalMatch ? literalMatch[3].split(/\s+/).filter(Boolean) : [];
+  const sources = classes.filter((c) =>
+    change.ruleSelector ? variantPrefix(c) && selector.includes(`.${c}`) : !variantPrefix(c)
+  );
+  if (!literalMatch || (change.ruleSelector && sources.length === 0)) {
+    return {
+      line,
+      changed: false,
+      warning: `STYLING_AMBIGUOUS: No literal className to rewrite for ${change.ruleSelector ?? change.property}`,
+    };
+  }
+
+  const [, attr, quote] = literalMatch;
+  const utility = (c: string) => c.slice(variantPrefix(c).length);
+  const replaced = sources.find((c) => shouldRemove(utility(c), change.property));
+  const prefix = variantPrefix(replaced ?? sources[0] ?? '');
+  const value = change.newValue.trim().replace(/\s+/g, '_');
+  const next = `${prefix}${toTailwindClass(change.property, change.newValue) ?? `[${change.property}:${value}]`}`;
+  const arbitrary = `${prefix}[${change.property}:`;
+  const kept = classes.filter((c) => c !== replaced && !c.startsWith(arbitrary));
+  kept.splice(replaced ? classes.indexOf(replaced) : kept.length, 0, next);
+
+  return {
+    line: line.replace(literalRegex, `${attr}=${quote}${kept.join(' ')}${quote}`),
     changed: true,
   };
 }

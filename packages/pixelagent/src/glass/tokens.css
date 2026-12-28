@@ -71,9 +71,6 @@
   --pa-divider: rgba(255, 255, 255, 0.08);
   --pa-tooltip-bg: rgba(20, 20, 24, 0.82);
   --pa-tooltip-border: rgba(255, 255, 255, 0.14);
-  --pa-toolbar-segment-bg: rgba(0, 0, 0, 0.28);
-  --pa-toolbar-segment-border: rgba(255, 255, 255, 0.06);
-  --pa-toolbar-divider-color: rgba(255, 255, 255, 0.12);
 
   --pa-text: rgba(255, 255, 255, 0.92);
   --pa-text-secondary: rgba(255, 255, 255, 0.72);
@@ -150,9 +147,6 @@
   --pa-divider: rgba(255, 255, 255, 0.1);
   --pa-tooltip-bg: rgba(82, 82, 86, 0.96);
   --pa-tooltip-border: rgba(255, 255, 255, 0.18);
-  --pa-toolbar-segment-bg: rgba(0, 0, 0, 0.18);
-  --pa-toolbar-segment-border: rgba(255, 255, 255, 0.08);
-  --pa-toolbar-divider-color: rgba(255, 255, 255, 0.14);
 
   --pa-text: rgba(255, 255, 255, 0.94);
   --pa-text-secondary: rgba(255, 255, 255, 0.78);

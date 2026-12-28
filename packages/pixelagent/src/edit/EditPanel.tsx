@@ -13,17 +13,25 @@ import type { ElementState, StyleChange, TargetScope } from '@pixelagent/shared'
 import {
   countElementInstances,
   detectStylingSystem,
+  getAllInstancesSelector,
+  getApplyStylingSystem,
   getCssSelector,
   getEditableTextInfo,
   getElementDisplayLabel,
   getPreviewTargets,
   getRelevantComputedStyles,
   getScopeSelector,
+  pinState,
+  readElementVariables,
   readReactSource,
+  readRootVariants,
+  setRootVariant,
+  variantRuleSelector,
 } from '@pixelagent/shared';
 import { ElementOverlay } from '../annotate/ElementOverlay';
 import { GlassButton, GlassPanel } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
+import { INTERACT_KEY_LABEL, forwardLinkClick, useInteractKey } from '../hooks/useInteractKey';
 import { ElementLabel } from '../ui/ElementLabel';
 import { MoveIcon } from '../ui/icons';
 import {
@@ -33,23 +41,31 @@ import {
   IconFile,
   IconFill,
   IconLayout,
+  IconMotion,
   IconPointer,
   IconReset,
   IconTargeting,
   IconTypography,
   IconUndo,
+  IconVariables,
 } from './EditActionIcons';
 import {
   getDefaultOpenSections,
   sectionForProperty,
   type EditSectionId,
 } from './editSectionDefaults.js';
+import { readMotionRows } from './motion.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
-import type { PendingReorder } from './reorder';
+import { MatchDesignPopover } from './MatchDesignPopover';
+import { peekReorder, type PendingReorder } from './reorder';
 import type { EditPreviewApi } from './useEditPreview';
 import { useEditPreview } from './useEditPreview';
 import { handleTop, ItemOutline, labelTop } from './ItemOutline';
+import { useGridResize } from './useGridResize';
+import { ImageFocusHandle } from './ImageFocusHandle';
+import { SpacingOverlay } from './SpacingOverlay';
 import { useReorder } from './useReorder';
+import { useResizeHandles } from './useResizeHandles';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -58,9 +74,16 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
   { id: 'layout', label: 'Layout', Icon: IconLayout },
   { id: 'fill', label: 'Fill', Icon: IconFill },
   { id: 'border', label: 'Border', Icon: IconBorder },
+  { id: 'motion', label: 'Motion', Icon: IconMotion },
+  { id: 'variables', label: 'Variables', Icon: IconVariables },
 ];
 
 const FLYOUT_WIDTH = 272;
+const CHANGE_INLINE_MAX_CHARS = 16;
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
 
 interface EditPanelProps {
   selectedElement: Element | null;
@@ -69,17 +92,34 @@ interface EditPanelProps {
   onHoverElement: (el: Element | null) => void;
   targetScope: TargetScope;
   onTargetScopeChange: (scope: TargetScope) => void;
+  /** The `@media` condition new overrides are scoped to; undefined for every width. */
+  onlyMedia: string | undefined;
+  onOnlyMediaChange: (media: string | undefined) => void;
   elementState: ElementState;
   onElementStateChange: (state: ElementState) => void;
   onApply: (
     pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>,
     reorders: PendingReorder[]
-  ) => Promise<{ applied: boolean; skipRevert?: boolean }>;
+  ) => Promise<{ applied: boolean; skipRevert?: boolean; afterRevert?: () => void }>;
   applyStatus: string | null;
+  applyStatusDetail?: string | null;
   isToolbarTarget: (target: EventTarget | null) => boolean;
   onPreviewApi?: (api: EditPreviewApi | null) => void;
   handoff?: boolean;
+  /** Changes pending outside this panel that `onApply` sends along, e.g. lint fixes. */
+  extraPendingCount?: number;
+  /** Pending counts and the Apply / Reset actions, for a host that offers them outside the panel. */
+  onToolbarApi?: (api: EditToolbarApi | null) => void;
   onDeactivate: () => void;
+}
+
+export interface EditToolbarApi {
+  /** Everything Apply would send, lint fixes included. */
+  pendingCount: number;
+  /** The panel's own changes, which leaving Edit would drop. */
+  ownPendingCount: number;
+  apply: () => void;
+  reset: () => void;
 }
 
 export function EditPanel({
@@ -89,15 +129,24 @@ export function EditPanel({
   onHoverElement,
   targetScope,
   onTargetScopeChange,
+  onlyMedia,
+  onOnlyMediaChange,
   elementState,
   onElementStateChange,
   onApply,
   applyStatus,
+  applyStatusDetail,
   isToolbarTarget,
   onPreviewApi,
   handoff,
+  extraPendingCount = 0,
+  onToolbarApi,
   onDeactivate,
 }: EditPanelProps) {
+  const [pinned, setPinned] = useState<{
+    element: Element;
+    state: Exclude<ElementState, 'normal'>;
+  } | null>(null);
   const {
     values,
     textKind,
@@ -107,18 +156,101 @@ export function EditPanel({
     totalPendingCount: stylePendingCount,
     clearAllPending,
     canUndo,
+    canReset,
     pushUndo,
     updateProperty,
     updateProperties,
+    updateElements,
+    updateVariable,
+    refreshValues,
     updateText,
     undo,
     reset,
     clearPreviews,
     revertPreviews,
-  } = useEditPreview(selectedElement, targetScope, elementState);
+    peekOriginal,
+  } = useEditPreview(selectedElement, targetScope, elementState, pinned?.state ?? null);
+
+  const unpinRef = useRef<(() => void) | null>(null);
+  const pin = useMemo(
+    () =>
+      pinned
+        ? {
+            release: () => {
+              unpinRef.current?.();
+              unpinRef.current = null;
+            },
+            hold: () => {
+              unpinRef.current ??= pinState(pinned.element, pinned.state);
+            },
+          }
+        : null,
+    [pinned]
+  );
+  useEffect(() => {
+    if (!pin) return;
+    pin.hold();
+    return () => {
+      pin.release();
+      pin.hold = () => {};
+    };
+  }, [pin]);
+
+  const togglePin = () => {
+    if (pinned || !selectedElement) {
+      setPinned(null);
+      return;
+    }
+    setPinned({ element: selectedElement, state: elementState === 'normal' ? 'hover' : elementState });
+    onElementStateChange('normal');
+  };
+
+  const [variants, setVariants] = useState(readRootVariants);
+  const [writeVariant, setWriteVariant] = useState('');
+  useEffect(() => {
+    return () => {
+      for (const variant of variants) setRootVariant(variant, variant.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const changeVariant = (attr: string, value: string) => {
+    const variant = variants.find((v) => v.attr === attr);
+    if (variant) setRootVariant(variant, value || null);
+    setVariants(readRootVariants());
+    requestAnimationFrame(() => {
+      void Promise.allSettled(
+        (selectedElement?.getAnimations() ?? []).map((a) => a.finished)
+      ).then(refreshValues);
+    });
+  };
 
   const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
-  const totalPendingCount = stylePendingCount + reorder.pending.length;
+  const totalPendingCount = stylePendingCount + reorder.pending.length + extraPendingCount;
+  const resize = useResizeHandles(selectedElement, updateProperties, undo, onSelectElement);
+  const gridResize = useGridResize(
+    selectedElement,
+    values,
+    pendingChanges,
+    updateProperties,
+    onSelectElement
+  );
+  const { blockMove } = reorder;
+
+  useEffect(() => {
+    if (!selectedElement?.isConnected) return;
+    const selector = getCssSelector(selectedElement, { disambiguate: false });
+    const observer = new MutationObserver(() => {
+      if (selectedElement.isConnected) return;
+      const matches = document.querySelectorAll(selector);
+      if (matches.length === 1) onSelectElement(matches[0]);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [selectedElement, onSelectElement]);
+
+  const selectedIsGridItem = gridResize.spans !== null && gridResize.target === selectedElement;
+  const sizeHandles = selectedIsGridItem ? [] : resize.handles;
 
   const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
     computeDefaultPosition: (rect) => ({
@@ -131,6 +263,49 @@ export function EditPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+  const [comparing, setComparing] = useState(false);
+  const putBackRef = useRef<(() => void) | null>(null);
+  const startCompare = useCallback(() => {
+    if (putBackRef.current || stylePendingCount + reorder.pending.length === 0) return;
+    const putBackStyles = peekOriginal();
+    const putBackOrders = reorder.pending.map(peekReorder);
+    putBackRef.current = () => {
+      putBackStyles();
+      for (const putBack of putBackOrders) putBack();
+    };
+    setComparing(true);
+  }, [peekOriginal, stylePendingCount, reorder.pending]);
+  const endCompare = useCallback(() => {
+    putBackRef.current?.();
+    putBackRef.current = null;
+    setComparing(false);
+  }, []);
+  useEffect(() => endCompare, [endCompare]);
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      const field = e.target;
+      const typing =
+        field instanceof HTMLElement &&
+        (field.matches('input, textarea, select') || field.isContentEditable);
+      if (e.code !== 'Backslash' || e.repeat || typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      startCompare();
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === 'Backslash') endCompare();
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', endCompare);
+    window.addEventListener('pointerdown', endCompare, true);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', endCompare);
+      window.removeEventListener('pointerdown', endCompare, true);
+    };
+  }, [startCompare, endCompare]);
+
   // A flyout opened from the keyboard appears without its enter transition.
   const [openedByKey, setOpenedByKey] = useState(false);
 
@@ -138,9 +313,8 @@ export function EditPanel({
   // selection, then leave Edit mode. The last two wait for nothing to be
   // pending, because clearing the selection drops unapplied changes; Escape
   // then says so instead. An open picker popover closes itself.
-  // Digits 1-6 toggle the rail sections in order while an element is selected.
+  // Digits 1-8 toggle the rail sections in order while an element is selected.
   const canExitWithEscape = !selectedElement && totalPendingCount === 0;
-  const hasContent = textKind !== 'none';
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const field = e.target;
@@ -150,7 +324,6 @@ export function EditPanel({
 
       const section = SECTIONS[Number(e.key) - 1];
       if (section && selectedElement && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (section.id === 'content' && !hasContent) return;
         e.preventDefault();
         setOpenedByKey(true);
         setActiveSection((current) => (current === section.id ? null : section.id));
@@ -177,7 +350,6 @@ export function EditPanel({
   }, [
     activeSection,
     canExitWithEscape,
-    hasContent,
     onDeactivate,
     onSelectElement,
     selectedElement,
@@ -187,9 +359,14 @@ export function EditPanel({
   // Open the most relevant section for the newly selected element so its
   // values are visible without a click. Read the DOM directly: `textKind` and
   // `values` from useEditPreview arrive a render late.
+  const keepSection = useRef(false);
   useEffect(() => {
     if (!selectedElement) {
       setActiveSection(null);
+      return;
+    }
+    if (keepSection.current) {
+      keepSection.current = false;
       return;
     }
     const [first] = getDefaultOpenSections(
@@ -211,9 +388,11 @@ export function EditPanel({
     return () => onPreviewApi?.(null);
   }, [onPreviewApi, clearPreviews, revertPreviews]);
 
+  const interacting = useInteractKey();
+
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
-      if (isToolbarTarget(e.target)) return;
+      if (interacting || isToolbarTarget(e.target)) return;
 
       const elements = document.elementsFromPoint(e.clientX, e.clientY);
       const target = elements.find(
@@ -225,11 +404,15 @@ export function EditPanel({
       );
       onHoverElement(target ?? null);
     },
-    [isToolbarTarget, onHoverElement]
+    [isToolbarTarget, onHoverElement, interacting]
   );
 
   const handleClick = useCallback(
     (e: MouseEvent) => {
+      if (interacting) {
+        forwardLinkClick(e);
+        return;
+      }
       if (isToolbarTarget(e.target)) return;
 
       e.preventDefault();
@@ -245,7 +428,7 @@ export function EditPanel({
       );
       onSelectElement(target ?? null);
     },
-    [isToolbarTarget, onSelectElement]
+    [isToolbarTarget, onSelectElement, interacting]
   );
 
   useEffect(() => {
@@ -259,14 +442,55 @@ export function EditPanel({
 
   const handleApply = async () => {
     if (totalPendingCount === 0) return;
-    const result = await onApply(pendingByElement, reorder.pending);
+    const variant = variants.find((v) => v.attr === writeVariant && v.current);
+    const pending = new Map(pendingByElement);
+    if (variant?.current) {
+      const under = { attr: variant.attr, value: variant.current };
+      for (const [element, stateMap] of pendingByElement) {
+        if (getApplyStylingSystem(element, targetScope) !== 'global-css') continue;
+        const stamped = new Map(stateMap);
+        for (const [state, changes] of stateMap) {
+          const ruleSelector = variantRuleSelector(getAllInstancesSelector(element), state, under);
+          if (!ruleSelector) continue;
+          stamped.set(
+            state,
+            changes.map((c) =>
+              c.ruleSelector || c.property === 'textContent' || c.property === 'value'
+                ? c
+                : { ...c, ruleSelector }
+            )
+          );
+        }
+        pending.set(element, stamped);
+      }
+    }
+    const result = await onApply(pending, reorder.pending);
     if (!result.applied) return;
     clearAllPending();
     // Runtime mode commits the inline preview as the final resting style,
     // so reverting would erase the applied edit. The file-patch path needs
     // the revert so the patched source/sidecar takes over rendering.
     if (!result.skipRevert) revertPreviews();
+    result.afterRevert?.();
   };
+
+  const resetAll = () => {
+    reset();
+    reorder.reset();
+  };
+
+  const ownPendingCount = stylePendingCount + reorder.pending.length;
+  const toolbarActions = useRef({ apply: handleApply, reset: resetAll });
+  toolbarActions.current = { apply: handleApply, reset: resetAll };
+  useEffect(() => {
+    onToolbarApi?.({
+      pendingCount: totalPendingCount,
+      ownPendingCount,
+      apply: () => void toolbarActions.current.apply(),
+      reset: () => toolbarActions.current.reset(),
+    });
+  }, [onToolbarApi, totalPendingCount, ownPendingCount]);
+  useEffect(() => () => onToolbarApi?.(null), [onToolbarApi]);
 
   const source = selectedElement ? readReactSource(selectedElement) : null;
   const stylingSystem = selectedElement ? detectStylingSystem(selectedElement) : null;
@@ -283,6 +507,11 @@ export function EditPanel({
         ? 'State preview uses focus/disabled simulation where possible.'
         : null;
 
+  const widthHint =
+    onlyMedia && !handoff && selectedElement && getApplyStylingSystem(selectedElement, targetScope) === 'inline'
+      ? 'This instance is written as an inline style, which applies at every width. Use scope All for one width only.'
+      : null;
+
   const scopeHint =
     instanceCount > 1
       ? targetScope === 'all-instances'
@@ -298,13 +527,21 @@ export function EditPanel({
   }, [selectedElement, targetScope]);
 
   const changedSections = new Set(pendingChanges.map((c) => sectionForProperty(c.property)));
+  const noVariables = useMemo(
+    () => !selectedElement || readElementVariables(selectedElement).length === 0,
+    [selectedElement]
+  );
+  const emptySections = new Set<EditSectionId>();
+  if (selectedElement && textKind === 'none') emptySections.add('content');
+  if (selectedElement && readMotionRows(values).length === 0) emptySections.add('motion');
+  if (selectedElement && noVariables) emptySections.add('variables');
   const changeGroups = [...pendingByElement].flatMap(([el, byState]) =>
     [...byState]
       .filter(([, changes]) => changes.length > 0)
       .map(([state, changes]) => ({ el, state, changes }))
   );
   const pendingLabel = `${totalPendingCount} pending change${totalPendingCount !== 1 ? 's' : ''}`;
-  const status = applyStatus ?? notice;
+  const status = comparing ? 'Original · release to return' : (applyStatus ?? notice);
 
   const flyoutSide = (position?.x ?? Infinity) < FLYOUT_WIDTH + 24 ? 'right' : 'left';
 
@@ -366,7 +603,15 @@ export function EditPanel({
 
   return (
     <>
-      <div className="pa-edit-outlines">
+      <div className={`pa-edit-outlines${interacting ? ' pa-passthrough' : ''}`}>
+        {selectedElement && !reorder.isDragging ? (
+          <SpacingOverlay
+            element={selectedElement}
+            state={elementState}
+            onlyMedia={onlyMedia}
+            onChange={updateProperties}
+          />
+        ) : null}
         <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
           <ElementOverlay
             element={targetScope === 'all-instances' && !handoff ? null : hoveredElement}
@@ -375,19 +620,70 @@ export function EditPanel({
             primarySelected={selectedElement}
             outlineOnly
             primaryAction={
-              reorder.canReorder ? (
-                <button
-                  type="button"
-                  className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
-                  aria-label="Drag to reorder"
-                  title="Drag to reorder"
-                  {...reorder.handleProps}
-                >
-                  <span className="pa-reorder-grip" aria-hidden="true">
-                    <span /><span /><span /><span /><span /><span />
-                  </span>
-                </button>
-              ) : null
+              <>
+                {selectedElement ? (
+                  <ImageFocusHandle element={selectedElement} values={values} onChange={updateProperties} />
+                ) : null}
+                {reorder.canReorder ? (
+                  <button
+                    type="button"
+                    className={`pa-reorder-handle ${reorder.isDragging ? 'pa-reorder-handle--dragging' : ''}`}
+                    aria-label="Drag to reorder"
+                    title="Drag to reorder"
+                    {...reorder.handleProps}
+                  >
+                    <span className="pa-reorder-grip" aria-hidden="true">
+                      <span /><span /><span /><span /><span /><span />
+                    </span>
+                  </button>
+                ) : null}
+                {sizeHandles.map((handle) => (
+                  <span
+                    key={handle}
+                    className={`pa-size-handle pa-size-handle--${handle}`}
+                    aria-hidden="true"
+                    {...resize.handleProps(handle)}
+                  />
+                ))}
+                {resize.label ? <span className="pa-size-label">{resize.label}</span> : null}
+                {blockMove ? (
+                  <div className="pa-block-move">
+                    <button
+                      type="button"
+                      className={`pa-block-drag ${reorder.isDragging ? 'pa-block-drag--dragging' : ''}`}
+                      aria-label="Drag to move"
+                      title="Drag to move"
+                      {...blockMove.dragProps}
+                    >
+                      <span className="pa-reorder-grip" aria-hidden="true">
+                        <span /><span /><span /><span /><span /><span />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move up"
+                      title="Move up (Alt+↑)"
+                      disabled={!blockMove.canMoveUp}
+                      onClick={() => blockMove.move(-1)}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M6 10V2M2.5 5.5 6 2l3.5 3.5" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move down"
+                      title="Move down (Alt+↓)"
+                      disabled={!blockMove.canMoveDown}
+                      onClick={() => blockMove.move(1)}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M6 2v8M2.5 6.5 6 10l3.5-3.5" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : null}
+              </>
             }
           />
         </div>
@@ -429,12 +725,49 @@ export function EditPanel({
         ) : null}
       </div>
 
+      {resize.guide ? (
+        <div
+          className="pa-column-guide"
+          aria-hidden="true"
+          style={{
+            left: resize.guide.left,
+            top: resize.guide.top,
+            width: resize.guide.width,
+            height: resize.guide.height,
+            columnGap: resize.guide.gap,
+          }}
+        >
+          {resize.guide.covered.map((on, i) => (
+            <span key={i} className={on ? 'pa-column-guide-on' : undefined} />
+          ))}
+        </div>
+      ) : null}
+
       {reorder.ghost ? (
         <div
           className={`pa-reorder-ghost ${reorder.ghost.isSettling ? 'pa-reorder-ghost--settling' : ''}`}
           style={reorder.ghost.style}
           ref={(el) => el?.replaceChildren(reorder.ghost!.canvas)}
         />
+      ) : null}
+
+      {gridResize.target && gridResize.spans ? (
+        <div className={`pa-reorder-target pa-span-target${interacting ? ' pa-passthrough' : ''}`}>
+          <ElementOverlay
+            element={null}
+            selected={gridResize.target}
+            outlineOnly
+            primaryAction={
+              <button
+                type="button"
+                className="pa-resize-handle"
+                aria-label={`Grid span ${plural(gridResize.spans.column, 'column')} by ${plural(gridResize.spans.row, 'row')}. Drag or use arrow keys to resize`}
+                title="Drag to resize"
+                {...gridResize.handleProps}
+              />
+            }
+          />
+        </div>
       ) : null}
 
       {reorder.movingAncestor ? (
@@ -479,30 +812,33 @@ export function EditPanel({
               <MoveIcon />
             </button>
 
-            {SECTIONS.filter(({ id }) => id !== 'content' || textKind !== 'none').map(
-              ({ id, label, Icon }) => (
-                <GlassButton
-                  key={id}
-                  variant="ghost"
-                  className={`pa-edit-rail-btn ${activeSection === id ? 'pa-glass-btn--active' : ''}`}
-                  aria-label={label}
-                  aria-pressed={activeSection === id}
-                  data-tip={`${label}${changedSections.has(id) ? ' (changed)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
-                  disabled={!selectedElement}
-                  onClick={() => {
-                    setOpenedByKey(false);
-                    setActiveSection(activeSection === id ? null : id);
-                  }}
-                >
-                  <Icon />
-                  {changedSections.has(id) ? (
-                    <span className="pa-edit-rail-dot" aria-hidden="true" />
-                  ) : null}
-                </GlassButton>
-              )
-            )}
+            {SECTIONS.flatMap(({ id, label, Icon }) => [
+              <GlassButton
+                key={id}
+                variant="ghost"
+                className={`pa-edit-rail-btn${activeSection === id ? ' pa-glass-btn--active' : ''}${emptySections.has(id) ? ' pa-edit-rail-btn--empty' : ''}`}
+                aria-label={label}
+                aria-pressed={activeSection === id}
+                data-tip={`${label}${changedSections.has(id) ? ' (changed)' : ''}${emptySections.has(id) ? ' (empty)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
+                disabled={!selectedElement}
+                onClick={() => {
+                  setOpenedByKey(false);
+                  setActiveSection(activeSection === id ? null : id);
+                }}
+              >
+                <Icon />
+                {changedSections.has(id) ? (
+                  <span className="pa-edit-rail-dot" aria-hidden="true" />
+                ) : null}
+              </GlassButton>,
+              id === 'targeting' ? (
+                <span key="target-divider" className="pa-edit-rail-divider" aria-hidden="true" />
+              ) : null,
+            ])}
 
             <span className="pa-edit-rail-divider" aria-hidden="true" />
+
+            <MatchDesignPopover element={selectedElement} onApply={updateElements} />
 
             <GlassButton
               variant="ghost"
@@ -519,11 +855,8 @@ export function EditPanel({
               className="pa-edit-rail-btn"
               aria-label="Reset"
               data-tip="Reset"
-              onClick={() => {
-                reset();
-                reorder.reset();
-              }}
-              disabled={pendingChanges.length === 0 && reorder.pending.length === 0}
+              onClick={resetAll}
+              disabled={!canReset && reorder.pending.length === 0}
             >
               <IconReset />
             </GlassButton>
@@ -552,7 +885,7 @@ export function EditPanel({
                   className="pa-edit-rail-count"
                   aria-label={`Review ${pendingLabel}`}
                   aria-pressed={activeSection === 'changes'}
-                  data-tip="Review changes"
+                  data-tip={'Review changes · hold \\ for original'}
                   onClick={() => {
                     setOpenedByKey(false);
                     setActiveSection(activeSection === 'changes' ? null : 'changes');
@@ -582,6 +915,9 @@ export function EditPanel({
                     <p className="pa-edit-empty-sub">
                       Its text and styles open here
                     </p>
+                    <p className="pa-edit-empty-sub">
+                      Hold <kbd className="pa-kbd">{INTERACT_KEY_LABEL}</kbd> to click the page
+                    </p>
                     {canExitWithEscape ? (
                       <p className="pa-edit-empty-sub">
                         <kbd className="pa-kbd">Esc</kbd> to exit
@@ -595,6 +931,20 @@ export function EditPanel({
                     <section className="pa-edit-section">
                       <div className="pa-edit-section-header pa-changes-header">
                         <h4 className="pa-edit-section-title">Changes</h4>
+                        {stylePendingCount + reorder.pending.length > 0 ? (
+                          <button
+                            type="button"
+                            className="pa-compare-btn"
+                            aria-pressed={comparing}
+                            title="Hold to see the page without your changes"
+                            onPointerDown={startCompare}
+                            onPointerUp={endCompare}
+                            onPointerLeave={endCompare}
+                            onPointerCancel={endCompare}
+                          >
+                            Hold for original <kbd className="pa-kbd">{'\\'}</kbd>
+                          </button>
+                        ) : null}
                       </div>
                       <div className="pa-changes">
                         {changeGroups.map(({ el, state, changes }) => (
@@ -610,7 +960,14 @@ export function EditPanel({
                             </div>
                             <ul className="pa-changes-list">
                               {changes.map((c) => (
-                                <li key={c.property} className="pa-changes-row">
+                                <li
+                                  key={c.property}
+                                  className={`pa-changes-row${
+                                    c.oldValue.length + c.newValue.length > CHANGE_INLINE_MAX_CHARS
+                                      ? ' pa-changes-row--stacked'
+                                      : ''
+                                  }`}
+                                >
                                   <span className="pa-changes-prop">
                                     {c.property === 'textContent' || c.property === 'value'
                                       ? 'text'
@@ -694,6 +1051,7 @@ export function EditPanel({
                       selectedElement={selectedElement}
                       activeSection={activeSection}
                       values={values}
+                      pendingChanges={pendingChanges}
                       onPropertyChange={updateProperty}
                       onApplyPreset={updateProperties}
                       textKind={textKind}
@@ -701,11 +1059,35 @@ export function EditPanel({
                       onTextChange={updateText}
                       targetScope={targetScope}
                       onTargetScopeChange={onTargetScopeChange}
+                      onlyMedia={onlyMedia}
+                      onOnlyMediaChange={onOnlyMediaChange}
                       elementState={elementState}
                       onElementStateChange={onElementStateChange}
+                      onSelectElement={(el) => {
+                        keepSection.current = true;
+                        onSelectElement(el);
+                      }}
                       instanceCount={instanceCount}
                       scopeHint={scopeHint}
                       stateHint={stateHint}
+                      sizeHint={
+                        selectedIsGridItem
+                          ? 'Sized by its grid. Drag the corner handle to change the span.'
+                          : null
+                      }
+                      onVariableChange={updateVariable}
+                      pinLabel={
+                        pinned
+                          ? `${pinned.state} on ${getElementDisplayLabel(pinned.element) || pinned.element.tagName.toLowerCase()}`
+                          : null
+                      }
+                      onTogglePin={togglePin}
+                      pin={pin}
+                      variants={variants}
+                      onVariantChange={changeVariant}
+                      writeVariant={writeVariant}
+                      onWriteVariantChange={setWriteVariant}
+                      widthHint={widthHint}
                     />
                   </div>
                 </>
@@ -727,10 +1109,11 @@ export function EditPanel({
         {status ? (
           <span
             role="status"
+            title={applyStatusDetail ?? undefined}
             className={`pa-edit-rail-status pa-edit-rail-status--${flyoutSide} pa-change-count ${
               !applyStatus
                 ? ''
-                : /fail/i.test(applyStatus)
+                : /fail|not match/i.test(applyStatus)
                   ? 'pa-change-count--error'
                   : 'pa-change-count--success'
             }`}

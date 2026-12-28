@@ -15,6 +15,18 @@ The live DOM layer for vibe coders. Point at running code — not a screenshot. 
 
 ## Install
 
+### With your agent
+
+Open your project in Claude Code, Codex, Cursor or Gemini CLI and paste this:
+
+```
+Install PixelAgent in this project: run `npx pixelagent setup` and do every step it prints.
+```
+
+Setup registers the MCP server for all four agents, then prints the steps left for your framework (Vite or Next.js): install the packages, mount `<PixelAgent />` in development only, and on Vite add the two dev-server plugins. The agent does them and runs your build.
+
+### By hand
+
 ```bash
 npm install pixelagent
 ```
@@ -111,6 +123,19 @@ In handoff mode the reviewer can also reorder siblings: click an item in a flex 
 Items a component draws itself (canvas, WebGL) have no element to drag, so the component opts in: it puts the item names on its root element as `data-pa-items='["a","b"]'` in source order, answers `pixelagent:hit` by setting `event.detail.index` to the drawn position under `detail.x`/`detail.y` (viewport pixels) and leaving it unset where there is no item, and redraws on `pixelagent:reorder` with `event.detail.order` (source indexes in the order to show). It may also answer `pixelagent:rects` by setting `event.detail.rects` to one `{left, top, width, height}` per drawn position (viewport pixels, `null` when out of view), plus `points: [[x, y], …]` around the item when its shape is not that box, as for a tilted or curved panel; PixelAgent then outlines every item, marks the one that was clicked, and while it is dragged shows a copy of its pixels under the pointer (taken from the component's `<canvas>`). A component with items out of view, such as a carousel, may also answer `pixelagent:scroll` by moving its items `event.detail.dx` pixels (positive brings in what is past the right edge); it is sent every frame while a dragged item is held at the left or right edge. The reviewer selects the component and drags the items on it directly; a drag that starts where there is no item goes to the component as usual, so a carousel still turns. PixelAgent asks for `pixelagent:rects` on every frame while the component is selected, so a component that moves on its own can hold still for the reviewer by skipping its automatic motion for a moment (250ms works) after each request. `packages/demo/src/CanvasStrip.tsx` is a working example.
 `apply_handoff` does not apply reorders. The developer's agent finds where the order is defined, reorders the JSX or the array in the repository, or reports where to change it when the order comes from a CMS or an API.
 
+#### From handoff to pull request
+
+PixelAgent itself never commits, pushes or opens a pull request, and the reviewer never opens one. When the developer asks for a PR, their agent uses its own git tools and follows the skill prompt that `npx pixelagent setup` writes:
+
+- One branch, one commit, holding only what `apply_handoff` changed and the reorders the agent made from the handoff.
+- The PR body comes from the `handoff_pr_body` MCP tool. It is built from the handoff and the apply results: how many edits applied, each applied edit by source file with its before and after values, the stylesheet when the change was written there, and any warning the patcher raised, each edit that was not applied with its error, each reorder with its old and new order and whether the agent says it made it in this PR, and the reviewer's notes. The tool reads and writes no files.
+- The agent shows the developer the diff and the body and waits for a go-ahead before it pushes.
+- No PR when nothing changed: every edit failed and no reorder was made.
+
+#### Project rules
+
+Before applying a payload or a handoff, the agent is told to read `DESIGN.md` at the project root and then `.pixelagent/rules.md`, if they exist. Write them as plain instructions ("always use our spacing tokens"); there is no format. If a rule conflicts with a value in the handoff, the agent is told to stop and ask the developer instead of changing the value.
+
 Limits:
 
 - Vite only. There is no Next.js source plugin yet.
@@ -128,7 +153,7 @@ npm install
 npm run build
 npm run dev              # demo at http://localhost:5173
 npm test                 # 80 tests
-npx pixelagent setup     # configure MCP for Claude Code / Cursor
+npx pixelagent setup     # configure MCP for Claude Code / Cursor / Codex / Gemini CLI
 ```
 
 ## Project structure
@@ -149,7 +174,7 @@ pixelAgent/
 |---------|-------------|
 | [`pixelagent`](https://www.npmjs.com/package/pixelagent) | React component — floating toolbar, annotate + edit panel |
 | [`@pixelagent/mcp`](https://www.npmjs.com/package/@pixelagent/mcp) | Local MCP server + dev-only Vite plugins (apply, source) |
-| [`@pixelagent/cli`](https://www.npmjs.com/package/@pixelagent/cli) | `npx pixelagent setup` — configure MCP for Claude Code / Cursor |
+| [`@pixelagent/cli`](https://www.npmjs.com/package/@pixelagent/cli) | `npx pixelagent setup` — configure MCP for Claude Code / Cursor / Codex / Gemini CLI |
 | [`@pixelagent/shared`](https://www.npmjs.com/package/@pixelagent/shared) | Types and DOM utilities |
 
 ## Feedback

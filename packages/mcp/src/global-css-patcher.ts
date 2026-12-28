@@ -5,11 +5,14 @@ import { assertWithinProject } from './path-utils.js';
 import {
   applyChangeToRuleBody,
   computeChangedLines,
+  escapeRegex,
   extractPrimaryClass,
   findCssRule,
+  findCssRuleInMedia,
+  findCssRulesBySelector,
   insertStateRule,
 } from './css-rule-utils.js';
-import { cssRuleKey, type PatchContext } from './patch-context.js';
+import { atRule, cssRuleKey, type PatchContext } from './patch-context.js';
 
 export interface GlobalCssPatchResult {
   patchedFile: string;
@@ -53,7 +56,10 @@ export async function patchGlobalCssFile(
   const cssContent = await readFile(cssAbsPath, 'utf-8');
   const ruleKey = cssRuleKey(className, ctx);
   const isStateRule = ruleKey !== className;
-  const rule = findCssRule(cssContent, ruleKey);
+  const scope = atRule(ctx);
+  const rule = scope
+    ? findCssRuleInMedia(cssContent, ruleKey, scope)
+    : findCssRule(cssContent, ruleKey);
 
   // Existing rule (the base class rule, or an already-present `:state` rule):
   // patch the matching declarations in place.
@@ -88,8 +94,8 @@ export async function patchGlobalCssFile(
   // No matching rule. For a pseudo-state, CREATE a new `.class:state { … }`
   // rule instead of falling back to the base class — writing a hover/focus/etc.
   // change into the resting rule would corrupt the normal state.
-  if (isStateRule) {
-    const newContent = insertStateRule(cssContent, className, ruleKey, changes);
+  if (isStateRule || scope) {
+    const newContent = insertStateRule(cssContent, className, ruleKey, changes, scope);
     await writeFile(cssAbsPath, newContent, 'utf-8');
     return {
       patchedFile: cssRelPath,
@@ -105,34 +111,88 @@ export async function patchGlobalCssFile(
   };
 }
 
-async function findStylesheetForClass(
+/**
+ * Patch each change into the rule its `ruleSelector` names. A style change
+ * whose rule does not exist yet gets a new rule after the base class rule; a
+ * variable is only ever rewritten where it is already defined.
+ */
+export async function patchCssRulesBySelector(
   projectRoot: string,
-  className: string
-): Promise<string | null> {
-  for (const rel of PREFERRED_CSS_PATHS) {
-    const hit = await fileContainsRule(projectRoot, rel, className);
-    if (hit) return hit;
+  changes: StyleChange[]
+): Promise<GlobalCssPatchResult> {
+  const result: GlobalCssPatchResult = { patchedFile: '', linesChanged: [], warnings: [] };
+
+  for (const change of changes) {
+    const selector = change.ruleSelector ?? '';
+    const baseClass = change.property.startsWith('--') ? null : extractPrimaryClass(selector);
+    const cssRelPath =
+      (await findStylesheet(
+        projectRoot,
+        (css) => findCssRulesBySelector(css, selector).length > 0
+      )) ??
+      (baseClass
+        ? await findStylesheet(projectRoot, (css) => findCssRule(css, baseClass) !== null)
+        : null);
+    if (!cssRelPath) {
+      result.warnings.push(`SOURCE_NOT_FOUND: No stylesheet rule for ${selector}`);
+      continue;
+    }
+
+    const cssAbsPath = assertWithinProject(projectRoot, cssRelPath);
+    const css = await readFile(cssAbsPath, 'utf-8');
+    const rules = findCssRulesBySelector(css, selector);
+    const declares = new RegExp(`[;{\\s]${escapeRegex(change.property)}\\s*:`);
+    const rule = rules.find((r) => declares.test(r.body)) ?? rules[0];
+
+    let next = css;
+    if (rule) {
+      const updated = applyChangeToRuleBody(rule.body, change);
+      if (updated.warning) result.warnings.push(updated.warning);
+      next = css.slice(0, rule.start) + updated.body + css.slice(rule.end);
+    } else {
+      const end = findCssRule(css, baseClass ?? '')?.end ?? css.length;
+      next = `${css.slice(0, end)}\n\n${selector} {\n  ${change.property}: ${change.newValue};\n}${css.slice(end)}`;
+    }
+    if (next === css) continue;
+
+    await writeFile(cssAbsPath, next, 'utf-8');
+    result.patchedFile = cssRelPath;
+    result.linesChanged.push(...computeChangedLines(css, next));
   }
 
-  return walkForRule(join(projectRoot, 'packages'), className, projectRoot, 0, 4);
+  return result;
 }
 
-async function fileContainsRule(
+function findStylesheetForClass(projectRoot: string, className: string): Promise<string | null> {
+  return findStylesheet(projectRoot, (css) => findCssRule(css, className) !== null);
+}
+
+async function findStylesheet(
+  projectRoot: string,
+  has: (css: string) => boolean
+): Promise<string | null> {
+  for (const rel of PREFERRED_CSS_PATHS) {
+    if (await fileHas(projectRoot, rel, has)) return rel;
+  }
+
+  return walkForRule(join(projectRoot, 'packages'), has, projectRoot, 0, 4);
+}
+
+async function fileHas(
   projectRoot: string,
   relPath: string,
-  className: string
-): Promise<string | null> {
+  has: (css: string) => boolean
+): Promise<boolean> {
   try {
-    const content = await readFile(resolve(projectRoot, relPath), 'utf-8');
-    return findCssRule(content, className) ? relPath : null;
+    return has(await readFile(resolve(projectRoot, relPath), 'utf-8'));
   } catch {
-    return null;
+    return false;
   }
 }
 
 async function walkForRule(
   dir: string,
-  className: string,
+  has: (css: string) => boolean,
   projectRoot: string,
   depth: number,
   maxDepth: number
@@ -158,12 +218,11 @@ async function walkForRule(
     const full = join(dir, entry.name);
 
     if (entry.isDirectory()) {
-      const found = await walkForRule(full, className, projectRoot, depth + 1, maxDepth);
+      const found = await walkForRule(full, has, projectRoot, depth + 1, maxDepth);
       if (found) return found;
     } else if (entry.isFile() && extname(entry.name) === '.css' && !entry.name.endsWith('.module.css')) {
       const rel = relative(projectRoot, full);
-      const hit = await fileContainsRule(projectRoot, rel, className);
-      if (hit) return hit;
+      if (await fileHas(projectRoot, rel, has)) return rel;
     }
   }
 

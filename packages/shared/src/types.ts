@@ -12,6 +12,8 @@ export interface StyleChange {
   property: string;
   oldValue: string;
   newValue: string;
+  /** Stylesheet rule to write to instead of the element's own rule: where a variable is defined, or a rule under a root variant. */
+  ruleSelector?: string;
 }
 
 export interface ApplyPayload {
@@ -21,6 +23,10 @@ export interface ApplyPayload {
   lineNumber: number | null;
   targetScope: TargetScope;
   state: ElementState;
+  /** Condition of the `@media` rule the changes belong to, as the browser prints it: `(min-width: 900px)`. Absent for the rule outside any `@media`. */
+  media?: string;
+  /** Condition of the `@container` rule the changes belong to, as the browser prints it: `(min-width: 1000px)`. */
+  container?: string;
   stylingSystem: StylingSystem;
   changes: StyleChange[];
 }
@@ -86,7 +92,7 @@ export interface Handoff {
   commit?: string;
   createdAt: number;
   edits: HandoffEdit[];
-  /** Intents for the developer's agent; `apply_handoff` does not apply them. */
+  /** `apply_handoff` moves the JSX when the items are sibling elements in one file, and otherwise leaves the reorder to the developer's agent. */
   reorders?: HandoffReorder[];
   annotations: AnnotationEntry[];
 }

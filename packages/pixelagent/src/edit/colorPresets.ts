@@ -60,7 +60,7 @@ export function matchColorPreset(
   );
 }
 
-function collectCustomPropNames(doc: Document): Set<string> {
+export function collectCustomPropNames(doc: Document): Set<string> {
   const names = new Set<string>();
 
   const visit = (rules: CSSRuleList | undefined) => {

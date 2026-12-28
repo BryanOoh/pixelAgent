@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PixelAgent } from 'pixelagent';
+import { AgentBento } from './AgentBento';
+import { AgentTilesBento } from './AgentTilesBento';
+import { Bento } from './Bento';
 import { CanvasStrip, STRIP_TILE_COUNT } from './CanvasStrip';
+import { MotionLab } from './MotionLab';
 import { RingCarousel } from './RingCarousel';
 import './app.css';
 
@@ -48,6 +52,7 @@ function applyTheme(theme: Theme) {
 
 export function App() {
   const [copied, setCopied] = useState(false);
+  const [shipsOpen, setShipsOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => readStoredTheme());
 
   useEffect(() => {
@@ -148,6 +153,9 @@ export function App() {
             >
               {copied ? <CheckIcon /> : <CopyIcon />}
             </button>
+            <span className="site-install-hint" aria-hidden="true">
+              Click to copy
+            </span>
           </div>
 
           <div className="site-hero-ctas">
@@ -158,7 +166,21 @@ export function App() {
             <button type="button" className="site-btn site-btn-outline">
               Open demo
             </button>
+            <button
+              type="button"
+              className="site-btn site-btn-outline"
+              aria-expanded={shipsOpen}
+              onClick={() => setShipsOpen((open) => !open)}
+            >
+              What ships
+            </button>
           </div>
+
+          {shipsOpen && (
+            <p className="site-ships-panel">
+              One React component, a Vite plugin and an MCP server. Nothing runs in production.
+            </p>
+          )}
         </section>
 
         <hr className="site-divider" aria-hidden="true" />
@@ -178,6 +200,7 @@ export function App() {
                 <li key={item}>
                   <CheckIcon />
                   {item}
+                  <span className="site-skills-reveal">Dev only</span>
                 </li>
               ))}
             </ul>
@@ -251,6 +274,23 @@ export function App() {
         <section className="site-play">
           <div className="site-play-head">
             <h2 className="site-skills-heading">
+              <MotionIcon />
+              Motion
+            </h2>
+            <p className="site-skills-body">
+              Select any of these in Edit mode and open Motion. Hold a state under Targeting to
+              keep a hover, focus or press on screen, tune tokens under Variables, and switch the
+              motion preset on the root element.
+            </p>
+          </div>
+          <MotionLab />
+        </section>
+
+        <hr className="site-divider" aria-hidden="true" />
+
+        <section className="site-play">
+          <div className="site-play-head">
+            <h2 className="site-skills-heading">
               <GripIcon />
               Playground
             </h2>
@@ -271,6 +311,16 @@ export function App() {
             </ul>
           </Specimen>
 
+          <div className="site-specimen">
+            <div className="site-specimen-label">
+              <code>grid</code>
+              <span>A feature grid: select a tile in Edit mode and drag its corner to resize it</span>
+            </div>
+            <AgentBento />
+            <AgentTilesBento />
+            <Bento />
+          </div>
+
           <Specimen kind="canvas" title="Tiles painted on one canvas" count={STRIP_TILE_COUNT}>
             <CanvasStrip />
           </Specimen>
@@ -282,12 +332,19 @@ export function App() {
           >
             <RingCarousel images={CAROUSEL_CARDS} />
           </Specimen>
+
+          <div className="site-specimen">
+            <p className="site-specimen-label">Cropped pictures, drag the centre handle to reposition</p>
+            <div className="site-crops">
+              <img className="site-crop" src="/photos/harbor.svg" alt="Harbor at dusk, cropped" />
+              <div className="site-crop site-crop--background" role="img" aria-label="Glacier, cropped" />
+            </div>
+          </div>
         </section>
       </main>
 
       <PixelAgent
         hostTheme={theme}
-        onHostThemeChange={setTheme}
         ui={{ chromeMode: 'auto' }}
         handoff={IS_HANDOFF}
       />
@@ -420,6 +477,19 @@ function MoonIcon() {
         stroke="currentColor"
         strokeWidth="1.25"
         strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function MotionIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M2 14C6 14 6 4 16 4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
       />
     </svg>
   );

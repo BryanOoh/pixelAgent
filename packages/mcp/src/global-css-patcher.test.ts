@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { StyleChange } from '@pixelagent/shared';
-import { patchGlobalCssFile } from './global-css-patcher.js';
+import { patchCssRulesBySelector, patchGlobalCssFile } from './global-css-patcher.js';
 
 let dir: string;
 
@@ -23,6 +23,71 @@ const change = (property: string, oldValue: string, newValue: string): StyleChan
   property,
   oldValue,
   newValue,
+});
+
+describe('patchGlobalCssFile — media', () => {
+  const css =
+    '.grid {\n  gap: 16px;\n}\n\n@media (max-width:600px) {\n  .other {\n    gap: 1px;\n  }\n}\n\n@media (min-width:900px) {\n  .grid {\n    gap: 32px;\n  }\n}\n';
+
+  it('patches the rule inside the named @media block and leaves the base rule', async () => {
+    await writeCss(css);
+
+    const res = await patchGlobalCssFile(dir, 'div.grid', [change('gap', '32px', '48px')], {
+      state: 'normal',
+      targetScope: 'all-instances',
+      media: '(min-width: 900px)',
+    });
+
+    expect(res?.linesChanged).toEqual([13]);
+    expect(await readCss()).toBe(css.replace('gap: 32px', 'gap: 48px'));
+  });
+
+  it('adds an @media rule after the base rule when the class has none for that condition', async () => {
+    await writeCss(css);
+
+    const res = await patchGlobalCssFile(dir, 'div.grid', [change('gap', '16px', '8px')], {
+      state: 'hover',
+      targetScope: 'all-instances',
+      media: '(max-width: 600px)',
+    });
+
+    expect(res?.warnings).toEqual([]);
+    expect(await readCss()).toBe(
+      css.replace(
+        '.grid {\n  gap: 16px;\n}\n',
+        '.grid {\n  gap: 16px;\n}\n\n@media (max-width: 600px) {\n  .grid:hover {\n    gap: 8px;\n  }\n}\n'
+      )
+    );
+  });
+});
+
+describe('patchGlobalCssFile — container', () => {
+  const css =
+    '.bento {\n  container-type: inline-size;\n\n  & .wide {\n    color: red;\n  }\n\n  @container (min-width: 560px) {\n    & .wide {\n      grid-column: span 2;\n    }\n  }\n\n  @container (min-width: 1000px) {\n    & .wide {\n      grid-column: span 3;\n    }\n  }\n}\n';
+  const ctx = { state: 'normal', targetScope: 'this-instance', container: '(min-width: 1000px)' } as const;
+
+  it('patches the span inside the named @container block and leaves the narrower ones', async () => {
+    await writeCss(css);
+
+    const res = await patchGlobalCssFile(dir, 'div.wide', [change('grid-column', 'span 3', 'span 4')], ctx);
+
+    expect(res?.linesChanged).toEqual([16]);
+    expect(await readCss()).toBe(css.replace('span 3', 'span 4'));
+  });
+
+  it('adds an @container rule when the class has none for that condition', async () => {
+    const bare = css.replace('    & .wide {\n      grid-column: span 3;\n    }\n', '    & .other {\n      gap: 0;\n    }\n');
+    await writeCss(bare);
+
+    await patchGlobalCssFile(dir, 'div.wide', [change('grid-column', 'span 2', 'span 4')], ctx);
+
+    expect(await readCss()).toBe(
+      bare.replace(
+        '  & .wide {\n    color: red;\n  }\n',
+        '  & .wide {\n    color: red;\n  }\n\n@container (min-width: 1000px) {\n  .wide {\n    grid-column: span 4;\n  }\n}\n'
+      )
+    );
+  });
 });
 
 describe('patchGlobalCssFile — pseudo-state', () => {
@@ -69,5 +134,49 @@ describe('patchGlobalCssFile — pseudo-state', () => {
     const css = await readCss();
     expect(css).toMatch(/\.btn\s*\{[^}]*color:\s*red/);
     expect(css).not.toMatch(/:hover/);
+  });
+});
+
+describe('patchCssRulesBySelector', () => {
+  it('rewrites a variable in the rule that defines it', async () => {
+    await writeCss(':root {\n  --gap: 8px;\n}\n\n[data-theme=dark] {\n  --gap: 4px;\n}\n');
+
+    const res = await patchCssRulesBySelector(dir, [
+      { ...change('--gap', '4px', '6px'), ruleSelector: '[data-theme="dark"]' },
+    ]);
+
+    expect(res.linesChanged).toEqual([6]);
+    expect(await readCss()).toBe(
+      ':root {\n  --gap: 8px;\n}\n\n[data-theme=dark] {\n  --gap: 6px;\n}\n'
+    );
+  });
+
+  it('creates the variant rule after the base rule when it does not exist yet', async () => {
+    await writeCss('.btn {\n  color: black;\n}\n\n.card {\n  color: black;\n}\n');
+
+    await patchCssRulesBySelector(dir, [
+      { ...change('color', 'black', 'white'), ruleSelector: 'html[data-theme="dark"] .btn:hover' },
+    ]);
+
+    expect(await readCss()).toBe(
+      '.btn {\n  color: black;\n}\n\nhtml[data-theme="dark"] .btn:hover {\n  color: white;\n}\n\n.card {\n  color: black;\n}\n'
+    );
+  });
+
+  it('adds a longhand to a grouped hover rule that sets the shorthand', async () => {
+    await writeCss(
+      '.peek {\n  transition: opacity 0.3s;\n}\n\n.link:hover .peek,\n.link:focus-visible .peek {\n  transition: opacity 0.3s 0.15s;\n}\n'
+    );
+
+    await patchCssRulesBySelector(dir, [
+      {
+        ...change('transition-duration', '0.3s', '500ms'),
+        ruleSelector: '.link:hover .peek, .link:focus-visible .peek',
+      },
+    ]);
+
+    expect(await readCss()).toBe(
+      '.peek {\n  transition: opacity 0.3s;\n}\n\n.link:hover .peek,\n.link:focus-visible .peek {\n  transition: opacity 0.3s 0.15s;\n  transition-duration: 500ms;\n}\n'
+    );
   });
 });

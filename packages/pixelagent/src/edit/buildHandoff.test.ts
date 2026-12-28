@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { expect, it } from 'vitest';
 import type { ElementState, StyleChange } from '@pixelagent/shared';
+import { widthMedia } from '@pixelagent/shared';
 import { buildHandoff } from './buildHandoff';
 import { moveItem, startReorder } from './reorder';
 
@@ -46,6 +47,41 @@ it('collects every pending element and state into one handoff', () => {
   expect(handoff.annotations).toEqual([note]);
 });
 
+it('splits an element\'s changes by the @media rule that sets each one right now', () => {
+  document.head.innerHTML =
+    '<style>.grid { gap: 16px; color: red; }' +
+    '@media (min-width: 900px) { .grid { gap: var(--space-xl); } .grid:hover { color: blue; } }' +
+    '@media (max-width: 600px) { .grid { color: green; } }' +
+    '@media (min-width: 400px) { .other { color: green; } }</style>';
+  document.body.innerHTML = '<div class="grid" data-pa-src="src/Grid.tsx:3"></div>';
+  window.matchMedia = ((query: string) => ({ matches: query.includes('min-width') })) as typeof window.matchMedia;
+  const pending = new Map<Element, Map<ElementState, StyleChange[]>>([
+    [
+      document.querySelector('.grid')!,
+      new Map<ElementState, StyleChange[]>([
+        ['normal', [...change('row-gap'), ...change('color')]],
+        ['hover', change('color')],
+      ]),
+    ],
+  ]);
+
+  const edits = buildHandoff(pending, [], 'all-instances')!.edits;
+
+  expect(edits.map((e) => [e.state, e.media, e.changes.map((c) => c.property)])).toEqual([
+    ['normal', undefined, ['color']],
+    ['normal', '(min-width: 900px)', ['row-gap']],
+    ['hover', '(min-width: 900px)', ['color']],
+  ]);
+  expect('media' in edits[0]).toBe(false);
+
+  expect(widthMedia()).toBe('(min-width: 900px)');
+  expect(
+    buildHandoff(pending, [], 'all-instances', [], '(min-width: 1200px)')!.edits.map((e) => e.media)
+  ).toEqual(['(min-width: 900px)', '(min-width: 1200px)', '(min-width: 900px)']);
+  window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+  expect(widthMedia()).toBe(`(max-width: ${window.innerWidth}px)`);
+});
+
 it('returns null with nothing pending and no notes, and leaves commit off without the meta tag', () => {
   document.head.innerHTML = '';
   expect(buildHandoff(new Map(), [], 'all-instances')).toBeNull();
@@ -78,4 +114,20 @@ it('leaves the query string and hash out of the url', () => {
   expect(buildHandoff(new Map(), [note], 'all-instances')!.url).toBe(
     `${location.origin}/pricing`
   );
+});
+
+it('hands a grid span over for the one item it was dragged on', () => {
+  document.body.innerHTML = '<div class="card"></div><div class="card"></div>';
+  const card = document.querySelector('.card')!;
+  const pending = new Map<Element, Map<ElementState, StyleChange[]>>([
+    [card, new Map<ElementState, StyleChange[]>([['normal', [...change('gap'), ...change('grid-column')]]])],
+  ]);
+
+  const { edits } = buildHandoff(pending, [], 'all-instances')!;
+
+  expect(edits.map((e) => [e.targetScope, e.changes[0].property])).toEqual([
+    ['all-instances', 'gap'],
+    ['this-instance', 'grid-column'],
+  ]);
+  expect(edits[1].elementSelector).not.toBe(edits[0].elementSelector);
 });

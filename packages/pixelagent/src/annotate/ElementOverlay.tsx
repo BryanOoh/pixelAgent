@@ -8,6 +8,8 @@ interface ElementOverlayProps {
   multiSelected?: Element[];
   /** Which element was clicked (stronger ring when multiple are selected). */
   primarySelected?: Element | null;
+  /** Appended to the tooltip, e.g. what a check found on these elements. */
+  caption?: ReactNode;
   /** Rendered inside the primary outline, e.g. a drag handle. */
   primaryAction?: ReactNode;
   /** Ring only on selected elements, so their own colours show untinted. */
@@ -15,12 +17,26 @@ interface ElementOverlayProps {
 }
 
 const NO_ELEMENTS: Element[] = [];
+const LABEL_HEIGHT = 28;
+const ACTION_INSET = 6;
+const ACTION_HEIGHT = 20;
+
+function labelTop(rect: DOMRect): number {
+  return Math.max(0, rect.top - LABEL_HEIGHT);
+}
+
+/** Offset inside the outline that keeps its controls on screen and clear of the label when the outline's top is scrolled away. */
+function actionTop(rect: DOMRect): number {
+  const visible = Math.max(ACTION_INSET, labelTop(rect) + LABEL_HEIGHT - rect.top);
+  return Math.max(ACTION_INSET, Math.min(visible, rect.height - ACTION_HEIGHT - ACTION_INSET));
+}
 
 export function ElementOverlay({
   element,
   selected,
   multiSelected = NO_ELEMENTS,
   primarySelected = null,
+  caption,
   primaryAction,
   outlineOnly = false,
 }: ElementOverlayProps) {
@@ -52,15 +68,16 @@ export function ElementOverlay({
     // Poll the rects each frame: an inline element never notifies a
     // ResizeObserver, so an edit to its font size, a font swap or a reflow
     // would leave the ring behind. State changes only when a rect moved.
-    let last = '';
+    let last: string | null = null;
     let frame = 0;
     const tick = () => {
-      const rects = Array.from(targets.keys(), (el) => el.getBoundingClientRect());
+      const shown = Array.from(targets.entries()).filter(([el]) => el.isConnected);
+      const rects = shown.map(([el]) => el.getBoundingClientRect());
       const key = rects.map((r) => `${r.left},${r.top},${r.width},${r.height}`).join('|');
       if (key !== last) {
         last = key;
         setHighlights(
-          Array.from(targets.entries()).map(([el, isSelected], i) => ({
+          shown.map(([el, isSelected], i) => ({
             rect: rects[i],
             label: getElementDisplayLabel(el),
             isSelected,
@@ -102,6 +119,7 @@ export function ElementOverlay({
             left: item.rect.left,
             width: item.rect.width,
             height: item.rect.height,
+            ...(item.isPrimary ? { '--pa-action-top': `${actionTop(item.rect)}px` } : null),
           }}
         >
           {item.isPrimary ? primaryAction : null}
@@ -110,7 +128,7 @@ export function ElementOverlay({
       <div
         className="pa-tooltip"
         style={{
-          top: Math.max(0, tooltipAnchor.rect.top - 28),
+          top: labelTop(tooltipAnchor.rect),
           left: tooltipAnchor.rect.left,
         }}
       >
@@ -118,6 +136,7 @@ export function ElementOverlay({
           ? `${selectedCount} instances · `
           : null}
         <ElementLabel label={tooltipAnchor.label} />
+        {caption && <span className="pa-tooltip-caption">{caption}</span>}
       </div>
     </>
   );

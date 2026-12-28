@@ -8,32 +8,43 @@ export interface RuleMatch {
 }
 
 export function findCssRule(css: string, className: string): RuleMatch | null {
-  const selectorRegex = new RegExp(
-    `\\.${escapeRegex(className)}(?![\\w-])\\s*\\{`,
-    'g'
+  return (
+    matchRules(css, new RegExp(`\\.${escapeRegex(className)}(?![\\w-])\\s*\\{`, 'g'), className)[0] ??
+    null
   );
-  const m = selectorRegex.exec(css);
-  if (!m) return null;
+}
 
-  const bodyStart = m.index;
-  let depth = 0;
-  let i = m.index + m[0].length - 1;
-  for (; i < css.length; i++) {
-    const ch = css[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        return {
-          className,
-          start: bodyStart,
-          end: i + 1,
-          body: css.slice(bodyStart, i + 1),
-        };
+/**
+ * Every rule whose selector is `selector` as the browser reports it; the
+ * source may differ in whitespace and in quotes around attribute values.
+ */
+export function findCssRulesBySelector(css: string, selector: string): RuleMatch[] {
+  const pattern = selector
+    .trim()
+    .split(/\s+/)
+    .map((part) => escapeRegex(part).replace(/"/g, `["']?`))
+    .join('\\s+')
+    .replace(/\\s\+([>+~]|\\\+)\\s\+/g, '\\s*$1\\s*');
+  return matchRules(css, new RegExp(`(?<![\\w-])${pattern}\\s*\\{`, 'g'), selector);
+}
+
+function matchRules(css: string, selectorRegex: RegExp, className: string): RuleMatch[] {
+  const rules: RuleMatch[] = [];
+  for (const m of css.matchAll(selectorRegex)) {
+    let depth = 0;
+    for (let i = m.index + m[0].length - 1; i < css.length; i++) {
+      const ch = css[i];
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          rules.push({ className, start: m.index, end: i + 1, body: css.slice(m.index, i + 1) });
+          break;
+        }
       }
     }
   }
-  return null;
+  return rules;
 }
 
 export function applyChangeToRuleBody(
@@ -77,15 +88,19 @@ export function applyChangeToRuleBody(
  * right after the base class rule when present (for locality) or at end of
  * file otherwise. Used when a pseudo-state edit has no existing rule to patch;
  * creating a dedicated rule keeps the change out of the resting/normal style.
+ * With `atRule` (`@media …` or `@container …`), the block is wrapped in its own such rule.
  */
 export function insertStateRule(
   css: string,
   className: string,
   ruleKey: string,
-  changes: StyleChange[]
+  changes: StyleChange[],
+  atRule?: string
 ): string {
-  const decls = changes.map((c) => `  ${c.property}: ${c.newValue};`).join('\n');
-  const block = `.${ruleKey} {\n${decls}\n}`;
+  const pad = atRule ? '  ' : '';
+  const decls = changes.map((c) => `${pad}  ${c.property}: ${c.newValue};`).join('\n');
+  const rule = `${pad}.${ruleKey} {\n${decls}\n${pad}}`;
+  const block = atRule ? `${atRule} {\n${rule}\n}` : rule;
 
   const baseRule = findCssRule(css, className);
   if (baseRule) {
@@ -118,35 +133,25 @@ export function extractPrimaryClass(selector: string): string | null {
   return matches[matches.length - 1].slice(1);
 }
 
-/** Locate a rule inside `@media … { … }` (absolute indices in full file). */
+/** Locate a rule inside the `@media` or `@container` block that opens like `atRule`, whitespace aside (absolute indices in full file). */
 export function findCssRuleInMedia(
   css: string,
   ruleKey: string,
-  mediaQuery: string
+  atRule: string
 ): RuleMatch | null {
-  const mediaNeedle = `@media ${mediaQuery}`;
-  const mediaStart = css.indexOf(mediaNeedle);
-  if (mediaStart === -1) return null;
-
-  let depth = 0;
-  let blockStart = -1;
-  for (let i = mediaStart; i < css.length; i++) {
-    const ch = css[i];
-    if (ch === '{') {
-      if (depth === 0) blockStart = i + 1;
-      depth++;
-    } else if (ch === '}') {
-      depth--;
-      if (depth === 0 && blockStart !== -1) {
-        const block = css.slice(blockStart, i);
-        const inner = findCssRule(block, ruleKey);
-        if (!inner) return null;
-        return {
-          ...inner,
-          start: blockStart + inner.start,
-          end: blockStart + inner.end,
-        };
-      }
+  const wanted = atRule.replace(/\s+/g, '');
+  for (const at of css.matchAll(/(@(?:media|container)[^{]*)\{/g)) {
+    if (at[1].replace(/\s+/g, '') !== wanted) continue;
+    const blockStart = at.index + at[0].length;
+    let depth = 1;
+    let i = blockStart;
+    for (; i < css.length && depth > 0; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}') depth--;
+    }
+    const inner = findCssRule(css.slice(blockStart, i - 1), ruleKey);
+    if (inner) {
+      return { ...inner, start: blockStart + inner.start, end: blockStart + inner.end };
     }
   }
   return null;

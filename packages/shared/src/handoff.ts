@@ -28,9 +28,15 @@ export function formatHandoff(handoff: Handoff): string {
   if (edits.length > 0) lines.push('');
   edits.forEach((edit, i) => {
     const state = edit.state === 'normal' ? '' : ` (${edit.state})`;
-    lines.push(`${i + 1}. \`${edit.elementSelector}\`${state} — ${sourceLabel(edit)}`);
+    const media = edit.container
+      ? ` @container ${edit.container}`
+      : edit.media
+        ? ` @media ${edit.media}`
+        : '';
+    lines.push(`${i + 1}. \`${edit.elementSelector}\`${state}${media} — ${sourceLabel(edit)}`);
     for (const change of edit.changes) {
-      lines.push(`   - ${change.property}: ${change.oldValue} → ${change.newValue}`);
+      const rule = change.ruleSelector ? ` (in ${change.ruleSelector})` : '';
+      lines.push(`   - ${change.property}: ${change.oldValue} → ${change.newValue}${rule}`);
     }
   });
 

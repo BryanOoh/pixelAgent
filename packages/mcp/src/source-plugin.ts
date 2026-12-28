@@ -37,6 +37,15 @@ export interface PixelagentSourcePluginOptions {
 
 const DEFAULT_INCLUDE = /\.(tsx|jsx)$/;
 
+const DOM_TAGS = new Set(
+  (
+    'a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr ' +
+    'svg animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient marker mask metadata mpath path pattern polygon polyline radialGradient rect set stop switch symbol text textPath tspan use view'
+  ).split(' ')
+);
+
+const THREE_COMPONENT_SOURCE = /^@react-three\/(?!fiber$)/;
+
 /**
  * Vite plugin: walks JSX opening elements and injects
  * `data-pa-src="relative/path.tsx:42"` so PixelAgent can resolve the source
@@ -90,10 +99,23 @@ export function pixelagentSourcePlugin(
 
       const relPath = relative(projectRoot, cleanId).split(sep).join('/');
       let mutated = false;
+      const threeComponents = new Set<string>();
 
       traverse(ast, {
+        ImportDeclaration(path) {
+          if (!THREE_COMPONENT_SOURCE.test(path.node.source.value)) return;
+          for (const specifier of path.node.specifiers) threeComponents.add(specifier.local.name);
+        },
         JSXOpeningElement(path) {
           const node = path.node;
+          // Note: a component of the user's own that spreads its props onto
+          // a three.js object still gets the attribute; stamp three.js objects
+          // with a prop of their own when 3D picking is built.
+          if (t.isJSXIdentifier(node.name)) {
+            const tag = node.name.name;
+            const isDomTag = DOM_TAGS.has(tag) || tag.includes('-');
+            if (/^[a-z]/.test(tag) ? !isDomTag : threeComponents.has(tag)) return;
+          }
           // Skip <></> fragments (parser yields JSXFragment, not JSXOpeningElement,
           // but defensive guard for unusual names).
           if (t.isJSXMemberExpression(node.name) || t.isJSXNamespacedName(node.name)) {

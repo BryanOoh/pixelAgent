@@ -1,0 +1,561 @@
+/* A dark page of its own, whatever theme the site is in. Tiles are placed with
+   `span` on even columns and fixed rows so their span can be resized, and each
+   drawing is sized in container units of its own art box, so it fills whatever
+   span its tile is given. Nothing inside a tile is a grid: an inner grid with
+   even columns would take the resize handle from the tile.
+
+   One set of rules for every tile:
+   - the drawing is on top and the copy sits on the bottom edge, on one inset
+   - a drawing is a fragment of the agent's interface, lit from behind by one
+     violet bloom; objects are centred in it, listings start top-left and fade
+     out toward the copy and the right edge
+   - raised things (--raised, --surface) are objects; the one thing the agent
+     is doing right now carries the glow (--glow); white is what you press
+   - small mono labels (.bx-label) are the interface's own tags */
+.site-agent-tiles-bento {
+  --gap: 12px;
+  --row: 164px;
+  --inset: 20px;
+  --r-tile: 20px;
+  --r-surface: 14px;
+  --r-chip: 6px;
+  --ground: #000;
+  --tile: #0c0c0f;
+  --raised: #18181e;
+  --line: rgba(255, 255, 255, 0.09);
+  --surface: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px var(--line);
+  --ink: #f4f4f6;
+  --ink-2: #8d8d98;
+  --violet: #8f70ff;
+  --glow: 0 0 0 1px color-mix(in srgb, var(--violet) 75%, transparent),
+    0 0 28px color-mix(in srgb, var(--violet) 45%, transparent);
+  --del: #ff6b8b;
+  --add: #46e08f;
+  container-type: inline-size;
+  box-sizing: border-box;
+  margin-bottom: 24px;
+  padding: var(--gap);
+  border-radius: calc(var(--r-tile) + var(--gap));
+  background: var(--ground);
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+
+  & ::selection {
+    background: color-mix(in srgb, var(--violet) 55%, transparent);
+    color: #fff;
+  }
+
+  & .bx-grid {
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: var(--row);
+    grid-auto-flow: dense;
+  }
+
+  & .bx-hero {
+    grid-row: span 2;
+  }
+
+  @container (min-width: 560px) {
+    & .bx-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    & .bx-hero,
+    & .bx-diff,
+    & .bx-ask {
+      grid-column: span 2;
+    }
+  }
+
+  @container (min-width: 1000px) {
+    & .bx-grid {
+      --row: 296px;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    & .bx-hero {
+      grid-column: span 3;
+      grid-row: auto;
+    }
+
+    & .bx-ask {
+      grid-column: auto;
+    }
+  }
+
+  /* ---- The tile ---- */
+
+  & .bx-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--r-tile);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 34%), var(--tile);
+  }
+
+  & .bx-tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--line);
+    pointer-events: none;
+  }
+
+  & .bx-art {
+    --bloom: 22%;
+    container-type: size;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: radial-gradient(
+      62% 72% at 50% 54%,
+      color-mix(in srgb, var(--violet) var(--bloom), transparent),
+      transparent 74%
+    );
+  }
+
+  & .bx-art code {
+    font-family: var(--font-mono);
+  }
+
+  & .bx-copy {
+    flex: none;
+    padding: 12px var(--inset) var(--inset);
+  }
+
+  & .bx-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+
+  & .bx-note {
+    max-width: 38ch;
+    margin: 6px 0 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  & .bx-label {
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  & .bx-chip {
+    padding: 2px 7px;
+    border-radius: var(--r-chip);
+    background: var(--raised);
+    box-shadow: var(--surface);
+    color: var(--ink);
+  }
+
+  /* ---- Hero: the prompt, being typed ---- */
+
+  & .bx-hero .bx-art {
+    --bloom: 46%;
+  }
+
+  & .bx-hero .bx-title {
+    font-size: clamp(24px, 3.4cqw, 34px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  & .bx-prompt {
+    --w: min(84cqw, 330cqh);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em;
+    box-sizing: border-box;
+    width: var(--w);
+    padding: 1em;
+    border-radius: var(--r-surface);
+    background: color-mix(in srgb, var(--raised) 88%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), var(--glow);
+    font-size: max(13px, calc(var(--w) * 0.046));
+  }
+
+  & .bx-prompt-text {
+    flex: 1 0 100%;
+    margin-bottom: 0.9em;
+    font-family: var(--font-display);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  & .bx-caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin-left: 2px;
+    vertical-align: -0.18em;
+    background: var(--violet);
+    animation: bx-blink 1.1s steps(1) infinite;
+  }
+
+  & .bx-send {
+    width: 2em;
+    height: 2em;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--ink);
+    fill: none;
+    stroke: #0b0b0d;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* ---- Plan: the steps, one of them running ---- */
+
+  & .bx-plan .bx-art {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3cqh;
+    padding: 0 var(--inset);
+  }
+
+  & .bx-step {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.5em 0.7em;
+    border-radius: calc(var(--r-chip) + 2px);
+    background: var(--raised);
+    box-shadow: var(--surface);
+    font-size: max(11px, min(6.6cqw, 7.4cqh));
+    line-height: 1.3;
+    color: var(--ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  & .bx-step::before {
+    content: '';
+    flex: none;
+    box-sizing: border-box;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 50%;
+    border: 1.5px solid var(--line);
+  }
+
+  & .bx-step[data-state='done'] {
+    color: var(--ink);
+  }
+
+  & .bx-step[data-state='done']::before {
+    content: '✓';
+    width: 1.6em;
+    height: 1.6em;
+    border: 0;
+    background: var(--violet);
+    font-size: 0.7em;
+    font-weight: 700;
+    line-height: 1.6em;
+    text-align: center;
+    color: #fff;
+  }
+
+  & .bx-step[data-state='run'] {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), var(--glow);
+    color: var(--ink);
+  }
+
+  & .bx-step[data-state='run']::before {
+    border-color: var(--violet) var(--violet) var(--violet) transparent;
+    animation: bx-spin 0.9s linear infinite;
+  }
+
+  /* ---- Tools: the agent at the centre of what it can reach ---- */
+
+  & .bx-rings {
+    --ring: 15cqmin;
+    position: absolute;
+    inset: 0;
+    background: repeating-radial-gradient(
+      circle at 50% 50%,
+      transparent 0 calc(var(--ring) - 1px),
+      rgba(255, 255, 255, 0.1) calc(var(--ring) - 1px) var(--ring)
+    );
+    mask-image: radial-gradient(closest-side, #000 30%, transparent 100%);
+  }
+
+  & .bx-core {
+    --k: min(30cqw, 34cqh);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--k);
+    height: var(--k);
+    border-radius: 28%;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--violet) 70%, #fff), var(--violet) 55%, #5a3fd6);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 0 calc(var(--k) * 0.7) color-mix(in srgb, var(--violet) 60%, transparent);
+    font-size: calc(var(--k) * 0.36);
+    font-weight: 700;
+    letter-spacing: -0.06em;
+    color: #fff;
+  }
+
+  & .bx-tool {
+    position: absolute;
+    transform: translate(-50%, -50%);
+  }
+
+  /* ---- Stat: how much of the context is used ---- */
+
+  & .bx-stat .bx-art {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0 var(--inset);
+  }
+
+  & .bx-number {
+    margin: 0.04em 0 0.14em -0.04em;
+    font-family: var(--font-display);
+    font-size: min(44cqw, 50cqh);
+    line-height: 0.9;
+    font-weight: 700;
+    letter-spacing: -0.045em;
+    font-variant-numeric: tabular-nums;
+    color: transparent;
+    background: linear-gradient(180deg, #fff 35%, var(--violet));
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  & .bx-number small {
+    font-size: 0.45em;
+    letter-spacing: 0;
+  }
+
+  & .bx-meter {
+    width: 100%;
+    height: max(4px, 3cqh);
+    border-radius: 999px;
+    background:
+      linear-gradient(var(--violet), var(--violet)) 0 0 / var(--fill) 100% no-repeat,
+      var(--raised);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  /* ---- Memory: what it wrote down, stacked behind the latest ---- */
+
+  & .bx-memory .bx-art {
+    --bloom: 0%;
+    mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+  }
+
+  & .bx-layer {
+    position: absolute;
+    top: calc(12% + var(--i) * 13%);
+    left: calc(var(--inset) + var(--i) * 4.5%);
+    width: 78%;
+    height: 80%;
+    border-radius: var(--r-surface);
+    background: color-mix(in srgb, var(--violet) calc(var(--i) * 18%), var(--raised));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 -12px 22px -10px rgba(0, 0, 0, 0.6);
+  }
+
+  & .bx-layer .bx-label {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    color: #fff;
+  }
+
+  /* ---- Source and diff: the same code listing, cut by the tile ---- */
+
+  & .bx-diff .bx-art,
+  & .bx-source .bx-art {
+    --bloom: 0%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding-top: var(--inset);
+    mask-image:
+      linear-gradient(#000 calc(100% - 36px), transparent),
+      linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    mask-composite: intersect;
+  }
+
+  & .bx-diff .bx-label,
+  & .bx-source .bx-label {
+    padding: 0 var(--inset) 6px;
+  }
+
+  & .bx-code {
+    flex: none;
+    padding: 0 var(--inset);
+    font-size: max(11px, min(5.2cqw, 13cqh));
+    line-height: 1.7;
+    color: var(--ink-2);
+    white-space: pre;
+  }
+
+  & .bx-diff .bx-code {
+    font-size: max(12px, min(4.6cqw, 15cqh));
+  }
+
+  & .bx-code-n {
+    display: inline-block;
+    width: 2.2em;
+    color: color-mix(in srgb, var(--ink-2) 55%, var(--tile));
+  }
+
+  & .bx-code[data-on] {
+    background: color-mix(in srgb, var(--violet) 22%, transparent);
+    color: var(--ink);
+  }
+
+  & .bx-code[data-on] .bx-code-n {
+    color: var(--violet);
+  }
+
+  & .bx-code[data-sign='−'] {
+    background: color-mix(in srgb, var(--del) 12%, transparent);
+    color: var(--del);
+  }
+
+  & .bx-code[data-sign='+'] {
+    background: color-mix(in srgb, var(--add) 14%, transparent);
+    color: var(--add);
+  }
+
+  & .bx-diff .bx-code-n {
+    width: 1.4em;
+    color: inherit;
+  }
+
+  /* ---- Ask: the command it wants to run, and the two answers ---- */
+
+  & .bx-card {
+    box-sizing: border-box;
+    width: min(calc(100cqw - 2 * var(--inset)), 230cqh);
+    padding: 0.9em;
+    border-radius: var(--r-surface);
+    background: var(--raised);
+    box-shadow: var(--surface);
+    font-size: max(11px, min(6.4cqw, 9.5cqh));
+  }
+
+  & .bx-card .bx-label,
+  & .bx-cmd {
+    display: block;
+    overflow: hidden;
+  }
+
+  & .bx-cmd {
+    margin: 0.2em 0 0.9em;
+    line-height: 1.4;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  & .bx-btns {
+    display: flex;
+    gap: 0.5em;
+  }
+
+  & .bx-btn {
+    flex: 1;
+    padding: 0.45em 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+    color: var(--ink);
+  }
+
+  & .bx-btn--go {
+    background: var(--ink);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--violet) 55%, transparent);
+    color: #0b0b0d;
+  }
+
+  /* ---- Fleet: a field of agents, a few of them running ---- */
+
+  & .bx-fleet .bx-art {
+    mask-image: radial-gradient(closest-side, #000 45%, transparent 105%);
+  }
+
+  & .bx-dots {
+    --d: max(18px, min(11cqw, 13cqh));
+    --g: calc(var(--d) * 0.4);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--g);
+    flex: none;
+    width: calc(var(--cols) * (var(--d) + var(--g)) - var(--g));
+  }
+
+  & .bx-dot {
+    width: var(--d);
+    height: var(--d);
+    border-radius: var(--r-chip);
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  & .bx-dot[data-on] {
+    background: var(--violet);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      0 0 calc(var(--d) * 0.9) color-mix(in srgb, var(--violet) 70%, transparent);
+  }
+
+  /* ---- A short tile keeps only the part of its drawing that says it ---- */
+
+  @container (max-height: 130px) {
+    & .bx-step:first-child,
+    & .bx-step:last-child,
+    & .bx-stat .bx-label,
+    & .bx-diff .bx-label,
+    & .bx-diff .bx-label + .bx-code,
+    & .bx-card .bx-label,
+    & .bx-tool {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & .bx-caret,
+    & .bx-step[data-state='run']::before {
+      animation: none;
+    }
+  }
+}
+
+@keyframes bx-blink {
+  50% { opacity: 0; }
+}
+
+@keyframes bx-spin {
+  to { transform: rotate(360deg); }
+}

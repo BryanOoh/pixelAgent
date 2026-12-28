@@ -8,18 +8,39 @@ import type {
   StyleChange,
 } from '@pixelagent/shared';
 import { assertWithinProject } from './path-utils.js';
-import { patchTailwindLine } from './tailwind-patcher.js';
-import type { PatchContext } from './patch-context.js';
+import { patchTailwindLine, replaceTailwindUtility } from './tailwind-patcher.js';
+import { atRule, type PatchContext } from './patch-context.js';
 import { patchCssModulesFile } from './css-modules-patcher.js';
-import { patchGlobalCssFile } from './global-css-patcher.js';
+import { patchCssRulesBySelector, patchGlobalCssFile } from './global-css-patcher.js';
 import { computeChangedLines, escapeRegex } from './css-rule-utils.js';
 
 export { assertWithinProject } from './path-utils.js';
+
+const isGridSpan = (property: string) => property === 'grid-column' || property === 'grid-row';
 
 export async function applyVisualDiff(
   projectRoot: string,
   payload: ApplyPayload
 ): Promise<ApplyVisualDiffResult> {
+  const inStylesheet = (c: StyleChange) =>
+    Boolean(c.ruleSelector) &&
+    (payload.stylingSystem !== 'tailwind' || c.property.startsWith('--'));
+  const ruleChanges = payload.changes.filter(inStylesheet);
+  if (ruleChanges.length > 0) {
+    const patched = await patchCssRulesBySelector(projectRoot, ruleChanges);
+    const others = payload.changes.filter((c) => !inStylesheet(c));
+    const rest =
+      others.length > 0 ? await applyVisualDiff(projectRoot, { ...payload, changes: others }) : null;
+    const warnings = [...patched.warnings, ...(rest?.warnings ?? [])];
+    return {
+      ...rest,
+      success: patched.linesChanged.length > 0 && (rest?.success ?? true),
+      patchedFile: patched.patchedFile,
+      linesChanged: patched.linesChanged,
+      warnings: warnings.length > 0 ? warnings : undefined,
+    };
+  }
+
   if (!payload.sourceFile) {
     throw new Error('SOURCE_NOT_FOUND: No source file in payload');
   }
@@ -41,7 +62,20 @@ export async function applyVisualDiff(
   const patchCtx: PatchContext = {
     state: payload.state,
     targetScope: payload.targetScope,
+    media: payload.media,
+    container: payload.container,
   };
+  const scope = atRule(patchCtx);
+
+  if (
+    scope &&
+    (payload.stylingSystem === 'inline' ||
+      (payload.stylingSystem === 'tailwind' &&
+        payload.targetScope === 'this-instance' &&
+        payload.changes.some((c) => !isGridSpan(c.property))))
+  ) {
+    warnings.push(`An inline style applies at every width, not only in ${scope}`);
+  }
 
   // Group changes so we can defer CSS-module work — those touch a separate file.
   const styleChanges: StyleChange[] = [];
@@ -101,7 +135,23 @@ export async function applyVisualDiff(
       continue;
     }
 
-    if (payload.stylingSystem === 'tailwind' && payload.targetScope === 'this-instance') {
+    const timing =
+      payload.state === 'normal' &&
+      /^(transition|animation)-(duration|delay|timing-function)$/.test(property);
+    if (payload.stylingSystem === 'tailwind' && (change.ruleSelector || timing)) {
+      const result = replaceTailwindUtility(line, change);
+      if (result.changed || change.ruleSelector) {
+        line = result.line;
+        if (result.warning) warnings.push(result.warning);
+        continue;
+      }
+    }
+
+    if (
+      payload.stylingSystem === 'tailwind' &&
+      payload.targetScope === 'this-instance' &&
+      !isGridSpan(property)
+    ) {
       const inline = patchInlineStyle(line, property, newValue);
       if (!inline.warning) {
         line = inline.line;

@@ -14,9 +14,10 @@ import {
   applyChangeToRuleBody,
   computeChangedLines,
   findCssRule,
+  findCssRuleInMedia,
   insertStateRule,
 } from './css-rule-utils.js';
-import { cssRuleKey, type PatchContext } from './patch-context.js';
+import { atRule, cssRuleKey, type PatchContext } from './patch-context.js';
 
 export interface CssModulePatchResult {
   patchedFile: string;
@@ -70,7 +71,10 @@ export async function patchCssModulesFile(
 
   const ruleKey = cssRuleKey(className, ctx);
   const isStateRule = ruleKey !== className;
-  const rule = findCssRule(cssContent, ruleKey);
+  const scope = atRule(ctx);
+  const rule = scope
+    ? findCssRuleInMedia(cssContent, ruleKey, scope)
+    : findCssRule(cssContent, ruleKey);
 
   if (rule) {
     const warnings: string[] = [];
@@ -102,8 +106,8 @@ export async function patchCssModulesFile(
 
   // No matching rule. Create a `.class:state { … }` rule for a pseudo-state
   // rather than writing into the resting rule (which would corrupt normal).
-  if (isStateRule) {
-    const newContent = insertStateRule(cssContent, className, ruleKey, changes);
+  if (isStateRule || scope) {
+    const newContent = insertStateRule(cssContent, className, ruleKey, changes, scope);
     await writeFile(cssAbsPath, newContent, 'utf-8');
     return {
       patchedFile: relative(projectRoot, cssAbsPath),

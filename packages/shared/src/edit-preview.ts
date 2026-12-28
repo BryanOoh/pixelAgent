@@ -1,8 +1,9 @@
-import type { ElementState, TargetScope } from './types.js';
+import type { ElementState, StyleChange, TargetScope } from './types.js';
 import { getAllInstancesSelector } from './dom.js';
 
 export const PA_PREVIEW_CLASSES_ATTR = 'data-pa-preview-classes';
 export const PA_PREVIEW_DISABLED_CLASS = 'pa-preview-disabled';
+const PA_PREVIEW_FOCUS_ATTR = 'data-pa-preview-focus';
 
 const TAILWIND_VARIANT_PREFIX: Partial<Record<ElementState, string>> = {
   hover: 'hover:',
@@ -10,6 +11,23 @@ const TAILWIND_VARIANT_PREFIX: Partial<Record<ElementState, string>> = {
   active: 'active:',
   disabled: 'disabled:',
 };
+
+/** Properties that place one item among its siblings, so they never go to every instance. */
+export const INSTANCE_ONLY_PROPERTIES: ReadonlySet<string> = new Set(['grid-column', 'grid-row']);
+
+/** One element's pending changes, grouped by the scope each group goes out under. */
+export function changesByScope(
+  changes: StyleChange[],
+  scope: TargetScope
+): Array<{ scope: TargetScope; changes: StyleChange[] }> {
+  if (scope === 'this-instance') return [{ scope, changes }];
+  const own = changes.filter((change) => INSTANCE_ONLY_PROPERTIES.has(change.property));
+  const shared = changes.filter((change) => !INSTANCE_ONLY_PROPERTIES.has(change.property));
+  return [
+    { scope, changes: shared },
+    { scope: 'this-instance' as const, changes: own },
+  ].filter((group) => group.changes.length > 0);
+}
 
 /** Elements that receive live style/text preview for the current scope. */
 export function getPreviewTargets(element: Element, scope: TargetScope): HTMLElement[] {
@@ -40,6 +58,7 @@ export function applyTailwindStatePreview(
   for (const el of elements) {
     if (state === 'focus' && typeof el.focus === 'function') {
       el.focus({ preventScroll: true });
+      el.setAttribute(PA_PREVIEW_FOCUS_ATTR, '');
       continue;
     }
 
@@ -80,6 +99,11 @@ export function clearTailwindStatePreview(elements: HTMLElement[]): void {
         el.classList.remove(cls);
       }
       el.removeAttribute(PA_PREVIEW_CLASSES_ATTR);
+    }
+
+    if (el.hasAttribute(PA_PREVIEW_FOCUS_ATTR)) {
+      el.removeAttribute(PA_PREVIEW_FOCUS_ATTR);
+      el.blur();
     }
 
     el.removeAttribute('aria-disabled');
@@ -152,5 +176,232 @@ export function restoreTextSnapshot(snapshot: TextSnapshot): void {
     }
     return;
   }
-  snapshot.element.textContent = snapshot.value;
+  if (snapshot.element.textContent !== snapshot.value) {
+    snapshot.element.textContent = snapshot.value;
+  }
+}
+
+function eachStyleRule(
+  visit: (rule: CSSStyleRule, wrap: (css: string) => string) => void
+): void {
+  function walk(rules: CSSRuleList, wrap: (css: string) => string): void {
+    for (const rule of Array.from(rules)) {
+      if (rule.type === CSSRule.STYLE_RULE) {
+        visit(rule as CSSStyleRule, wrap);
+      } else if ('cssRules' in rule) {
+        const prelude = rule.cssText.slice(0, rule.cssText.indexOf('{'));
+        walk((rule as CSSGroupingRule).cssRules, (css) => wrap(`${prelude}{ ${css} }`));
+      }
+    }
+  }
+
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    walk(rules, (css) => css);
+  }
+}
+
+function matchesSelector(element: Element, selector: string): boolean {
+  try {
+    return element.matches(selector);
+  } catch {
+    return false;
+  }
+}
+
+export const PA_PIN_ATTR = 'data-pa-pin';
+
+function heldSelector(selector: string, state: Exclude<ElementState, 'normal'>): string {
+  return selector.replace(
+    new RegExp(`:${state}(-visible|-within)?(?![\\w-])`, 'g'),
+    `[${PA_PIN_ATTR}="${state}"]`
+  );
+}
+
+/**
+ * Hold an element in a pseudo-state so everything that state reveals stays on
+ * screen and can be selected. Returns the function that releases it.
+ */
+export function pinState(
+  element: Element,
+  state: Exclude<ElementState, 'normal'>
+): () => void {
+  const css: string[] = [];
+  eachStyleRule((rule, wrap) => {
+    const selector = heldSelector(rule.selectorText, state);
+    if (selector === rule.selectorText) return;
+    css.push(wrap(`${selector} { ${rule.style.cssText} }`));
+    css.push(wrap(`${selector} { pointer-events: auto !important; }`));
+  });
+
+  // Note: the copied rules sit last in the cascade, so they beat a later rule of equal specificity; copy them next to their originals if that shows.
+  const style = document.createElement('style');
+  style.setAttribute(PA_PIN_ATTR, '');
+  style.textContent = css.join('\n');
+  document.head.appendChild(style);
+
+  const marked: Element[] = [];
+  const reachesAncestors = state === 'hover' || state === 'active';
+  for (let el: Element | null = element; el; el = reachesAncestors ? el.parentElement : null) {
+    el.setAttribute(PA_PIN_ATTR, state);
+    marked.push(el);
+  }
+
+  return () => {
+    style.remove();
+    for (const el of marked) el.removeAttribute(PA_PIN_ATTR);
+  };
+}
+
+/**
+ * The stylesheet rule that gives a pinned element its value for a property:
+ * the last `:state` rule that matches it while the pin is held and declares
+ * the property. Null when the value comes from the element's base rules.
+ */
+export function pinnedRuleSelector(
+  element: Element,
+  state: Exclude<ElementState, 'normal'>,
+  property: string
+): string | null {
+  let found: string | null = null;
+  // Note: last rule in source order wins, specificity ignored; compare specificity if two state rules ever disagree.
+  eachStyleRule((rule) => {
+    const selector = heldSelector(rule.selectorText, state);
+    if (selector === rule.selectorText || !rule.style.getPropertyValue(property)) return;
+    if (matchesSelector(element, selector)) found = rule.selectorText;
+  });
+  return found;
+}
+
+export interface ElementVariable {
+  name: string;
+  value: string;
+  /** The element the variable is set on; a live preview overrides it there. */
+  owner: HTMLElement;
+  /** Selector of the stylesheet rule that defines it; null when it is set inline. */
+  ruleSelector: string | null;
+}
+
+/**
+ * Custom properties the rules matching this element read through `var()`,
+ * each with the nearest place that defines it.
+ */
+export function readElementVariables(element: Element): ElementVariable[] {
+  // Note: only direct var() uses on the element; a variable reached through another variable is not listed.
+  const used = new Set<string>();
+  const definitions = new Map<string, Array<{ selector: string; value: string }>>();
+  const collect = (cssText: string) => {
+    for (const m of cssText.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]);
+  };
+
+  eachStyleRule((rule, wrap) => {
+    // Note: Tailwind's own variables (--tw-*, everything in its theme layer) are left out because Apply has no source rule to write them to; tokens a project adds through @theme are hidden with them.
+    const theme = wrap('').includes('@layer theme');
+    for (const prop of Array.from(rule.style)) {
+      if (!prop.startsWith('--') || prop.startsWith('--tw-') || theme) continue;
+      const list = definitions.get(prop) ?? [];
+      list.unshift({ selector: rule.selectorText, value: rule.style.getPropertyValue(prop).trim() });
+      definitions.set(prop, list);
+    }
+    if (matchesSelector(element, rule.selectorText)) collect(rule.style.cssText);
+  });
+  collect((element as HTMLElement).style.cssText);
+
+  const out: ElementVariable[] = [];
+  for (const name of used) {
+    for (let el: HTMLElement | null = element as HTMLElement; el; el = el.parentElement) {
+      const inline = el.style.getPropertyValue(name).trim();
+      if (inline) {
+        out.push({ name, value: inline, owner: el, ruleSelector: null });
+        break;
+      }
+      const owner = el;
+      const rule = (definitions.get(name) ?? []).find((d) => matchesSelector(owner, d.selector));
+      if (rule) {
+        out.push({ name, value: rule.value, owner, ruleSelector: rule.selector });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+export interface RootVariant {
+  attr: string;
+  values: string[];
+  current: string | null;
+}
+
+/**
+ * Switches on the root element (theme, density, design variant) that the
+ * stylesheets branch on, with every value a rule mentions: `data-*`
+ * attributes, and a theme class under `attr: 'class'`.
+ */
+export function readRootVariants(): RootVariant[] {
+  const root = document.documentElement;
+  const found = new Map<string, Set<string>>();
+  const classes = new Set<string>();
+  eachStyleRule((rule) => {
+    // Note: class themes are found by the `.dark` / `.light` convention or an explicit `html.name`; any other class switch on the root is missed.
+    for (const m of rule.selectorText.matchAll(
+      /(?:^|[\s,(>+~])\.(dark|light)(?![\w\\-])|(?:html|:root)\.([a-zA-Z_][\w-]*)/g
+    )) {
+      classes.add(m[1] ?? m[2]);
+    }
+    for (const selector of rule.selectorText.split(',')) {
+      const first = selector.trim().split(/[\s>+~]/)[0];
+      const onRoot = /^(html|:root)/.test(first);
+      for (const m of first.matchAll(/\[(data-[\w-]+)[\^$*~|]?=["']?([^"'\]]+)["']?\]/g)) {
+        if (!onRoot && !(first.startsWith('[') && root.hasAttribute(m[1]))) continue;
+        const values = found.get(m[1]) ?? new Set<string>();
+        values.add(m[2]);
+        found.set(m[1], values);
+      }
+    }
+  });
+  const variants = Array.from(found, ([attr, values]) => ({
+    attr,
+    values: Array.from(values).sort(),
+    current: root.getAttribute(attr),
+  }));
+  if (classes.size > 0) {
+    const values = Array.from(classes).sort();
+    variants.push({
+      attr: 'class',
+      values,
+      current: values.find((v) => root.classList.contains(v)) ?? null,
+    });
+  }
+  return variants;
+}
+
+/** Put the root element in `value` of a variant, or in none of its values for null. */
+export function setRootVariant(variant: RootVariant, value: string | null): void {
+  const root = document.documentElement;
+  if (variant.attr === 'class') {
+    root.classList.remove(...variant.values);
+    if (value) root.classList.add(value);
+  } else if (value === null) {
+    root.removeAttribute(variant.attr);
+  } else {
+    root.setAttribute(variant.attr, value);
+  }
+}
+
+/** The stylesheet selector an edit belongs to when it should only hold under a root variant. */
+export function variantRuleSelector(
+  elementSelector: string,
+  state: ElementState,
+  variant: { attr: string; value: string }
+): string | null {
+  const className = elementSelector.match(/\.([a-zA-Z_][\w-]*)/g)?.at(-1);
+  if (!className) return null;
+  const root =
+    variant.attr === 'class' ? `html.${variant.value}` : `html[${variant.attr}="${variant.value}"]`;
+  return `${root} ${className}${state === 'normal' ? '' : `:${state}`}`;
 }

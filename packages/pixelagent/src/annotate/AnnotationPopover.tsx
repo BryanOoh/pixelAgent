@@ -6,6 +6,7 @@ import {
 } from '@pixelagent/shared';
 import { GlassButton, GlassPanel } from '../glass';
 import { useElementRect } from '../hooks/useElementRect';
+import { INTERACT_KEY_LABEL } from '../hooks/useInteractKey';
 import { computeAnnotationPopoverPosition } from './popoverPosition';
 import { ElementLabel } from '../ui/ElementLabel';
 
@@ -117,7 +118,9 @@ export function AnnotationPopover({
           />
         </label>
 
-        <p className="pa-popover-hint">⌘↵ Add · ⇧⌘↵ Add &amp; next · Esc Cancel</p>
+        <p className="pa-popover-hint">
+          ⌘↵ Add · ⇧⌘↵ Add &amp; next · Esc Cancel · Hold {INTERACT_KEY_LABEL} to click the page
+        </p>
 
         <div className="pa-popover-actions">
           <GlassButton variant="ghost" onClick={onCancel}>

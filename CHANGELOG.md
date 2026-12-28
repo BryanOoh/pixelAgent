@@ -2,6 +2,136 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.32] - 2026-12-27
+
+### Added
+
+**On the page, in Edit mode**
+
+- **Drag padding, margin and gap.** They show as bands on the selected element.
+  A drag snaps to the page's spacing tokens; Alt mirrors the opposite side,
+  Cmd/Ctrl moves by 1px, Shift by 8px. Arrow keys step a focused band, and
+  Enter or a double-click takes a typed value. Pointing at a band names it and
+  shows its value (`padding-top 24 · --space-xl · drag`).
+- **Resize handles.** A drag writes the property the layout already uses:
+  `flex-basis`, `max-width`, `min-height`, or `width` / `height`. Shared widths
+  snap to twelve columns of the container, drawn while dragging; other sizes
+  snap to 4px. Shift keeps the aspect ratio, Alt moves by 1px.
+- **Resize a grid item** by its corner, in whole tracks (`span N`). Only that
+  item changes, whatever the scope.
+- **Set a picture's focal point** by dragging it inside its frame, for
+  `object-fit: cover` and `background-size: cover`.
+- **Move a page section** among its siblings with a grip, buttons or
+  Alt+Up / Alt+Down, in handoff mode.
+- **Hold `\` to see the original.** Pending style, text, variable and order
+  changes come off the page while the key is held and return on release. The
+  Changes list has a button that does the same.
+- **Hold Alt (Option on macOS) to click the page** while annotating or editing,
+  to open a menu or tab and pick what is inside it.
+
+**In the Edit panel**
+
+- **Motion section.** Duration, delay and easing for each CSS transition and
+  animation, a curve editor, one speed for the whole element, and Replay.
+- **Variables section.** The custom properties the element reads, editable
+  where they are defined.
+- **Match design.** Paste a layer's CSS from a design tool, see what differs and
+  apply the rows you keep, using the page's tokens where values match. An image
+  can be laid over the element to compare. Nothing pasted leaves the page.
+- **Targeting** can hold a hover, focus or active state, switch variants on the
+  root element (a theme, for example), and limit an edit to one `@media` width.
+
+**Check mode**
+
+- **Stress** lengthens the page's text by 40% or to double and lists what
+  overflows because of it.
+- **Lint** lists colours and lengths close to one of the page's tokens, and
+  elements that differ from their siblings. A token finding can be fixed in
+  place and goes out with the next Apply.
+
+**Apply, handoff and setup**
+
+- **Apply checks its result.** The page's computed styles are compared with what
+  was asked, and the status says when something did not match. Pasting a handoff
+  in Edit mode with nothing selected runs the same check.
+- `apply_handoff` applies reorders to the source by moving the JSX blocks. It
+  refuses, and leaves the file as it was, for `.map()` lists, items from another
+  file and lines shared with other code.
+- New MCP tool `handoff_pr_body`: a pull request description built from a
+  handoff and the results of applying it.
+- `npx pixelagent setup` ends with the install steps left for the project's
+  framework, so an agent can finish the install from one prompt.
+- `npx pixelagent setup` registers the server for Codex in `.codex/config.toml`
+  and adds a pointer to the skill prompt in `AGENTS.md`. Both are appended once;
+  existing content is kept.
+- `npx pixelagent setup` registers the server for Gemini CLI in
+  `.gemini/settings.json` and adds the skill prompt pointer to `GEMINI.md`.
+  Other settings in that file are kept.
+
+### Changed
+
+- **The toolbar keeps its mode tabs.** Annotate, Edit and Check stay visible
+  while a mode is on, the current one is marked, and clicking another switches
+  straight to it. Before, the tabs gave way to a mode badge and changing mode
+  meant Close first.
+- The toolbar is a row of separate glass pieces: the drag handle, the tabs, the
+  actions for the current mode, and Settings or Close. It stays centred as the
+  actions come and go.
+- Edit's Apply and Reset are also on the toolbar once something is pending.
+  Clicking another tab with unapplied changes keeps Edit open and says "Apply
+  or Reset to open …" above the toolbar; doing either goes on to that tab.
+  Handoff mode switches freely, since Copy handoff leaves changes pending.
+- While idle, the Annotate tab shows how many annotations the session holds.
+- **Settings menu.** It opens from the Settings button, above the toolbar, and
+  below it when the toolbar sits near the top of the window. Glass is a new
+  Auto / Frosted / Dim control for pages where the automatic choice reads
+  badly; it lasts until the page reloads. When Apply has nowhere to write and
+  only copies to the clipboard, the menu says so.
+- The Edit rail is split into target, properties and actions. A section with
+  nothing to show for the element is dimmed and says "(empty)"; Content is now
+  dimmed instead of hidden, so every digit from 1 to 8 opens a section.
+- Pin, root variants and Write to sit under Advanced in Targeting.
+- The selection is a 1px line 2px clear of the element, so the element's own
+  border, ring or shadow stays visible.
+- Edits follow the `@media` or `@container` rule that sets the value. One Apply
+  can therefore send more than one payload for an element; payloads have new
+  optional `media` and `container` fields.
+- Tailwind: spans, sizes, timing, focal points and row / column gaps are written
+  as utilities, replacing the existing one.
+- Scroll areas in the overlay use one thin scrollbar.
+- The brand mark on the toolbar moves on hover.
+
+### Removed
+
+- The host theme toggle in the settings menu. It set the theme attribute on
+  `<html>`; on a page with one theme nothing changed except that the toolbar
+  took the page for a light one. `onHostThemeChange` is still accepted and is
+  never called.
+
+### Fixed
+
+- Undo also takes back the pending change. It restored the page but left the
+  change in the count, so Apply sent a value that had been undone.
+- Apply and Reset revert every edited element, not only the selected one.
+- Long values in the Changes list are shown in full on up to two lines. A text
+  change read "See you… / See your…".
+- The source plugin no longer stamps three.js objects. In React Three Fiber the
+  attribute could stop a mesh from rendering.
+- Tailwind: editing a colour no longer removes utilities such as `bg-cover`,
+  `text-center` or `border-dashed`.
+- The settings menu no longer opens over the toolbar and past the bottom of the
+  window.
+- `npx pixelagent setup` writes the Claude Code server entry to `.mcp.json` in
+  the project root. It wrote `.claude/mcp.json`, which Claude Code does not
+  read, so the server never showed up. An old `.claude/mcp.json` is left alone
+  and can be deleted.
+
+### Known limits
+
+- The toolbar's separate glass pieces and the on-page handles have not been
+  checked in Safari itself, or on a touch device.
+- The spacing hint needs a pointer that hovers, so touch devices do not show it.
+
 ## [0.1.31] - 2026-12-26
 
 ### Added

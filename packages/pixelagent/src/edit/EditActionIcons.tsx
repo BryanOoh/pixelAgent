@@ -6,6 +6,10 @@ export function IconUndo(props: IconProps) {
   return <StrokeIcon {...props} d="M6 9.33 2.67 6 6 2.67M2.67 6h7a3.67 3.67 0 0 1 0 7.33H7.33" />;
 }
 
+export function IconMotion(props: IconProps) {
+  return <StrokeIcon {...props} d="M2 13c5 0 4-10 12-10M2 13h2.5M11.5 3H14" />;
+}
+
 export function IconReset(props: IconProps) {
   return (
     <StrokeIcon
@@ -63,6 +67,26 @@ export function IconFill(props: IconProps) {
 
 export function IconBorder(props: IconProps) {
   return <StrokeIcon {...props} d="M2.75 2.75h10.5v10.5H2.75z" dash="2.6 2.1" />;
+}
+
+export function IconVariables(props: IconProps) {
+  return <StrokeIcon {...props} d="M5 2.75c-1.6 1.4-2.25 3.2-2.25 5.25S3.4 11.85 5 13.25M11 2.75c1.6 1.4 2.25 3.2 2.25 5.25s-.65 3.85-2.25 5.25M6 6l4 4M10 6l-4 4" />;
+}
+
+export function IconSpill(props: IconProps) {
+  return <StrokeIcon {...props} d="M9.5 3.75H2.75v8.5H9.5M5.5 8h8M11.5 6l2 2-2 2" />;
+}
+
+export function IconClipped(props: IconProps) {
+  return <StrokeIcon {...props} d="M2.75 3.75h10.5v8.5H2.75zM5 8h3.25M10.25 8h.01M11.75 8h.01" />;
+}
+
+export function IconPageScroll(props: IconProps) {
+  return <StrokeIcon {...props} d="M2.5 8h11M4.5 6l-2 2 2 2M11.5 6l2 2-2 2" />;
+}
+
+export function IconNote(props: IconProps) {
+  return <StrokeIcon {...props} d="M2.75 3.25h10.5v7.5H7.5l-2.75 2.5v-2.5h-2zM8 5.25v3.5M6.25 7h3.5" />;
 }
 
 export function IconApply(props: IconProps) {
