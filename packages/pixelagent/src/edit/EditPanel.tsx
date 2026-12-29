@@ -198,6 +198,7 @@ export function EditPanel({
     pendingChanges,
     pendingByElement,
     totalPendingCount: stylePendingCount,
+    restores,
     clearAllPending,
     canUndo,
     canReset,
@@ -1301,6 +1302,8 @@ export function EditPanel({
                           : null
                       }
                       onVariableChange={updateVariable}
+                      pendingByElement={pendingByElement}
+                      restores={restores}
                       pinLabel={
                         pinned
                           ? `${pinned.state} on ${getElementDisplayLabel(pinned.element) || pinned.element.tagName.toLowerCase()}`

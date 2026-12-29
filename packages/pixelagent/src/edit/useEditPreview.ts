@@ -205,6 +205,7 @@ export function useEditPreview(
   const [versions, setVersions] = useState<Version[]>([{ id: 1 }]);
   const [activeVersion, setActiveVersion] = useState(1);
   const [versionSwitch, setVersionSwitch] = useState(0);
+  const [restores, setRestores] = useState(0);
   const seenVersionSwitchRef = useRef(0);
   const removedRef = useRef<{ version: Version; index: number } | null>(null);
   const [removedVersion, setRemovedVersion] = useState<number | null>(null);
@@ -697,6 +698,7 @@ export function useEditPreview(
     for (const snap of frame.text) restoreTextSnapshot(snap);
     frame.revert?.();
     if (frame.pending) setPendingByElement(frame.pending);
+    setRestores((n) => n + 1);
     setCanUndo(undoStackRef.current.length > 0);
 
     if (selectedElement) {
@@ -803,6 +805,7 @@ export function useEditPreview(
     setPendingByElement(stash.pending);
     setActiveVersion(id);
     setVersionSwitch((n) => n + 1);
+    setRestores((n) => n + 1);
   };
 
   /** Freezes the changes so far as the current version and carries on in a copy of it. */
@@ -867,6 +870,7 @@ export function useEditPreview(
     undoStackRef.current = [];
     setCanUndo(false);
     setPendingByElement(new Map());
+    setRestores((n) => n + 1);
     if (selectedElement) {
       setValues(getRelevantComputedStyles(selectedElement));
       const textInfo = getEditableTextInfo(selectedElement);
@@ -880,6 +884,7 @@ export function useEditPreview(
     undoStackRef.current = [];
     setCanUndo(false);
     setPendingByElement(new Map());
+    setRestores((n) => n + 1);
     dropVersions();
     if (selectedElement) {
       setValues(getRelevantComputedStyles(selectedElement));
@@ -896,11 +901,18 @@ export function useEditPreview(
 
   const canReset =
     currentPending.length > 0 ||
-    [...pendingByElement].some(
-      ([element, states]) =>
-        initialInlineRef.current.some((snapshot) => snapshot.element === element) &&
-        [...states.values()].some((list) => list.length > 0)
-    );
+    [...pendingByElement].some(([element, states]) => {
+      const changes = [...states.values()].flat();
+      return (
+        (changes.length > 0 &&
+          initialInlineRef.current.some((snapshot) => snapshot.element === element)) ||
+        variableInlineRef.current.some(
+          (snapshot) =>
+            snapshot.element === element &&
+            changes.some((change) => change.property in snapshot.properties)
+        )
+      );
+    });
 
   const clearAllPending = useCallback(
     (keep: PendingByElement = new Map()) => {
@@ -917,6 +929,8 @@ export function useEditPreview(
     pendingChanges: currentPending,
     pendingByElement,
     totalPendingCount,
+    /** Goes up when Undo, Reset or a version switch puts earlier values back on the page. */
+    restores,
     clearAllPending,
     canUndo,
     canReset,

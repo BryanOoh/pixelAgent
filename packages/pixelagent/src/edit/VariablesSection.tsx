@@ -1,18 +1,48 @@
-import { useState } from 'react';
-import { readElementVariables, type ElementVariable } from '@pixelagent/shared';
+import { useLayoutEffect, useState } from 'react';
+import {
+  readElementVariables,
+  type ElementState,
+  type ElementVariable,
+  type StyleChange,
+} from '@pixelagent/shared';
 import { EditSection } from './EditSection';
 import { parseLength } from './propertyControls';
 import { useScrub } from './useScrub';
 
 const FINE_UNITS = new Set(['', 'em', 'rem', 's']);
 
+type PendingByElement = Map<Element, Map<ElementState, StyleChange[]>>;
+
+/** A pending edit sits inline on the owner, which hides the rule it goes to; the edit still knows it. */
+function readVariables(element: Element, pending: PendingByElement): ElementVariable[] {
+  return readElementVariables(element).map((variable) => {
+    const edit = pending
+      .get(variable.owner)
+      ?.get('normal')
+      ?.find((change) => change.property === variable.name);
+    return edit ? { ...variable, ruleSelector: edit.ruleSelector ?? null } : variable;
+  });
+}
+
 interface VariablesSectionProps {
   selectedElement: Element;
+  pendingByElement: PendingByElement;
+  /** Goes up when earlier values are put back on the page; the fields are read again then. */
+  restores: number;
   onChange: (variable: ElementVariable, value: string) => void;
 }
 
-export function VariablesSection({ selectedElement, onChange }: VariablesSectionProps) {
-  const [variables, setVariables] = useState(() => readElementVariables(selectedElement));
+export function VariablesSection({
+  selectedElement,
+  pendingByElement,
+  restores,
+  onChange,
+}: VariablesSectionProps) {
+  const [variables, setVariables] = useState<ElementVariable[]>([]);
+  useLayoutEffect(() => {
+    setVariables(readVariables(selectedElement, pendingByElement));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedElement, restores]);
 
   const change = (variable: ElementVariable, value: string) => {
     onChange(variable, value);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type {
   ElementState,
   ElementVariable,
@@ -90,6 +90,9 @@ export interface EditPropertiesPanelProps {
   /** Why Width and Height cannot be edited here; they are read-only while set. */
   sizeHint?: string | null;
   onVariableChange: (variable: ElementVariable, value: string) => void;
+  pendingByElement: Map<Element, Map<ElementState, StyleChange[]>>;
+  /** Goes up when Undo, Reset or a version switch puts earlier values back on the page. */
+  restores: number;
   /** Label of the pinned state, e.g. "hover on a.link"; null when nothing is pinned. */
   pinLabel: string | null;
   onTogglePin: () => void;
@@ -123,6 +126,8 @@ export function EditPropertiesPanel({
   stateHint,
   sizeHint,
   onVariableChange,
+  pendingByElement,
+  restores,
   pinLabel,
   onTogglePin,
   pin,
@@ -139,6 +144,15 @@ export function EditPropertiesPanel({
   const [tokenVariables, setTokenVariables] = useState(
     () => new Map(readRootVariables(colorPresets.map((p) => p.varName)).map((v) => [v.name, v]))
   );
+  useLayoutEffect(() => {
+    if (restores === 0) return;
+    const page = getComputedStyle(document.documentElement);
+    setColorPresets((prev) =>
+      prev.map((p) => ({ ...p, value: page.getPropertyValue(p.varName).trim() }))
+    );
+  }, [restores]);
+  // A token made here has no value once Undo has taken it off the page.
+  const shownPresets = colorPresets.filter((p) => p.value);
   const editToken = (preset: ColorPreset, value: string) => {
     const variable = tokenVariables.get(preset.varName);
     if (!variable) return;
@@ -462,7 +476,7 @@ export function EditPropertiesPanel({
               labelAction={
                 <ColorTokenPopover
                   title="Text color"
-                  presets={colorPresets}
+                  presets={shownPresets}
                   value={values.color ?? ''}
                   onApply={(v) => onPropertyChange('color', v)}
                   editable={tokenVariables}
@@ -540,7 +554,7 @@ export function EditPropertiesPanel({
             labelAction={
               <ColorTokenPopover
                 title="Fill color"
-                presets={colorPresets}
+                presets={shownPresets}
                 value={values['background-color'] ?? ''}
                 onApply={(v) => onPropertyChange('background-color', v)}
                 editable={tokenVariables}
@@ -587,7 +601,7 @@ export function EditPropertiesPanel({
             labelAction={
               <ColorTokenPopover
                 title="Border color"
-                presets={colorPresets}
+                presets={shownPresets}
                 value={values['border-color'] ?? ''}
                 onApply={(v) => onPropertyChange('border-color', v)}
                 editable={tokenVariables}
@@ -620,7 +634,12 @@ export function EditPropertiesPanel({
       ) : null}
 
       {activeSection === 'variables' ? (
-        <VariablesSection selectedElement={selectedElement} onChange={onVariableChange} />
+        <VariablesSection
+          selectedElement={selectedElement}
+          pendingByElement={pendingByElement}
+          restores={restores}
+          onChange={onVariableChange}
+        />
       ) : null}
     </div>
   );

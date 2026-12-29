@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.39] - 2026-12-28
+
+### Fixed
+
+- Undo, Reset and switching versions bring back the value in the Variables
+  fields and in the colour token list too, not only on the page.
+- An edited variable is no longer marked as one Apply cannot write after
+  leaving the Variables section and coming back.
+- Reset is available when the only change is a variable or a colour token.
+
 ## [0.1.38] - 2026-12-28
 
 ### Fixed

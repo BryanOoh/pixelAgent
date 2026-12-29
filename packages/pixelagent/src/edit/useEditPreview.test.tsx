@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderPanel, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ElementState, TargetScope } from '@pixelagent/shared';
 import { useEditPreview } from './useEditPreview';
+import { VariablesSection } from './VariablesSection';
 
 type Props = { el: Element | null; scope: TargetScope; state: ElementState };
 
@@ -25,6 +26,7 @@ if (!Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')) {
 }
 
 afterEach(() => {
+  cleanup();
   document.body.innerHTML = '';
   document.head.innerHTML = '';
 });
@@ -506,5 +508,53 @@ describe('useEditPreview — versions', () => {
     act(() => result.current.removeVersion(3));
     expect(result.current.versions).toHaveLength(1);
     expect(el.style.fontSize).toBe('40px');
+  });
+});
+
+describe('useEditPreview — variables', () => {
+  function Panel({ el }: { el: Element }) {
+    const edit = useEditPreview(el, 'this-instance', 'normal');
+    return (
+      <>
+        <VariablesSection
+          selectedElement={el}
+          pendingByElement={edit.pendingByElement}
+          restores={edit.restores}
+          onChange={edit.updateVariable}
+        />
+        <button onClick={edit.undo}>Undo</button>
+        <button onClick={edit.reset} disabled={!edit.canReset}>
+          Reset
+        </button>
+      </>
+    );
+  }
+
+  it('the field follows Undo and Reset, and still says Apply can write it', () => {
+    const style = document.createElement('style');
+    style.textContent = '.theme { --space: 24px; } .card { padding: var(--space); }';
+    document.head.append(style);
+    const card = document.createElement('div');
+    card.className = 'card';
+    const theme = document.createElement('div');
+    theme.className = 'theme';
+    theme.append(card);
+    document.body.append(theme);
+
+    const view = renderPanel(<Panel el={card} />);
+    const field = view.getByLabelText('--space') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '30px' } });
+    fireEvent.change(field, { target: { value: '37px' } });
+
+    fireEvent.click(view.getByText('Undo'));
+    expect(field.value).toBe('30px');
+    expect(view.queryByText(/Apply cannot write it/)).toBeNull();
+
+    fireEvent.click(view.getByText('Undo'));
+    expect(field.value).toBe('24px');
+
+    fireEvent.change(field, { target: { value: '40px' } });
+    fireEvent.click(view.getByText('Reset'));
+    expect(field.value).toBe('24px');
   });
 });
