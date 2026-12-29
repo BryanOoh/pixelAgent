@@ -1,21 +1,17 @@
 # PixelAgent
 
-> I got tired of describing pixels to my AI agent.
+[![npm](https://img.shields.io/npm/v/pixelagent)](https://www.npmjs.com/package/pixelagent)
+[![license](https://img.shields.io/npm/l/pixelagent)](./LICENSE)
 
-**🎬 Live demo + video → [bryangarage.dev/pixelagent](https://bryangarage.dev/pixelagent)**
+Point at your running React app, change what you see, and your AI agent gets the exact diff.
 
-The live DOM layer for vibe coders. Point at running code — not a screenshot. Your AI agent writes the exact diff.
+PixelAgent is a toolbar you mount in development. You click any element on the real page, without registering controls for it first, then leave a note or change its type, spacing, colour and motion by hand, and it turns that into a precise instruction (selector, source file and line, old value, new value) for Claude Code, Codex, Cursor or Gemini CLI. It's one React component. There's no browser extension and no PixelAgent backend; the only server is the optional MCP one, and it runs on your machine.
 
-## Status
+![Edit mode on a running page: a paragraph is selected, the Typography section is open, and two changes wait on the Apply button](docs/readme/edit.webp)
 
-`0.1.22` beta on npm — `npm install` gets the current release (see below). See [CHANGELOG.md](./CHANGELOG.md).
-
-- **Annotate** (click → note → copy) — primary path, works day one.
-- **Edit + Apply** — secondary beta surface. Source resolution works on React 18 (via fiber) and React 19 (via the new dev-only Vite plugin).
+[Live demo and video](https://bryangarage.dev/pixelagent) · [Install](#install) · [What you can do](#what-you-can-do) · [How Apply works](#how-apply-works) · [What it supports](#what-it-supports) · [Changelog](./CHANGELOG.md)
 
 ## Install
-
-### With your agent
 
 Open your project in Claude Code, Codex, Cursor or Gemini CLI and paste this:
 
@@ -23,7 +19,7 @@ Open your project in Claude Code, Codex, Cursor or Gemini CLI and paste this:
 Install PixelAgent in this project: run `npx pixelagent setup` and do every step it prints.
 ```
 
-Setup registers the MCP server for all four agents, then prints the steps left for your framework (Vite or Next.js): install the packages, mount `<PixelAgent />` in development only, and on Vite add the two dev-server plugins. The agent does them and runs your build.
+Setup registers the MCP server for those four agents, then prints the steps left for your framework. The agent does them and runs your build.
 
 ### By hand
 
@@ -31,29 +27,22 @@ Setup registers the MCP server for all four agents, then prints the steps left f
 npm install pixelagent
 ```
 
-That's all you need — annotate works immediately, and `npx pixelagent setup` wires
-up MCP auto-apply (the server runs via `npx`, no extra install). Add
-`@pixelagent/mcp` only for the React 19 source plugin below.
-
-In your app:
-
 ```tsx
 import { PixelAgent } from 'pixelagent';
 
-export default function Layout({ children }) {
+export default function App() {
   return (
     <>
-      {children}
+      <YourApp />
       {process.env.NODE_ENV !== 'production' && <PixelAgent />}
     </>
   );
 }
 ```
 
-### React 19 — opt into source resolution
+Start your dev server and the toolbar is at the bottom of the page. That much is enough to annotate, edit, and copy changes to your agent.
 
-React 19 removed fiber `_debugSource`. To recover exact-file Apply payloads, install
-the MCP package and add its dev-only Vite plugin:
+On Vite, two dev-server plugins let Apply write to your source files and tell PixelAgent which file and line each element comes from. React 19 needs the source plugin for that, because it no longer carries the debug info React 18 did.
 
 ```bash
 npm install -D @pixelagent/mcp
@@ -63,124 +52,116 @@ npm install -D @pixelagent/mcp
 // vite.config.ts
 import { pixelagentSourcePlugin } from '@pixelagent/mcp/source-plugin';
 import { pixelagentVitePlugin } from '@pixelagent/mcp/vite-plugin';
-import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [
-    pixelagentSourcePlugin({ projectRoot: __dirname }), // must run before react()
-    react(),
-    pixelagentVitePlugin({ projectRoot: __dirname }),
-  ],
+  plugins: [pixelagentSourcePlugin(), react(), pixelagentVitePlugin()],
 });
 ```
 
-Production builds are not transformed unless you pass `build: true` (see [Preview handoff](#preview-handoff)).
+`pixelagentSourcePlugin` has to come before `react()`. Both plugins run in the dev server only.
 
-## Two modes
+## What you can do
 
-### Annotate in 30 seconds
+### Annotate
 
-1. Click **Annotate** on the floating toolbar.
-2. Click any page element → type a **Note** → **Add**.
-3. Session opens on the right; click toolbar **Copy** or session **Copy all** (same markdown).
-4. Paste into your agent chat.
+Click **Annotate**, click an element, type a note, **Add**. Copy the session and paste it into your agent's chat. Each note carries the element's selector and source location, so the agent doesn't have to guess which heading you meant.
 
-No verbosity or viewport toggles — context is included automatically.
+![An annotation popover on a paragraph, with the element's text quoted above the note field](docs/readme/annotate.webp)
 
-### Edit + Apply
+### Edit on the page
 
-1. Click **Edit** on the toolbar → click an element.
-2. Tweak font / spacing / color in the side panel — changes preview live on the DOM.
-3. Click **Apply** → payload is sent to MCP (auto-patches the source) or copied to clipboard (paste into your agent).
+Click **Edit**, then an element. The page itself becomes the editor:
 
-### Preview handoff
+- Padding, margin and gap show as bands you drag; they snap to the page's spacing tokens.
+- Resize handles write whichever property the layout already uses: `flex-basis`, `max-width`, `min-height`, or plain `width` and `height`.
+- A grid item resizes by whole tracks, and a cropped picture's focal point moves when you drag the picture.
+- Hold `\` to see the page without your changes.
 
-For reviewers who do not have the repo: a designer or PM opens a preview deployment, edits styles on the page, and sends the developer one handoff with the exact before and after values.
+The panel next to it has the fields: Typography, Layout, Fill, Border, Variables (the custom properties the element reads), and Targeting, which can hold a hover, focus or active state on screen while you style it. **Match design** takes a layer's CSS pasted from a design tool and lists what differs from the element.
 
-Host setup, on preview builds only:
+The button beside Color lists the page's colour tokens by name. Pick one and Apply writes `var(--token)` instead of a hex value. You can also change a token's own value there, which moves every element that uses it, or save the current colour as a new token.
 
-```ts
-// vite.config.ts
-const preview = process.env.VERCEL_ENV === 'preview'; // or your host's equivalent
+`+` on the toolbar freezes what you have so far as a version and carries on in a copy, so you can flip between attempts on the live page before applying one.
 
-pixelagentSourcePlugin({
-  projectRoot: __dirname,
-  build: preview,
-  commit: process.env.VERCEL_GIT_COMMIT_SHA,
-}),
-```
+### Motion
 
-```tsx
-// PixelAgentDev renders nothing in a production build, so render PixelAgent directly.
-{isPreview && <PixelAgent handoff />}
-```
+Duration, delay and easing for every CSS transition and animation on the element, with a curve editor, a one-number spring, and a replay at 25% or 5% speed for watching what a 120ms transition really does.
 
-1. The reviewer clicks **Edit**, changes any number of elements, then clicks **Copy handoff**. The edits stay on the page.
-2. They paste the handoff wherever the team already talks (issue, PR comment, chat).
-3. The developer gives it to their agent. The agent compares the handoff's commit with the checkout, then calls the `apply_handoff` MCP tool. It checks every target line first, and edits to one source file are all-or-nothing: if one fails, the file is restored. Stylesheet rule edits (CSS Modules, global CSS) are reported one by one.
+![The Motion section open on a button, showing duration, delay and an ease-out curve](docs/readme/motion.webp)
 
-In handoff mode the reviewer can also reorder siblings: click an item in a flex or grid row (carousel photos, cards, list items), or anything inside it, then drag any item in that row, or the handle on the outline. Escape during a drag puts the item back, and Undo steps back through earlier drags even after another item was selected. Hovering the handle outlines the element that will move. The page previews the new order with CSS `order` only; the handoff records it under `reorders` as an intent.
-Items a component draws itself (canvas, WebGL) have no element to drag, so the component opts in: it puts the item names on its root element as `data-pa-items='["a","b"]'` in source order, answers `pixelagent:hit` by setting `event.detail.index` to the drawn position under `detail.x`/`detail.y` (viewport pixels) and leaving it unset where there is no item, and redraws on `pixelagent:reorder` with `event.detail.order` (source indexes in the order to show). It may also answer `pixelagent:rects` by setting `event.detail.rects` to one `{left, top, width, height}` per drawn position (viewport pixels, `null` when out of view), plus `points: [[x, y], …]` around the item when its shape is not that box, as for a tilted or curved panel; PixelAgent then outlines every item, marks the one that was clicked, and while it is dragged shows a copy of its pixels under the pointer (taken from the component's `<canvas>`). A component with items out of view, such as a carousel, may also answer `pixelagent:scroll` by moving its items `event.detail.dx` pixels (positive brings in what is past the right edge); it is sent every frame while a dragged item is held at the left or right edge. The reviewer selects the component and drags the items on it directly; a drag that starts where there is no item goes to the component as usual, so a carousel still turns. PixelAgent asks for `pixelagent:rects` on every frame while the component is selected, so a component that moves on its own can hold still for the reviewer by skipping its automatic motion for a moment (250ms works) after each request. `packages/demo/src/CanvasStrip.tsx` is a working example.
-`apply_handoff` does not apply reorders. The developer's agent finds where the order is defined, reorders the JSX or the array in the repository, or reports where to change it when the order comes from a CMS or an API.
+### 3D objects
 
-#### From handoff to pull request
+In a react-three-fiber canvas, Edit selects an object in the scene. Drag it to turn it, drag a corner to scale it, or type position, rotation and scale; Apply writes the axes you changed as JSX props.
 
-PixelAgent itself never commits, pushes or opens a pull request, and the reviewer never opens one. When the developer asks for a PR, their agent uses its own git tools and follows the skill prompt that `npx pixelagent setup` writes:
+![Three floppy disks in a 3D scene. The middle one is selected and has been turned, and the panel shows its position, rotation and scale](docs/readme/3d.webp)
 
-- One branch, one commit, holding only what `apply_handoff` changed and the reorders the agent made from the handoff.
-- The PR body comes from the `handoff_pr_body` MCP tool. It is built from the handoff and the apply results: how many edits applied, each applied edit by source file with its before and after values, the stylesheet when the change was written there, and any warning the patcher raised, each edit that was not applied with its error, each reorder with its old and new order and whether the agent says it made it in this PR, and the reviewer's notes. The tool reads and writes no files.
-- The agent shows the developer the diff and the body and waits for a go-ahead before it pushes.
-- No PR when nothing changed: every edit failed and no reorder was made.
+### Check
 
-#### Project rules
+**Lint** lists colours and lengths that sit close to one of the page's tokens without using it, with a Fix button on each. **Stress** makes the page's text 40% longer, or double, and lists what overflows.
 
-Before applying a payload or a handoff, the agent is told to read `DESIGN.md` at the project root and then `.pixelagent/rules.md`, if they exist. Write them as plain instructions ("always use our spacing tokens"); there is no format. If a rule conflicts with a value in the handoff, the agent is told to stop and ask the developer instead of changing the value.
+![Check mode listing values that are close to a design token, each with a Fix button](docs/readme/lint.webp)
 
-Limits:
+## How Apply works
 
-- Vite only. There is no Next.js source plugin yet.
-- `build: true` ships relative source paths in the bundle. Anyone who can open the preview can read them.
-- A handoff copied in Annotate mode carries notes only. Pending edits live in the Edit panel; copy from there to include both.
-- Without `commit`, the agent is told to stop and ask before patching.
-- A handoff is text from someone else. `apply_handoff` rejects style values that could write code and files that are not `.tsx`/`.jsx`, but a text edit replaces matching text anywhere in the file. Read the diff before you commit.
-- A line that opens two elements (`<li><a>`) can only be edited through its first element; edits to the second are refused.
+Edits are previews on the live DOM until you apply them. The count on the Apply button opens the list of pending changes, each with its old and new value.
 
-## Quick start (from source)
+![The Changes list showing font-size 18px to 22px and font-weight 400 to 500, above an Apply 2 changes button](docs/readme/changes.webp)
+
+What Apply does next depends on the setup:
+
+| Setup | Apply |
+|---|---|
+| Vite with the two plugins | Writes the change to your source file, then compares the page's computed styles with what you asked for and tells you if they differ. |
+| Anything else | Copies the changes to the clipboard. Paste them into your agent; the MCP server from `npx pixelagent setup` gives it tools to patch the right line. |
+
+Either way the change is a small patch to the declared properties, never a regenerated file. PixelAgent writes Tailwind utilities, CSS Modules rules, global stylesheet rules, inline styles, and JSX props for 3D objects, depending on how the element is styled. When it can't write something, the status says how many it applied and how many it copied for your agent (`Applied 1. Copied 1 for your agent`), and a panel gives the reason for each.
+
+A global stylesheet rule has to be in `src/app.css`, `src/index.css`, `src/styles.css`, `app/globals.css` or somewhere under `packages/` for Apply to find it. A rule in any other file ends up in that panel, ready to copy.
+
+The dev-server endpoint that writes files accepts requests only from your own computer and from a page that dev server served.
+
+## Preview handoff
+
+For a reviewer who doesn't have the repository. A designer or PM opens a preview deployment mounted with `<PixelAgent handoff />`, edits the page, and clicks **Copy handoff**. The developer gives that text to their agent, which applies it with the `apply_handoff` MCP tool and can build a pull request description from it. In this mode reviewers can also drag items in a flex or grid row to reorder them.
+
+Setup, limits and the pull request flow are in [docs/preview-handoff.md](docs/preview-handoff.md).
+
+## Project rules
+
+Before applying anything, the agent is told to read `DESIGN.md` at the project root and `.pixelagent/rules.md`, if they exist. Write plain instructions there ("always use our spacing tokens"). If a rule conflicts with a value you applied, the agent is told to stop and ask.
+
+## What it supports
+
+- React 17 or later. On React 19, file and line come from the Vite source plugin.
+- Vite gets everything. In Next.js the toolbar, Annotate and Edit work, but there's no Next.js source plugin yet, so elements show no file and line and Apply copies to the clipboard. Up to 0.1.34, a fresh Next.js app also logs a hydration mismatch in the dev console; the toolbar still works.
+- Tailwind, CSS Modules, global CSS and inline styles.
+- The toolbar and the on-page handles haven't been checked in Safari itself or on a touch device.
+
+## Packages
+
+| Package | What it is |
+|---|---|
+| [`pixelagent`](https://www.npmjs.com/package/pixelagent) | The React component |
+| [`@pixelagent/mcp`](https://www.npmjs.com/package/@pixelagent/mcp) | Local MCP server and the two Vite plugins |
+| [`@pixelagent/cli`](https://www.npmjs.com/package/@pixelagent/cli) | `npx pixelagent setup` |
+| [`@pixelagent/shared`](https://www.npmjs.com/package/@pixelagent/shared) | Types and DOM utilities the others share |
+
+## Develop
 
 ```bash
 git clone https://github.com/BryanOoh/pixelAgent.git && cd pixelAgent
 npm install
 npm run build
-npm run dev              # demo at http://localhost:5173
-npm test                 # 80 tests
-npx pixelagent setup     # configure MCP for Claude Code / Cursor / Codex / Gemini CLI
+npm run dev    # demo at http://localhost:5173
+npm test
 ```
 
-## Project structure
+[CONTRIBUTING.md](./CONTRIBUTING.md) has the conventions, [CHANGELOG.md](./CHANGELOG.md) has every release, and [SECURITY.md](./SECURITY.md) says what runs where.
 
-```
-pixelAgent/
-└── packages/
-    ├── shared/            # @pixelagent/shared — types & DOM utilities
-    ├── pixelagent/        # React component
-    ├── mcp/               # @pixelagent/mcp server (+ vite-plugin, source-plugin)
-    ├── cli/               # npx pixelagent setup
-    └── demo/              # Vite dev fixture
-```
-
-## Packages
-
-| Package | Description |
-|---------|-------------|
-| [`pixelagent`](https://www.npmjs.com/package/pixelagent) | React component — floating toolbar, annotate + edit panel |
-| [`@pixelagent/mcp`](https://www.npmjs.com/package/@pixelagent/mcp) | Local MCP server + dev-only Vite plugins (apply, source) |
-| [`@pixelagent/cli`](https://www.npmjs.com/package/@pixelagent/cli) | `npx pixelagent setup` — configure MCP for Claude Code / Cursor / Codex / Gemini CLI |
-| [`@pixelagent/shared`](https://www.npmjs.com/package/@pixelagent/shared) | Types and DOM utilities |
-
-## Feedback
-
-This is `0.1.x` beta — feedback shapes `0.2`. Please open an [issue](https://github.com/BryanOoh/pixelAgent/issues) for bugs, ideas, or framework support requests.
+PixelAgent is a `0.1.x` beta. Bugs, ideas and framework requests go in [issues](https://github.com/BryanOoh/pixelAgent/issues).
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE).
+
+Made by [Bryan Oh](https://bryangarage.dev).

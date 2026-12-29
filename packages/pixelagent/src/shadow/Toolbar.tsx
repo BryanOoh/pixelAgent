@@ -464,7 +464,6 @@ export function Toolbar({
     </div>
   );
 
-  if (typeof document === 'undefined') return toolbar;
   return createPortal(
     <div
       className="pa-root pa-root--toolbar-portal"

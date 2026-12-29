@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { PixelAgent } from './PixelAgent';
 
 afterEach(cleanup);
@@ -75,4 +77,29 @@ it('switches mode straight from the toolbar, without closing first', () => {
   expect(getByRole('note').textContent).toContain('Apply only copies to the clipboard');
   fireEvent.click(getByRole('button', { name: before === 'dim' ? /^Frosted glass/ : /^Dim glass/ }));
   expect(chrome()).toBe(before === 'dim' ? 'frost' : 'dim');
+});
+
+it('renders nothing on the server and hydrates without a mismatch', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  container.innerHTML = renderToString(<PixelAgent />);
+  expect(container.innerHTML).toBe('');
+
+  const onRecoverableError = vi.fn();
+  const root = await act(async () => hydrateRoot(container, <PixelAgent />, { onRecoverableError }));
+  expect(onRecoverableError).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-pixelagent-toolbar-portal]')).not.toBeNull();
+
+  act(() => root.unmount());
+  container.remove();
+});
+
+it('adds its stylesheet when it mounts, not when the module is imported', () => {
+  document.getElementById('pixelagent-base-styles')?.remove();
+  vi.resetModules();
+  return import('./PixelAgent').then(({ PixelAgent: Fresh }) => {
+    expect(document.getElementById('pixelagent-base-styles')).toBeNull();
+    render(<Fresh />);
+    expect(document.getElementById('pixelagent-base-styles')).not.toBeNull();
+  });
 });

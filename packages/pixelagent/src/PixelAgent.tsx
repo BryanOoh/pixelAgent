@@ -50,22 +50,19 @@ import pixelagentBaseCss from './styles/pixelagent.css?inline';
 const BASE_STYLE_ELEMENT_ID = 'pixelagent-base-styles';
 
 /**
- * Inject the toolbar's base stylesheet once, on import. Shipped inline in the
- * JS bundle so consumers don't need a separate `import 'pixelagent/style.css'`.
- * The UI portals into the light DOM (`document.body`), so a global <style> in
- * the head is what reaches it. Idempotent across HMR / multiple mounts; no-op
- * during SSR.
+ * Inject the toolbar's base stylesheet once, when the overlay first mounts.
+ * Shipped inline in the JS bundle so consumers don't need a separate
+ * `import 'pixelagent/style.css'`. The UI portals into the light DOM
+ * (`document.body`), so a global <style> in the head is what reaches it.
+ * Idempotent across HMR / multiple mounts.
  */
 function ensureBaseStyles(): void {
-  if (typeof document === 'undefined') return;
   if (document.getElementById(BASE_STYLE_ELEMENT_ID)) return;
   const tag = document.createElement('style');
   tag.id = BASE_STYLE_ELEMENT_ID;
   tag.textContent = pixelagentBaseCss;
   document.head.appendChild(tag);
 }
-
-ensureBaseStyles();
 
 export type PixelAgentMode = 'annotate' | 'edit' | 'check' | 'idle';
 
@@ -199,14 +196,23 @@ function normalizeAreaRect(drag: AreaDragState) {
   return { x, y, width, height };
 }
 
-export function PixelAgent({
+export function PixelAgent(props: PixelAgentProps = {}) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    ensureBaseStyles();
+    setMounted(true);
+  }, []);
+  return mounted ? <PixelAgentOverlay {...props} /> : null;
+}
+
+function PixelAgentOverlay({
   ui,
   hostTheme,
   applyEndpoint,
   onApply,
   runtimeStateStyles,
   handoff,
-}: PixelAgentProps = {}) {
+}: PixelAgentProps) {
   const pixelAgentUi = usePixelAgentUi({ ui, hostTheme });
   const [autoEndpoint, setAutoEndpoint] = useState<string | null>(null);
 

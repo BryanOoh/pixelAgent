@@ -1,6 +1,6 @@
 {
   "name": "pixelagent",
-  "version": "0.1.34",
+  "version": "0.1.35",
   "description": "Live DOM layer for vibe coders — annotate and edit running React apps",
   "license": "MIT",
   "repository": {
@@ -18,7 +18,14 @@
     "design-tools",
     "annotation",
     "devtools",
-    "shadow-dom"
+    "shadow-dom",
+    "visual-editing",
+    "ai-agents",
+    "claude-code",
+    "cursor",
+    "codex",
+    "mcp",
+    "tailwind"
   ],
   "type": "module",
   "bin": {
@@ -37,7 +44,7 @@
     "dist",
     "bin"
   ],
-  "sideEffects": true,
+  "sideEffects": false,
   "scripts": {
     "prepublishOnly": "npm run build",
     "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly",
@@ -50,7 +57,7 @@
     "react-dom": ">=17.0.0"
   },
   "dependencies": {
-    "@pixelagent/shared": "0.1.34",
+    "@pixelagent/shared": "0.1.35",
     "modern-screenshot": "^4.7.0"
   },
   "devDependencies": {

@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.35] - 2026-12-28
+
+### Changed
+
+- The README is rewritten, and each package has its own, so npm shows one.
+
+### Fixed
+
+- Next.js no longer logs "Hydration failed" on a page with PixelAgent. The
+  overlay renders nothing on the server and mounts after hydration.
+- A production build that guards `<PixelAgent />` behind a development check no
+  longer ships it. Before, the package stayed in the bundle and added its
+  stylesheet to the production page; in a fresh Vite app that was 74 kB of
+  JavaScript.
+
 ## [0.1.34] - 2026-12-28
 
 ### Added
