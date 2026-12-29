@@ -2,12 +2,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const domToCanvas = vi.fn();
-vi.mock('modern-screenshot', () => ({ domToCanvas: (...args: unknown[]) => domToCanvas(...args) }));
+const createContext = vi.fn(async (_node: Node, options: object) => ({ ...options }));
+vi.mock('modern-screenshot', () => ({
+  createContext: (node: Node, options: object) => createContext(node, options),
+  domToCanvas: (...args: unknown[]) => domToCanvas(...args),
+}));
 
 import {
   captureBehind,
   expireCaptureCache,
   invalidateCaptureCache,
+  scrolledPastCapture,
   snapshotCropOrigin,
 } from './captureBehind';
 
@@ -116,6 +121,45 @@ describe('captureBehind under an invalidation storm', () => {
     clock.mockRestore();
   });
 
+  it('reaches one screen below the fold and is taken again past that', async () => {
+    domToCanvas.mockResolvedValue(document.createElement('canvas'));
+    const at = (top: number, height: number) => {
+      const el = document.createElement('div');
+      el.getBoundingClientRect = () => new DOMRect(0, top - window.scrollY, 100, height);
+      return el;
+    };
+    const host = at(0, 9000);
+    const surface = document.createElement('div');
+    surface.getBoundingClientRect = () => new DOMRect(0, 0, 100, window.innerHeight);
+    const screen = window.innerHeight;
+    const scrollTo = (y: number) => vi.stubGlobal('scrollY', y);
+
+    await captureBehind({ surface, host, scale: 1 });
+    const { height, filter } = domToCanvas.mock.calls[0][0] as {
+      height: number;
+      filter: (node: Node) => boolean;
+    };
+    expect(height).toBe(screen * 2);
+    expect(filter(at(screen * 2 - 1, 10))).toBe(true);
+    expect(filter(at(screen * 2, 10))).toBe(false);
+
+    scrollTo(screen);
+    expect(scrolledPastCapture(surface, host)).toBe(false);
+    scrollTo(screen + 1);
+    expect(scrolledPastCapture(surface, host)).toBe(true);
+    await captureBehind({ surface, host, scale: 1 });
+    expect(domToCanvas).toHaveBeenCalledTimes(2);
+    expect(scrolledPastCapture(surface, host)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('does not wait for the images of the page, but gives those it copies time to load', async () => {
+    domToCanvas.mockResolvedValue(document.createElement('canvas'));
+    await captureBehind({ surface: document.createElement('div'), scale: 1 });
+    expect(createContext).toHaveBeenLastCalledWith(document.body, expect.objectContaining({ timeout: 1 }));
+    expect(domToCanvas.mock.calls[0][0]).toMatchObject({ timeout: 30_000 });
+  });
+
   // The snapshot is cached per host and shared by every surface, so it must
   // leave all of them out. Excluding only the caller refracted the flyout's
   // own text back into it when the rail took the snapshot.
@@ -128,7 +172,7 @@ describe('captureBehind under an invalidation storm', () => {
 
     await captureBehind({ surface: caller, scale: 1 });
 
-    const { filter } = domToCanvas.mock.calls[0][1] as { filter: (node: Node) => boolean };
+    const { filter } = domToCanvas.mock.calls[0][0] as { filter: (node: Node) => boolean };
     expect(filter(other)).toBe(false);
     expect(filter(document.createElement('p'))).toBe(true);
   });

@@ -29,6 +29,9 @@ interface GlassSurfaceProps {
 
 let filterCounter = 0;
 
+/** How long the page and the surface stay still before a new snapshot is taken. */
+const REST_MS = 300;
+
 // Each channel is displaced on its own (red furthest, blue least), masked to
 // that channel, then screen-blended back — disjoint channels make screen an add.
 const DISPERSION_CHANNELS = [
@@ -73,6 +76,7 @@ export function GlassSurface({
   const fallbackModsRef = useRef<{
     captureBehind: typeof import('./captureBehind').captureBehind;
     expireCaptureCache: typeof import('./captureBehind').expireCaptureCache;
+    scrolledPastCapture: typeof import('./captureBehind').scrolledPastCapture;
     renderDisplaced: typeof import('./glassDisplacementWebGL').renderDisplaced;
   } | null>(null);
   const filterId = useMemo(() => `pa-lg-${++filterCounter}`, []);
@@ -173,31 +177,46 @@ export function GlassSurface({
         mods = {
           captureBehind: capturer.captureBehind,
           expireCaptureCache: capturer.expireCaptureCache,
+          scrolledPastCapture: capturer.scrolledPastCapture,
           renderDisplaced: renderer.renderDisplaced,
         };
         fallbackModsRef.current = mods;
       }
-      // Renders are mostly the panel's own doing (a section opened, the page
-      // scrolled), so they re-crop the snapshot the surfaces share. Taking it
-      // again on each one blocks a long page for over a second in Safari. Inside
-      // a drag even an old snapshot is kept, to stay at 60 fps.
-      if (!isDraggingRef.current) {
-        mods.expireCaptureCache();
+      const { captureBehind, expireCaptureCache, scrolledPastCapture, renderDisplaced } = mods;
+      const draw = async () => {
+        const cap = await captureBehind({ surface });
+        if (cancelled || !cap) return;
+        await renderDisplaced({
+          background: cap.canvas,
+          displacementMap: map,
+          width: cap.width,
+          height: cap.height,
+          canvas,
+        });
+        if (cancelled) return;
+        // First successful frame — fade the canvas in over the backdrop blur
+        // so the user never sees an empty/dark rectangle while the pipeline
+        // catches up. CSS handles the transition.
+        canvas.setAttribute('data-pa-ready', '1');
+      };
+      // A later tick cancels this run, so what follows a rest happens once
+      // scrolling, resizing or dragging has stopped.
+      const rest = () => new Promise((resolve) => setTimeout(resolve, REST_MS));
+
+      // Past the end of the snapshot the plain backdrop blur shows until the
+      // page rests and a new one is taken.
+      if (scrolledPastCapture(surface)) {
+        canvas.removeAttribute('data-pa-ready');
+        await rest();
+        if (cancelled) return;
       }
-      const cap = await mods.captureBehind({ surface });
-      if (cancelled || !cap) return;
-      await mods.renderDisplaced({
-        background: cap.canvas,
-        displacementMap: map,
-        width: cap.width,
-        height: cap.height,
-        canvas,
-      });
-      if (cancelled) return;
-      // First successful frame — fade the canvas in over the backdrop blur
-      // so the user never sees an empty/dark rectangle while the pipeline
-      // catches up. CSS handles the transition.
-      canvas.setAttribute('data-pa-ready', '1');
+      // Renders are mostly the panel's own doing (a section opened, the page
+      // scrolled), so they re-crop the snapshot the surfaces share. An old one
+      // is replaced afterwards, never in the middle of a movement.
+      await draw();
+      await rest();
+      if (cancelled || isDraggingRef.current) return;
+      if (expireCaptureCache()) await draw();
     })().catch(() => {
       // Capture or shader failure → keep the blur-only look (still better than
       // a flash of empty canvas). Swallowed quietly to avoid noisy consoles on
@@ -211,9 +230,8 @@ export function GlassSurface({
 
   // Re-render the refraction whenever the page content underneath might have
   // shifted. Scroll just changes the crop region (the cached host snapshot
-  // stays valid), drag moves the surface (same), so both trigger a tick. The
-  // captureBehind cache absorbs the cost — only the first call ever runs
-  // modern-screenshot; subsequent calls re-crop the cached canvas in ~1 ms.
+  // stays valid as far as it reaches), drag moves the surface (same), so both
+  // trigger a tick, which re-crops the cached canvas in ~1 ms.
   // Window resize + theme switch invalidate the cache (page content actually
   // changed), wired below.
   useEffect(() => {

@@ -14,14 +14,14 @@
  * other surface re-crops it (and into itself on the next re-capture).
  *
  * For drag parity with Chromium's live `backdrop-filter: url(#…)` chain,
- * the full host snapshot is cached per host element. Drag frames re-crop
+ * the host snapshot (down to twice the depth of the fold) is cached per host element. Drag frames re-crop
  * the cached canvas to the surface's current rect (~1 ms) instead of
  * running modern-screenshot again (~100–500 ms), so refraction tracks
  * the panel position at 60 fps. Callers invalidate the cache when the whole
  * page changes (window resize, theme toggle) and let it expire otherwise.
  */
 
-import { domToCanvas } from 'modern-screenshot';
+import { copyToCanvas } from './copyToCanvas';
 
 export interface CaptureBehindInputs {
   /** The glass surface element — the snapshot is cropped to its rect. */
@@ -43,6 +43,8 @@ export interface CaptureResult {
 interface CachedSnapshot {
   full: HTMLCanvasElement;
   scale: number;
+  /** How far down the document it reaches, in CSS pixels. */
+  bottom: number;
   /** `performance.now()` after which {@link expireCaptureCache} drops it. */
   staleAt: number;
 }
@@ -94,22 +96,39 @@ export function invalidateCaptureCache(host: HTMLElement = document.body): void 
 }
 
 /**
- * Drop the cached host snapshot if it is old for what it cost to take. Call
- * before a render that nothing on the page asked for (the panel resized, the
- * page scrolled), so small changes to the page are picked up in time.
+ * Drop the cached host snapshot if it is old for what it cost to take, so that
+ * small changes to the page are picked up in time. Returns whether a new one is
+ * due, also when another surface dropped it a moment before.
  */
-export function expireCaptureCache(host: HTMLElement = document.body): void {
+export function expireCaptureCache(host: HTMLElement = document.body): boolean {
   const cached = fullSnapshotByHost.get(host);
-  if (cached && performance.now() > cached.staleAt) fullSnapshotByHost.delete(host);
+  if (cached && performance.now() <= cached.staleAt) return false;
+  fullSnapshotByHost.delete(host);
+  return true;
 }
 
-async function captureFullHost(
+/** How far down the document a surface needs the snapshot to reach; what is below the fold is not seen. */
+function neededBottom(surface: HTMLElement): number {
+  return window.scrollY + Math.min(surface.getBoundingClientRect().bottom, window.innerHeight);
+}
+
+/**
+ * Whether the page was scrolled past what the cached snapshot holds, so that
+ * the next {@link captureBehind} has to take a new one.
+ */
+export function scrolledPastCapture(surface: HTMLElement, host: HTMLElement = document.body): boolean {
+  const cached = fullSnapshotByHost.get(host);
+  return cached !== undefined && cached.bottom < neededBottom(surface);
+}
+
+async function captureHost(
   host: HTMLElement,
-  scale: number
+  scale: number,
+  needed: number
 ): Promise<HTMLCanvasElement | null> {
   for (;;) {
     const cached = fullSnapshotByHost.get(host);
-    if (cached && cached.scale === scale) return cached.full;
+    if (cached && cached.scale === scale && cached.bottom >= needed) return cached.full;
     const inflight = pendingByHost.get(host);
     if (!inflight) break;
     // Re-check after it settles: reuse it if nothing invalidated it meanwhile,
@@ -119,23 +138,30 @@ async function captureFullHost(
 
   const generation = generationByHost.get(host) ?? 0;
   const startedAt = performance.now();
+  // Twice as far down as what shows: one screen more at the top of the page, and
+  // only a few snapshots in all on the way to the end of a long one.
+  const bottom = (window.scrollY + window.innerHeight) * 2;
+  const box = host.getBoundingClientRect();
+  const height = Math.min(box.height, bottom - (box.top + window.scrollY));
   const run = (async () => {
     try {
-      const canvas = await domToCanvas(host, {
+      const canvas = await copyToCanvas(host, {
         scale,
         backgroundColor: null,
-        // In Safari and Firefox the library redraws the finished page once per
-        // image and background on it, 100 ms apart, to catch images that were
-        // not decoded in time. A page with a hundred of them never got its
-        // glass and stayed slow all along; one draw already has the images.
-        features: { fixSvgXmlDecode: false },
+        height,
+        style: { height: `${box.height}px` },
+        // Note: what starts below the snapshot is left out of the copy, which
+        // is most of the cost on a long page; what is above has to stay, since it
+        // holds the rest in place, so far down a page the snapshot costs more.
         filter: (node) =>
-          !(node instanceof Element && node.classList.contains('pa-glass-surface')),
+          !(node instanceof Element) ||
+          (!node.classList.contains('pa-glass-surface') &&
+            node.getBoundingClientRect().top + window.scrollY < bottom),
       });
       if ((generationByHost.get(host) ?? 0) === generation) {
         const now = performance.now();
         const staleAt = now + (now - startedAt) * LIFETIME_PER_COST;
-        fullSnapshotByHost.set(host, { full: canvas, scale, staleAt });
+        fullSnapshotByHost.set(host, { full: canvas, scale, bottom, staleAt });
       }
       return canvas;
     } catch {
@@ -150,7 +176,7 @@ async function captureFullHost(
 
 /**
  * Capture the page region behind the given glass surface and return a canvas
- * cropped to the surface's bounding rect (in CSS pixels). The full host
+ * cropped to the surface's bounding rect (in CSS pixels). The host
  * snapshot is cached — subsequent calls re-crop the cache, so calling this
  * once per drag frame is cheap (cropping is ~1 ms). See
  * {@link invalidateCaptureCache} and {@link expireCaptureCache} for when it is
@@ -164,7 +190,7 @@ export async function captureBehind(
 ): Promise<CaptureResult | null> {
   const { surface, host = document.body, scale = window.devicePixelRatio || 1 } = inputs;
 
-  const full = await captureFullHost(host, scale);
+  const full = await captureHost(host, scale, neededBottom(surface));
   if (!full) return null;
 
   const rect = surface.getBoundingClientRect();

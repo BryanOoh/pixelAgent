@@ -118,10 +118,10 @@ export async function drawThumb(
     MAX_CANVAS / box.width,
     MAX_CANVAS / box.height
   );
-  const { domToCanvas } = await import('modern-screenshot');
+  const { copyToCanvas } = await import('../glass/copyToCanvas');
   // Note: what starts below both frames is left out of the copy, which took the demo's whole
   // page from about 800ms to 40ms; a layout that sizes its top from what is below would shift.
-  const picture = await domToCanvas(subject, {
+  const picture = await copyToCanvas(subject, {
     scale,
     style: { margin: '0' },
     filter: (node) =>

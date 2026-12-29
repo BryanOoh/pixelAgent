@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.38] - 2026-12-28
+
+### Fixed
+
+- Safari and Firefox: the glass comes in sooner after a page loads, with less
+  stutter. The snapshot behind it covers the page down to twice the depth of
+  the fold instead of all of it, and is taken again only once scrolling stops.
+- Safari and Firefox: the glass appears on pages with lazy images further down.
+  Before, the snapshot waited up to 30 seconds for them.
+- A version's picture no longer waits for such images either, in any browser.
+- Safari and Firefox: the picture of a version with many images takes a
+  fraction of a second instead of about two.
+
 ## [0.1.37] - 2026-12-28
 
 ### Fixed
