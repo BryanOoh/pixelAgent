@@ -72,7 +72,7 @@ export function GlassSurface({
   // compounds visibly at 60 fps).
   const fallbackModsRef = useRef<{
     captureBehind: typeof import('./captureBehind').captureBehind;
-    invalidateCaptureCache: typeof import('./captureBehind').invalidateCaptureCache;
+    expireCaptureCache: typeof import('./captureBehind').expireCaptureCache;
     renderDisplaced: typeof import('./glassDisplacementWebGL').renderDisplaced;
   } | null>(null);
   const filterId = useMemo(() => `pa-lg-${++filterCounter}`, []);
@@ -139,7 +139,6 @@ export function GlassSurface({
         if (canvas.width !== w) canvas.width = w;
         if (canvas.height !== h) canvas.height = h;
       }
-      // A surface resize invalidates the captured background too.
       setRefractionTick((t) => t + 1);
     });
     observer.observe(el);
@@ -173,17 +172,17 @@ export function GlassSurface({
         if (cancelled) return;
         mods = {
           captureBehind: capturer.captureBehind,
-          invalidateCaptureCache: capturer.invalidateCaptureCache,
+          expireCaptureCache: capturer.expireCaptureCache,
           renderDisplaced: renderer.renderDisplaced,
         };
         fallbackModsRef.current = mods;
       }
-      // Outside a drag, treat each render as authoritative — invalidate the
-      // cache so host-page changes (newly-mounted overlays, selection
-      // highlights, etc.) are picked up in the next snapshot. Inside a drag
-      // we keep the cache to stay at 60 fps; the next non-drag tick refreshes.
+      // Renders are mostly the panel's own doing (a section opened, the page
+      // scrolled), so they re-crop the snapshot the surfaces share. Taking it
+      // again on each one blocks a long page for over a second in Safari. Inside
+      // a drag even an old snapshot is kept, to stay at 60 fps.
       if (!isDraggingRef.current) {
-        mods.invalidateCaptureCache();
+        mods.expireCaptureCache();
       }
       const cap = await mods.captureBehind({ surface });
       if (cancelled || !cap) return;
@@ -264,8 +263,7 @@ export function GlassSurface({
       if (dragging) {
         dragging = false;
         isDraggingRef.current = false;
-        // Final tick so the canvas lands on the exact drop position AND
-        // re-captures with whatever DOM changed during the drag.
+        // Final tick so the canvas lands on the exact drop position.
         scheduleTick();
       }
       origin = null;

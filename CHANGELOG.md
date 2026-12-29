@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.37] - 2026-12-28
+
+### Fixed
+
+- Safari and Firefox: the glass appears on pages with many images and
+  backgrounds. Before, the page snapshot behind it was redrawn once per image,
+  so on such a page the glass never came and the panel stayed slow.
+- Safari and Firefox: opening a section or scrolling reuses that snapshot
+  instead of taking the whole page again.
+- One drag is one undo step. Before, Undo after dragging a value went back a
+  single step of the drag.
+
 ## [0.1.36] - 2026-12-28
 
 ### Fixed

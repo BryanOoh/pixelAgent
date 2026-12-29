@@ -17,8 +17,8 @@
  * the full host snapshot is cached per host element. Drag frames re-crop
  * the cached canvas to the surface's current rect (~1 ms) instead of
  * running modern-screenshot again (~100–500 ms), so refraction tracks
- * the panel position at 60 fps. Callers invalidate the cache when the
- * underlying page changes — scroll, resize, theme toggle.
+ * the panel position at 60 fps. Callers invalidate the cache when the whole
+ * page changes (window resize, theme toggle) and let it expire otherwise.
  */
 
 import { domToCanvas } from 'modern-screenshot';
@@ -43,7 +43,16 @@ export interface CaptureResult {
 interface CachedSnapshot {
   full: HTMLCanvasElement;
   scale: number;
+  /** `performance.now()` after which {@link expireCaptureCache} drops it. */
+  staleAt: number;
 }
+
+/**
+ * How many times its own cost a snapshot is kept for. A long page takes over
+ * a second to snapshot, so a fixed age could block it over and over; this keeps
+ * the snapshots to about a twentieth of the time whatever the page.
+ */
+const LIFETIME_PER_COST = 20;
 
 /**
  * Map a surface's viewport rect to the source crop origin (in device pixels)
@@ -75,13 +84,23 @@ const pendingByHost = new WeakMap<HTMLElement, Promise<HTMLCanvasElement | null>
 const generationByHost = new WeakMap<HTMLElement, number>();
 
 /**
- * Drop the cached host snapshot. Call when the underlying page may have
- * changed visually (scroll, resize, theme switch) so the next captureBehind
- * runs a fresh modern-screenshot pass instead of re-cropping stale pixels.
+ * Drop the cached host snapshot. Call when the whole page has changed visually
+ * (window resize, theme switch) so the next captureBehind runs a fresh
+ * modern-screenshot pass instead of re-cropping stale pixels.
  */
 export function invalidateCaptureCache(host: HTMLElement = document.body): void {
   fullSnapshotByHost.delete(host);
   generationByHost.set(host, (generationByHost.get(host) ?? 0) + 1);
+}
+
+/**
+ * Drop the cached host snapshot if it is old for what it cost to take. Call
+ * before a render that nothing on the page asked for (the panel resized, the
+ * page scrolled), so small changes to the page are picked up in time.
+ */
+export function expireCaptureCache(host: HTMLElement = document.body): void {
+  const cached = fullSnapshotByHost.get(host);
+  if (cached && performance.now() > cached.staleAt) fullSnapshotByHost.delete(host);
 }
 
 async function captureFullHost(
@@ -99,16 +118,24 @@ async function captureFullHost(
   }
 
   const generation = generationByHost.get(host) ?? 0;
+  const startedAt = performance.now();
   const run = (async () => {
     try {
       const canvas = await domToCanvas(host, {
         scale,
         backgroundColor: null,
+        // In Safari and Firefox the library redraws the finished page once per
+        // image and background on it, 100 ms apart, to catch images that were
+        // not decoded in time. A page with a hundred of them never got its
+        // glass and stayed slow all along; one draw already has the images.
+        features: { fixSvgXmlDecode: false },
         filter: (node) =>
           !(node instanceof Element && node.classList.contains('pa-glass-surface')),
       });
-      if (generationByHost.get(host) === generation) {
-        fullSnapshotByHost.set(host, { full: canvas, scale });
+      if ((generationByHost.get(host) ?? 0) === generation) {
+        const now = performance.now();
+        const staleAt = now + (now - startedAt) * LIFETIME_PER_COST;
+        fullSnapshotByHost.set(host, { full: canvas, scale, staleAt });
       }
       return canvas;
     } catch {
@@ -125,8 +152,9 @@ async function captureFullHost(
  * Capture the page region behind the given glass surface and return a canvas
  * cropped to the surface's bounding rect (in CSS pixels). The full host
  * snapshot is cached — subsequent calls re-crop the cache, so calling this
- * once per drag frame is cheap (cropping is ~1 ms). Invalidate the cache
- * with {@link invalidateCaptureCache} when the page itself changes.
+ * once per drag frame is cheap (cropping is ~1 ms). See
+ * {@link invalidateCaptureCache} and {@link expireCaptureCache} for when it is
+ * taken again.
  *
  * Returns `null` if the capture fails (cross-origin canvas taint, missing
  * stylesheet, etc.); the caller should fall back to a blur-only look.

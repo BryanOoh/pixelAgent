@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const domToCanvas = vi.fn();
 vi.mock('modern-screenshot', () => ({ domToCanvas: (...args: unknown[]) => domToCanvas(...args) }));
 
-import { captureBehind, invalidateCaptureCache, snapshotCropOrigin } from './captureBehind';
+import {
+  captureBehind,
+  expireCaptureCache,
+  invalidateCaptureCache,
+  snapshotCropOrigin,
+} from './captureBehind';
 
 // The WebGL refraction snapshot (modern-screenshot of document.body) is
 // document-origin, while getBoundingClientRect() is viewport-relative. These
@@ -85,6 +90,30 @@ describe('captureBehind under an invalidation storm', () => {
     invalidateCaptureCache();
     await captureBehind({ surface, scale: 1 });
     expect(domToCanvas).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a snapshot for twenty times as long as it took', async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    domToCanvas.mockImplementation(async () => {
+      now += 1000;
+      return document.createElement('canvas');
+    });
+    const surface = document.createElement('div');
+    // A host nothing has invalidated yet, as on a page that just loaded.
+    const host = document.createElement('main');
+    const render = async () => {
+      expireCaptureCache(host);
+      await captureBehind({ surface, host, scale: 1 });
+    };
+    await render();
+    now += 19_000;
+    await render();
+    expect(domToCanvas).toHaveBeenCalledTimes(1);
+    now += 2_000;
+    await render();
+    expect(domToCanvas).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
   });
 
   // The snapshot is cached per host and shared by every surface, so it must

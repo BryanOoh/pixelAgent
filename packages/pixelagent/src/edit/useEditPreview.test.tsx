@@ -200,6 +200,29 @@ describe('useEditPreview — undo', () => {
   });
 });
 
+describe('useEditPreview — undo of a drag', () => {
+  it('takes a whole drag back in one step, and the edit before it in the next', () => {
+    const el = document.createElement('p');
+    document.body.append(el);
+    const { result } = render({ el, scope: 'this-instance', state: 'normal' });
+
+    act(() => result.current.updateProperty('font-size', '18px'));
+    window.dispatchEvent(new Event('pointerdown'));
+    for (const size of ['19px', '20px', '21px']) {
+      act(() => result.current.updateProperty('font-size', size));
+    }
+    window.dispatchEvent(new Event('pointerup'));
+    act(() => result.current.updateProperty('color', 'red'));
+
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('21px');
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('18px');
+    act(() => result.current.undo());
+    expect(el.style.fontSize).toBe('');
+  });
+});
+
 describe('useEditPreview — compare', () => {
   it('shows the original while peeking and puts every edit back after', () => {
     const el = document.createElement('p');

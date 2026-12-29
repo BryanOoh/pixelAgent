@@ -229,7 +229,30 @@ export function useEditPreview(
     };
   }, [textKind]);
 
+  // One press of the pointer is one undo step, however many changes the drag
+  // makes: only its first change adds a frame. A native select is left out: its
+  // menu can swallow the pointerup, which would leave the press open.
+  const pressRef = useRef<'none' | 'pressed' | 'recorded'>('none');
+  useEffect(() => {
+    const press = (event: PointerEvent) => {
+      if (!(event.target instanceof HTMLSelectElement)) pressRef.current = 'pressed';
+    };
+    const release = () => {
+      pressRef.current = 'none';
+    };
+    window.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, []);
+
   const pushUndo = useCallback((revert?: () => void) => {
+    if (pressRef.current === 'recorded') return;
+    if (pressRef.current === 'pressed') pressRef.current = 'recorded';
     undoStackRef.current.push({ ...captureFrame(), revert });
     if (undoStackRef.current.length > MAX_UNDO) {
       undoStackRef.current.shift();
@@ -669,6 +692,7 @@ export function useEditPreview(
   const undo = useCallback(() => {
     const frame = undoStackRef.current.pop();
     if (!frame) return;
+    if (pressRef.current === 'recorded') pressRef.current = 'pressed';
     restoreInlineStyles(frame.inline);
     for (const snap of frame.text) restoreTextSnapshot(snap);
     frame.revert?.();
