@@ -2227,6 +2227,34 @@
   transition: background 120ms ease;
 }
 
+.pa-text-styles-row-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pa-text-styles-row-group .pa-text-styles-row {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.pa-text-styles-back {
+  all: unset;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: -0.01em;
+}
+
+.pa-text-styles-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 4px 4px;
+}
+
 .pa-text-styles-row:hover {
   background: rgba(255, 255, 255, 0.06);
 }

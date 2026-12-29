@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ColorTokenPopover } from './ColorTokenPopover';
 import { PropertyField } from './PropertyField';
 
 function Harness({
@@ -28,6 +29,8 @@ function Harness({
     />
   );
 }
+
+afterEach(cleanup);
 
 describe('PropertyField', () => {
   it('keeps the same input while a bare number is typed and commits it as px', () => {
@@ -79,4 +82,60 @@ describe('PropertyField', () => {
 
     expect(seen).toEqual(['-0.1px', '-0.2px', '1.5px']);
   });
+});
+
+it('applies a picked colour token by its name, not its value', () => {
+  const onApply = vi.fn();
+  const { getByLabelText, getByRole } = render(
+    <ColorTokenPopover
+      presets={[{ id: 'color-ink', name: 'Ink', value: '#0a0a0a', varName: '--color-ink' }]}
+      value="rgb(255, 255, 255)"
+      onApply={onApply}
+    />
+  );
+  fireEvent.click(getByLabelText('Color tokens'));
+  fireEvent.click(getByRole('option', { name: /Ink/ }));
+  expect(onApply).toHaveBeenCalledWith('var(--color-ink)');
+});
+
+it('edits the value of a colour token that Apply can write, and offers no edit for the rest', () => {
+  const onEdit = vi.fn();
+  const ink = { id: 'color-ink', name: 'Ink', value: '#0a0a0a', varName: '--color-ink' };
+  const { getByLabelText, queryByLabelText } = render(
+    <ColorTokenPopover
+      presets={[ink, { id: 'color-brand', name: 'Brand', value: '#ff0000', varName: '--color-brand' }]}
+      value="rgb(255, 255, 255)"
+      onApply={vi.fn()}
+      editable={new Set(['--color-ink'])}
+      onEdit={onEdit}
+    />
+  );
+  fireEvent.click(getByLabelText('Color tokens'));
+  expect(queryByLabelText('Edit Brand')).toBeNull();
+  fireEvent.click(getByLabelText('Edit Ink'));
+  fireEvent.click(getByLabelText('--color-ink: #0A0A0A'));
+  fireEvent.change(getByLabelText('Hex'), { target: { value: '112233' } });
+  expect(onEdit).toHaveBeenCalledWith(ink, '#112233');
+});
+
+it('saves the current colour as a new token under a name no token has yet', () => {
+  const onCreate = vi.fn();
+  const onApply = vi.fn();
+  const { getByLabelText, getByRole } = render(
+    <ColorTokenPopover
+      presets={[{ id: 'color-ink', name: 'Ink', value: '#0a0a0a', varName: '--color-ink' }]}
+      value="rgb(194, 65, 12)"
+      onApply={onApply}
+      onCreate={onCreate}
+    />
+  );
+  fireEvent.click(getByLabelText('Color tokens'));
+  fireEvent.click(getByRole('button', { name: 'New token from #C2410C' }));
+  const save = getByRole('button', { name: 'Save token' }) as HTMLButtonElement;
+  fireEvent.change(getByLabelText('Token name'), { target: { value: '--color-ink' } });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(getByLabelText('Token name'), { target: { value: '--color-Brand Warm' } });
+  fireEvent.click(save);
+  expect(onCreate).toHaveBeenCalledWith('--color-brand-warm', '#c2410c');
+  expect(onApply).toHaveBeenCalledWith('var(--color-brand-warm)');
 });

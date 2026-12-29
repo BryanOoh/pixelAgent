@@ -35,7 +35,7 @@ export function parseCssColor(value: string): Rgb | null {
     };
   }
 
-  const rgb = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  const rgb = trimmed.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
   if (rgb) {
     return {
       r: clamp(parseInt(rgb[1], 10), 0, 255),
@@ -44,7 +44,40 @@ export function parseCssColor(value: string): Rgb | null {
     };
   }
 
+  const hsl = trimmed.match(/^hsla?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%/i);
+  if (hsl) {
+    const s = parseFloat(hsl[2]) / 100;
+    const l = parseFloat(hsl[3]) / 100;
+    const v = l + s * Math.min(l, 1 - l);
+    return hsvToRgb({ h: parseFloat(hsl[1]), s: v === 0 ? 0 : 200 * (1 - l / v), v: v * 100 });
+  }
+
+  const oklch = trimmed.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/i);
+  if (oklch) {
+    return oklchToRgb(
+      parseFloat(oklch[1]) / (oklch[2] ? 100 : 1),
+      parseFloat(oklch[3]),
+      parseFloat(oklch[4])
+    );
+  }
+
   return null;
+}
+
+// Note: out-of-gamut colours are clipped per channel, not gamut-mapped; chroma as a percentage and `none` are not read.
+function oklchToRgb(lightness: number, chroma: number, hue: number): Rgb {
+  const a = chroma * Math.cos((hue * Math.PI) / 180);
+  const b = chroma * Math.sin((hue * Math.PI) / 180);
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const gamma = (x: number) =>
+    Math.round(255 * clamp(x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055, 0, 1));
+  return {
+    r: gamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: gamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: gamma(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  };
 }
 
 export function rgbToHex(rgb: Rgb): string {

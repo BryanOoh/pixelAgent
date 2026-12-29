@@ -640,8 +640,9 @@ export function useEditPreview(
       if (stateMap.size === 0) next.delete(owner);
       else next.set(owner, stateMap);
       setPendingByElement(next);
+      if (selectedElement) setValues(getRelevantComputedStyles(selectedElement));
     },
-    [pushUndo, setPendingByElement]
+    [selectedElement, pushUndo, setPendingByElement]
   );
 
   const refreshValues = useCallback(() => {

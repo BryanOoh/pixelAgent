@@ -7,7 +7,7 @@ import type {
   TargetScope,
   TextEditKind,
 } from '@pixelagent/shared';
-import { getCssSelector, widthMedia } from '@pixelagent/shared';
+import { getCssSelector, readRootVariables, widthMedia } from '@pixelagent/shared';
 import type { EditSectionId } from './editSectionDefaults.js';
 import { ColorField } from './ColorField';
 import { EditSection } from './EditSection';
@@ -19,7 +19,7 @@ import { SpacingField } from './SpacingField';
 import { TextStylesPopover } from './TextStylesPopover';
 import { ColorTokenPopover } from './ColorTokenPopover';
 import { readTypographyPresets, type TypographyPreset } from './typographyPresets';
-import { readColorPresets, type ColorPreset } from './colorPresets';
+import { parseColorPresets, readColorPresets, type ColorPreset } from './colorPresets';
 import { MultiSegmentedControl, SegmentedControl } from './SegmentedControl';
 import {
   IconAlignCenter,
@@ -135,7 +135,26 @@ export function EditPropertiesPanel({
   // Type scale tokens are static per page — read the document's CSS custom
   // properties once when the panel mounts.
   const [typographyPresets] = useState<TypographyPreset[]>(() => readTypographyPresets());
-  const [colorPresets] = useState<ColorPreset[]>(() => readColorPresets());
+  const [colorPresets, setColorPresets] = useState<ColorPreset[]>(() => readColorPresets());
+  const [tokenVariables, setTokenVariables] = useState(
+    () => new Map(readRootVariables(colorPresets.map((p) => p.varName)).map((v) => [v.name, v]))
+  );
+  const editToken = (preset: ColorPreset, value: string) => {
+    const variable = tokenVariables.get(preset.varName);
+    if (!variable) return;
+    onVariableChange(variable, value);
+    setColorPresets((prev) => prev.map((p) => (p.id === preset.id ? { ...p, value } : p)));
+  };
+  // Note: a new token goes into the rule that defines the first writable colour token; a project that splits tokens over several rules or files may want a choice.
+  const tokenHome = tokenVariables.values().next().value;
+  const createToken = tokenHome
+    ? (name: string, value: string) => {
+        const variable = { ...tokenHome, name, value: '' };
+        onVariableChange(variable, value);
+        setTokenVariables((prev) => new Map(prev).set(name, variable));
+        setColorPresets((prev) => [...prev, ...parseColorPresets({ [name]: value })]);
+      }
+    : undefined;
 
   const applyTypographyPreset = (preset: TypographyPreset) => {
     const changes: Record<string, string> = { 'font-size': preset.fontSize };
@@ -446,6 +465,9 @@ export function EditPropertiesPanel({
                   presets={colorPresets}
                   value={values.color ?? ''}
                   onApply={(v) => onPropertyChange('color', v)}
+                  editable={tokenVariables}
+                  onEdit={editToken}
+                  onCreate={createToken}
                 />
               }
             />
@@ -521,6 +543,9 @@ export function EditPropertiesPanel({
                 presets={colorPresets}
                 value={values['background-color'] ?? ''}
                 onApply={(v) => onPropertyChange('background-color', v)}
+                editable={tokenVariables}
+                onEdit={editToken}
+                onCreate={createToken}
               />
             }
           />
@@ -565,6 +590,9 @@ export function EditPropertiesPanel({
                 presets={colorPresets}
                 value={values['border-color'] ?? ''}
                 onApply={(v) => onPropertyChange('border-color', v)}
+                editable={tokenVariables}
+                onEdit={editToken}
+                onCreate={createToken}
               />
             }
           />

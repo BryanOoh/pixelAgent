@@ -76,6 +76,7 @@ import { SpacingOverlay } from './SpacingOverlay';
 import { useReorder } from './useReorder';
 import { useResizeHandles } from './useResizeHandles';
 import { applyStatusTone } from './submitApply';
+import { drawThumb, type VersionThumb } from './versionThumb';
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -91,75 +92,6 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
 
 const FLYOUT_WIDTH = 272;
 const CHANGE_INLINE_MAX_CHARS = 16;
-
-const THUMB = { width: 440, height: 258 };
-
-interface Frame {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-/**
- * The part of the page a version's picture shows, in page coordinates. It frames what the
- * element holds, not its box (a heading's box runs the width of its column). A line of text is
- * framed by its height from where it starts, so the letters stay large enough to read in a slot
- * and a change of size shows; anything squarer is framed whole.
- */
-function thumbFrame(element: Element): Frame {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  const held = range.getBoundingClientRect();
-  const rect = held.width > 0 && held.height > 0 ? held : element.getBoundingClientRect();
-  const aspect = THUMB.width / THUMB.height;
-  const line = rect.width / rect.height > aspect * 1.5;
-  const height = line ? rect.height * 1.8 : Math.max(rect.height, rect.width / aspect) * 1.15;
-  const width = height * aspect;
-  return {
-    left: rect.left + window.scrollX - (line ? rect.height * 0.3 : (width - rect.width) / 2),
-    top: rect.top + window.scrollY + rect.height / 2 - height / 2,
-    width,
-    height,
-  };
-}
-
-/**
- * Draws the element alone into its frame. Note: no surroundings, because a picture of an
- * ancestor that covers the frame blocked the page for about a second in the demo; where nothing
- * behind the element has a plain colour, the backdrop is only light or dark to suit its text.
- */
-async function drawThumb(subject: HTMLElement, frames: WeakMap<Element, Frame>): Promise<string> {
-  const frame = frames.get(subject) ?? thumbFrame(subject);
-  frames.set(subject, frame);
-  const scale = THUMB.width / frame.width;
-  const box = subject.getBoundingClientRect();
-  const { domToCanvas } = await import('modern-screenshot');
-  const picture = await domToCanvas(subject, { scale, style: { margin: '0' } });
-  const canvas = document.createElement('canvas');
-  canvas.width = THUMB.width;
-  canvas.height = THUMB.height;
-  const context = canvas.getContext('2d')!;
-  const [red = 0, green = 0, blue = 0] = getComputedStyle(subject).color.match(/[\d.]+/g)?.map(Number) ?? [];
-  const lightText = 0.299 * red + 0.587 * green + 0.114 * blue > 140;
-  context.fillStyle = backdropColor(subject) ?? (lightText ? '#17171b' : '#f4f4f5');
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(
-    picture,
-    (box.left + window.scrollX - frame.left) * scale,
-    (box.top + window.scrollY - frame.top) * scale
-  );
-  return canvas.toDataURL();
-}
-
-/** The colour behind an element, since a picture of it alone would be see-through. */
-function backdropColor(element: Element): string | null {
-  for (let el: Element | null = element; el; el = el.parentElement) {
-    const color = getComputedStyle(el).backgroundColor;
-    if (color && !/^rgba\(.*, 0\)$|^transparent$/.test(color)) return color;
-  }
-  return null;
-}
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -212,7 +144,7 @@ export interface EditToolbarApi {
   /** Takes back the changes of the version on the page; the other versions keep theirs. */
   reset: () => void;
   /** Saved sets of style changes; the active one is on the page and is what Apply sends. */
-  versions: { id: number; count: number; summary: string[]; thumb?: string }[];
+  versions: { id: number; count: number; summary: string[]; thumb?: VersionThumb }[];
   activeVersion: number;
   addVersion: () => void;
   selectVersion: (id: number) => void;
@@ -644,8 +576,8 @@ export function EditPanel({
   };
 
   // Note: one picture per version, of whichever element was selected when it was last drawn.
-  const [thumbs, setThumbs] = useState<Record<number, string>>({});
-  const frames = useRef(new WeakMap<Element, Frame>());
+  const [thumbs, setThumbs] = useState<Record<number, VersionThumb>>({});
+  const frames = useRef<Parameters<typeof drawThumb>[1]>(new WeakMap());
   const pictured = selectedElement ?? pendingByElement.keys().next().value;
   useEffect(() => {
     if (versions.length < 2 && stylePendingCount === 0) {

@@ -13,6 +13,7 @@ import {
   pinState,
   pinnedRuleSelector,
   readElementVariables,
+  readRootVariables,
   readRootVariants,
   setRootVariant,
   variantRuleSelector,
@@ -299,6 +300,28 @@ describe('readElementVariables', () => {
     expect(readElementVariables(document.querySelector('.card')!)).toEqual([
       { name: '--gap', value: '8px', owner: document.documentElement, ruleSelector: ':root' },
       { name: '--angle', value: '35deg', owner: document.documentElement, ruleSelector: null },
+    ]);
+  });
+});
+
+describe('readRootVariables', () => {
+  afterEach(() => {
+    document.head.innerHTML = '';
+    document.documentElement.removeAttribute('class');
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('finds the rule in effect on the root for each token, and skips ones Apply cannot write', () => {
+    const style = document.createElement('style');
+    style.textContent =
+      ':root { --ink: #111; --paper: #fff; } .dark { --ink: #eee; } @layer theme { :root { --brand: red; } }';
+    document.head.appendChild(style);
+    document.documentElement.className = 'dark';
+    document.documentElement.style.setProperty('--scripted', 'blue');
+
+    expect(readRootVariables(['--ink', '--paper', '--brand', '--scripted', '--missing'])).toEqual([
+      { name: '--ink', value: '#eee', owner: document.documentElement, ruleSelector: '.dark' },
+      { name: '--paper', value: '#fff', owner: document.documentElement, ruleSelector: ':root' },
     ]);
   });
 });

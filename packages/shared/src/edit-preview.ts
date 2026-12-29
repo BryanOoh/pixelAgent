@@ -287,6 +287,38 @@ export interface ElementVariable {
   ruleSelector: string | null;
 }
 
+type VariableDefinitions = Map<string, Array<{ selector: string; value: string }>>;
+
+function collectDefinitions(
+  definitions: VariableDefinitions,
+  rule: CSSStyleRule,
+  wrap: (css: string) => string
+): void {
+  // Note: Tailwind's own variables (--tw-*, everything in its theme layer) are left out because Apply has no source rule to write them to; tokens a project adds through @theme are hidden with them.
+  const theme = wrap('').includes('@layer theme');
+  for (const prop of Array.from(rule.style)) {
+    if (!prop.startsWith('--') || prop.startsWith('--tw-') || theme) continue;
+    const list = definitions.get(prop) ?? [];
+    list.unshift({ selector: rule.selectorText, value: rule.style.getPropertyValue(prop).trim() });
+    definitions.set(prop, list);
+  }
+}
+
+function nearestDefinition(
+  name: string,
+  from: HTMLElement,
+  definitions: VariableDefinitions
+): ElementVariable | null {
+  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
+    const inline = el.style.getPropertyValue(name).trim();
+    if (inline) return { name, value: inline, owner: el, ruleSelector: null };
+    const owner = el;
+    const rule = (definitions.get(name) ?? []).find((d) => matchesSelector(owner, d.selector));
+    if (rule) return { name, value: rule.value, owner, ruleSelector: rule.selector };
+  }
+  return null;
+}
+
 /**
  * Custom properties the rules matching this element read through `var()`,
  * each with the nearest place that defines it.
@@ -294,41 +326,28 @@ export interface ElementVariable {
 export function readElementVariables(element: Element): ElementVariable[] {
   // Note: only direct var() uses on the element; a variable reached through another variable is not listed.
   const used = new Set<string>();
-  const definitions = new Map<string, Array<{ selector: string; value: string }>>();
+  const definitions: VariableDefinitions = new Map();
   const collect = (cssText: string) => {
     for (const m of cssText.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]);
   };
 
   eachStyleRule((rule, wrap) => {
-    // Note: Tailwind's own variables (--tw-*, everything in its theme layer) are left out because Apply has no source rule to write them to; tokens a project adds through @theme are hidden with them.
-    const theme = wrap('').includes('@layer theme');
-    for (const prop of Array.from(rule.style)) {
-      if (!prop.startsWith('--') || prop.startsWith('--tw-') || theme) continue;
-      const list = definitions.get(prop) ?? [];
-      list.unshift({ selector: rule.selectorText, value: rule.style.getPropertyValue(prop).trim() });
-      definitions.set(prop, list);
-    }
+    collectDefinitions(definitions, rule, wrap);
     if (matchesSelector(element, rule.selectorText)) collect(rule.style.cssText);
   });
   collect((element as HTMLElement).style.cssText);
 
-  const out: ElementVariable[] = [];
-  for (const name of used) {
-    for (let el: HTMLElement | null = element as HTMLElement; el; el = el.parentElement) {
-      const inline = el.style.getPropertyValue(name).trim();
-      if (inline) {
-        out.push({ name, value: inline, owner: el, ruleSelector: null });
-        break;
-      }
-      const owner = el;
-      const rule = (definitions.get(name) ?? []).find((d) => matchesSelector(owner, d.selector));
-      if (rule) {
-        out.push({ name, value: rule.value, owner, ruleSelector: rule.selector });
-        break;
-      }
-    }
-  }
-  return out;
+  return [...used].flatMap((name) => nearestDefinition(name, element as HTMLElement, definitions) ?? []);
+}
+
+/** The stylesheet rule in effect on the root element for each named token; tokens without one are left out. */
+export function readRootVariables(names: Iterable<string>): ElementVariable[] {
+  const definitions: VariableDefinitions = new Map();
+  eachStyleRule((rule, wrap) => collectDefinitions(definitions, rule, wrap));
+  return [...names].flatMap((name) => {
+    const found = nearestDefinition(name, document.documentElement, definitions);
+    return found?.ruleSelector ? found : [];
+  });
 }
 
 export interface RootVariant {

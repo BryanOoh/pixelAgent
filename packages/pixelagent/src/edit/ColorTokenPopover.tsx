@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { GlassButton } from '../glass';
+import { colorLabel, parseCssColor, rgbToHex } from './colorModel.js';
+import { ColorPickerPopover } from './ColorPickerPopover.js';
 import { matchColorPreset, type ColorPreset } from './colorPresets.js';
 
 interface ColorTokenPopoverProps {
@@ -8,6 +11,21 @@ interface ColorTokenPopoverProps {
   onApply: (color: string) => void;
   /** Popover heading + aria label, e.g. "Text color", "Fill color". */
   title?: string;
+  /** Custom properties of the tokens whose value Apply can write back. */
+  editable?: { has(varName: string): boolean };
+  onEdit?: (preset: ColorPreset, value: string) => void;
+  /** Save the field's current colour as a new token; the popover then applies it by name. */
+  onCreate?: (varName: string, value: string) => void;
+}
+
+function tokenVarName(raw: string): string {
+  const key = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^-+/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return key ? `--${key}` : '';
 }
 
 const POPOVER_WIDTH = 300;
@@ -40,8 +58,22 @@ function IconSwatches({ className }: { className?: string }) {
   );
 }
 
-export function ColorTokenPopover({ presets, value, onApply, title = 'Color' }: ColorTokenPopoverProps) {
+function IconEdit({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10.6 3.2l2.2 2.2-7 7-2.6.4.4-2.6z" />
+    </svg>
+  );
+}
+
+export function ColorTokenPopover({ presets, value, onApply, title = 'Color', editable, onEdit, onCreate }: ColorTokenPopoverProps) {
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = presets.find((p) => p.id === editingId) ?? null;
+  const [newName, setNewName] = useState<string | null>(null);
+  const current = parseCssColor(value);
+  const newVarName = tokenVarName(newName ?? '');
+  const nameTaken = presets.some((p) => p.varName === newVarName);
   const [query, setQuery] = useState('');
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -86,6 +118,7 @@ export function ColorTokenPopover({ presets, value, onApply, title = 'Color' }: 
     const onDocPointer = (e: MouseEvent) => {
       const t = e.target;
       if (triggerRef.current?.contains(t as Node) || popoverRef.current?.contains(t as Node)) return;
+      if ((t as Element).closest?.('[data-pixelagent-picker-portal]')) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -122,7 +155,20 @@ export function ColorTokenPopover({ presets, value, onApply, title = 'Color' }: 
             style={{ top: pos.top, left: pos.left, width: pos.width }}
           >
             <header className="pa-text-styles-header">
-              <span className="pa-text-styles-title">{title}</span>
+              {editing || newName !== null ? (
+                <button
+                  type="button"
+                  className="pa-text-styles-back"
+                  onClick={() => {
+                    setEditingId(null);
+                    setNewName(null);
+                  }}
+                >
+                  ‹ {editing ? editing.name : 'New token'}
+                </button>
+              ) : (
+                <span className="pa-text-styles-title">{title}</span>
+              )}
               <button
                 type="button"
                 className="pa-text-styles-close"
@@ -133,6 +179,54 @@ export function ColorTokenPopover({ presets, value, onApply, title = 'Color' }: 
               </button>
             </header>
 
+            {newName !== null && onCreate && current ? (
+              <form
+                className="pa-text-styles-edit"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newVarName || nameTaken) return;
+                  onCreate(newVarName, rgbToHex(current));
+                  onApply(`var(${newVarName})`);
+                  setOpen(false);
+                }}
+              >
+                <label className="pa-field-stack">
+                  <span className="pa-edit-field-label">Name</span>
+                  <input
+                    className="pa-input"
+                    type="text"
+                    value={newName}
+                    aria-label="Token name"
+                    spellCheck={false}
+                    autoFocus
+                    onChange={(e) => setNewName(e.target.value)}
+                  />
+                </label>
+                <p className="pa-edit-inline-hint">
+                  {nameTaken
+                    ? `${newVarName} already exists.`
+                    : `Saves ${colorLabel(value)} as ${newVarName || 'a token'} next to the other tokens.`}
+                </p>
+                <GlassButton
+                  type="submit"
+                  variant="glass-primary"
+                  className="pa-glass-btn--sm"
+                  disabled={!newVarName || nameTaken}
+                >
+                  Save token
+                </GlassButton>
+              </form>
+            ) : editing && onEdit ? (
+              <div className="pa-text-styles-edit">
+                <ColorPickerPopover
+                  label={editing.varName}
+                  value={editing.value}
+                  onChange={(next) => onEdit(editing, next)}
+                />
+                <p className="pa-edit-inline-hint">Changes every element that uses this token.</p>
+              </div>
+            ) : (
+              <>
             <div className="pa-text-styles-search">
               <IconSearch className="pa-text-styles-search-icon" />
               <input
@@ -151,28 +245,56 @@ export function ColorTokenPopover({ presets, value, onApply, title = 'Color' }: 
                 <p className="pa-text-styles-empty">No matching colors</p>
               ) : (
                 filtered.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active?.id === preset.id}
-                    className={`pa-text-styles-row ${active?.id === preset.id ? 'pa-text-styles-row--active' : ''}`}
-                    onClick={() => {
-                      onApply(preset.value);
-                      setOpen(false);
-                    }}
-                  >
-                    <span
-                      className="pa-color-presets-swatch"
-                      style={{ backgroundColor: preset.value }}
-                      aria-hidden="true"
-                    />
-                    <span className="pa-text-styles-row-label" title={preset.name}>{preset.name}</span>
-                    <span className="pa-text-styles-row-metrics">{preset.value}</span>
-                  </button>
+                  <div key={preset.id} className="pa-text-styles-row-group">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={active?.id === preset.id}
+                      className={`pa-text-styles-row ${active?.id === preset.id ? 'pa-text-styles-row--active' : ''}`}
+                      onClick={() => {
+                        onApply(`var(${preset.varName})`);
+                        setOpen(false);
+                      }}
+                    >
+                      <span
+                        className="pa-color-presets-swatch"
+                        style={{ backgroundColor: preset.value }}
+                        aria-hidden="true"
+                      />
+                      <span className="pa-text-styles-row-label" title={preset.name}>{preset.name}</span>
+                      <span className="pa-text-styles-row-metrics">{preset.value}</span>
+                    </button>
+                    {onEdit && editable?.has(preset.varName) ? (
+                      <button
+                        type="button"
+                        className="pa-edit-section-action"
+                        aria-label={`Edit ${preset.name}`}
+                        title="Edit this token everywhere it is used"
+                        onClick={() => setEditingId(preset.id)}
+                      >
+                        <IconEdit className="pa-edit-section-action-icon" />
+                      </button>
+                    ) : null}
+                  </div>
                 ))
               )}
             </div>
+            {onCreate && current ? (
+              <button
+                type="button"
+                className="pa-text-styles-row"
+                onClick={() => setNewName(presets.some((p) => p.varName.startsWith('--color-')) ? '--color-' : '--')}
+              >
+                <span
+                  className="pa-color-presets-swatch"
+                  style={{ backgroundColor: value }}
+                  aria-hidden="true"
+                />
+                <span className="pa-text-styles-row-label">New token from {colorLabel(value)}</span>
+              </button>
+            ) : null}
+              </>
+            )}
           </div>
         </div>,
         document.body
@@ -193,6 +315,8 @@ export function ColorTokenPopover({ presets, value, onApply, title = 'Color' }: 
         onClick={(e) => {
           e.stopPropagation();
           if (!open) reposition();
+          setEditingId(null);
+          setNewName(null);
           setOpen((v) => !v);
         }}
       >

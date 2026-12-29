@@ -15,6 +15,13 @@ describe('toTailwindClass', () => {
     expect(toTailwindClass('padding', '13px')).toBe('p-[13px]');
   });
 
+  it('writes a colour token as a var() arbitrary value typed as a colour', () => {
+    expect(toTailwindClass('color', 'var(--color-ink)')).toBe('text-[color:var(--color-ink)]');
+    expect(toTailwindClass('border-color', 'var(--color-ink)')).toBe('border-[color:var(--color-ink)]');
+    expect(toTailwindClass('background-color', 'var(--color-ink)')).toBe('bg-[color:var(--color-ink)]');
+    expect(toTailwindClass('color', '#0a0a0a')).toBe('text-[#0a0a0a]');
+  });
+
   it('writes size limits as arbitrary values and flex-basis on the spacing scale', () => {
     expect(toTailwindClass('min-height', '256px')).toBe('min-h-[256px]');
     expect(toTailwindClass('max-width', '600px')).toBe('max-w-[600px]');

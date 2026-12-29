@@ -14,6 +14,17 @@ describe('colorModel', () => {
     expect(parseCssColor('rgb(175, 95, 95)')).toEqual({ r: 175, g: 95, b: 95 });
   });
 
+  it('parses the formats design systems write tokens in', () => {
+    const hex = (v: string) => rgbToHex(parseCssColor(v)!);
+    expect(hex('hsl(0, 100%, 50%)')).toBe('#ff0000');
+    expect(hex('hsl(240 10% 3.9%)')).toBe('#09090b');
+    expect(hex('oklch(1 0 0)')).toBe('#ffffff');
+    expect(hex('oklch(0.145 0 0)')).toBe('#0a0a0a');
+    expect(hex('oklch(62.8% 0.2577 29.23)')).toBe('#ff0000');
+    expect(hex('rgb(175 95 95 / 50%)')).toBe('#af5f5f');
+    expect(parseCssColor('12px')).toBeNull();
+  });
+
   it('labels colors as hex and keeps the alpha of translucent ones visible', () => {
     expect(colorLabel('rgb(255, 255, 255)')).toBe('#FFFFFF');
     expect(colorLabel('rgba(0, 0, 0, 0)')).toBe('Transparent');

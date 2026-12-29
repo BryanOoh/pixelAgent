@@ -165,6 +165,17 @@ describe('patchCssRulesBySelector', () => {
     );
   });
 
+  it('adds a new variable to the rule it names', async () => {
+    await writeCss(':root {\n  --ink: #111;\n}\n');
+
+    const res = await patchCssRulesBySelector(dir, [
+      { ...change('--brand', '', '#c2410c'), ruleSelector: ':root' },
+    ]);
+
+    expect(res.unwritten).toEqual([]);
+    expect(await readCss()).toBe(':root {\n  --ink: #111;\n  --brand: #c2410c;\n}\n');
+  });
+
   it('creates the variant rule after the base rule when it does not exist yet', async () => {
     await writeCss('.btn {\n  color: black;\n}\n\n.card {\n  color: black;\n}\n');
 

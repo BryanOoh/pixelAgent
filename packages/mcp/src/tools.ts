@@ -597,6 +597,20 @@ export async function getDesignTokens(projectRoot: string): Promise<DesignTokens
 
 const NUMBERS = /^-?\d*\.?\d+$|^\[\s*-?\d*\.?\d+(\s*,\s*-?\d*\.?\d+)*\s*\]$/;
 
+const numbersIn = (literal: string) => literal.match(/-?\d*\.?\d+/g) ?? [];
+
+/**
+ * `newValue` with every axis the change leaves alone spelled as the source has
+ * it: the values in a change are rounded by the browser.
+ */
+function keepUntouched(written: string, { oldValue, newValue }: StyleChange): string {
+  const [source, before, after] = [written, oldValue, newValue].map(numbersIn);
+  if (after.length < 2 || source.length !== after.length || before.length !== after.length) {
+    return newValue.trim();
+  }
+  return `[${after.map((v, i) => (v === before[i] ? source[i] : v)).join(', ')}]`;
+}
+
 /**
  * Writes each change as a prop of the JSX tag that opens on `lineNumber`: a
  * number or an array of numbers, e.g. `rotation={[0, 0.52, 0]}`. A prop that
@@ -619,7 +633,8 @@ export function patchJsxProps(
 
   const unwritten: UnwrittenChange[] = [];
   const edits: Array<{ start: number; end: number; text: string; line: number }> = [];
-  for (const { property, newValue } of changes) {
+  for (const change of changes) {
+    const { property, newValue } = change;
     const attr = tag.attributes.find(
       (a) => a.type === 'JSXAttribute' && a.name.name === property
     );
@@ -640,7 +655,7 @@ export function patchJsxProps(
     edits.push({
       start: value.start!,
       end: value.end!,
-      text: `{${newValue.trim()}}`,
+      text: `{${keepUntouched(written, change)}}`,
       line: attr.loc!.start.line,
     });
   }

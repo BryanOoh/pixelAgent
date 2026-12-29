@@ -260,7 +260,8 @@ export function toTailwindClass(property: string, value: string): string | null 
 
   // Arbitrary value fallback: bg-[#fff], p-[13px], text-[2.1rem]
   const arbValue = single.trim().replace(/\s+/g, '_');
-  return `${meta.prefix}-[${meta.hint ?? ''}${arbValue}]`;
+  const hint = meta.hint ?? (meta.scale === 'color' && arbValue.startsWith('var(') ? 'color:' : '');
+  return `${meta.prefix}-[${hint}${arbValue}]`;
 }
 
 const FONT_SIZE_TOKENS = new Set([

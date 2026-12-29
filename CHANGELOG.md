@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.34] - 2026-12-28
+
+### Added
+
+- **Colour tokens by name.** Picking a token beside Color applies
+  `var(--token)` instead of its hex value; with Tailwind it is written as
+  `text-[color:var(--token)]`, and the same for `bg` and `border`.
+- **Edit a colour token's value** from the list. Every element that uses the
+  token follows on the page, and Apply rewrites that one declaration. The new
+  value is written as hex, whatever format the source used.
+- **Save a colour as a new token.** Name it at the end of the list; Apply adds
+  it to the rule that defines the first colour token it can write. Tokens Apply
+  cannot write, such as those in Tailwind's `@layer theme`, have no edit action.
+- Tokens written as `hsl()`, `oklch()` or space-separated `rgb()` are listed.
+
+### Changed
+
+- **Version pictures show the element itself.** A large element is cropped to
+  fill the slot instead of shrinking to a sliver, the frame takes the colour
+  behind the element, and a WebGL canvas is no longer blank. The preview is
+  wider.
+- Other versions' pictures are no longer dimmed, and the current version's
+  delete mark shows only on hover or keyboard focus (always on touch).
+
+### Fixed
+
+- Apply on a 3D object writes only the axes that changed. Before, turning one
+  axis also rewrote the others with rounded values, such as `-0.08` to
+  `-0.0803`.
+
 ## [0.1.33] - 2026-12-28
 
 ### Added

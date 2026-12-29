@@ -79,7 +79,7 @@ function ToolbarPiece({ className = '', children }: { className?: string; childr
 
 const VERSION_SLOTS = 3;
 const PEEK_LINES = 3;
-const PEEK_WIDTH = 228;
+const PEEK_WIDTH = 344;
 
 interface VersionPeek {
   id: number;
@@ -143,7 +143,7 @@ function VersionStrip({
             >
               <span className="pa-version-tag">V{id}</span>
               {thumb ? (
-                <img src={thumb} alt="" draggable={false} />
+                <img src={thumb.slot} alt="" draggable={false} />
               ) : (
                 <span className="pa-version-value">{summary[0]?.split(' ').slice(1).join(' ')}</span>
               )}
@@ -254,7 +254,7 @@ export function Toolbar({
 
       {peeked && peek && (
         <span className="pa-version-peek" style={{ left: peek.left }} aria-hidden="true">
-          {peeked.thumb && <img src={peeked.thumb} alt="" />}
+          {peeked.thumb && <img src={peeked.thumb.peek} alt="" />}
           <span className="pa-version-peek-title">
             V{peeked.id}
             {peeked.id === editing?.activeVersion ? ' · on the page' : ''}

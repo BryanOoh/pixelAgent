@@ -96,5 +96,17 @@ describe('patchJsxProps', () => {
       patchJsxProps(scene, 2, [{ property: 'scale', oldValue: '1', newValue: 'alert(1)' }])
     ).toThrow('PATCH_CONFLICT');
   });
+
+  it('writes only the axis that changed and keeps the others as the source has them', () => {
+    const line = '<group rotation={[-0.08, -0.2, 0.785398]} />;';
+    const change = {
+      property: 'rotation',
+      oldValue: '[-0.0803, -0.2007, 0.7854]',
+      newValue: '[-0.0803, 0.5236, 0.7854]',
+    };
+    expect(patchJsxProps(line, 1, [change]).source).toBe(
+      '<group rotation={[-0.08, 0.5236, 0.785398]} />;'
+    );
+  });
 });
 
