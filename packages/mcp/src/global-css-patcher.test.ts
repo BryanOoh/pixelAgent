@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { StyleChange } from '@pixelagent/shared';
 import { patchCssRulesBySelector, patchGlobalCssFile } from './global-css-patcher.js';
@@ -151,7 +151,49 @@ describe('patchGlobalCssFile — several classes', () => {
   });
 });
 
+describe('patchGlobalCssFile — stylesheet lookup', () => {
+  const css = '.headline {\n  color: black;\n}\n';
+  const add = async (rel: string, content: string) => {
+    await mkdir(dirname(join(dir, rel)), { recursive: true });
+    await writeFile(join(dir, rel), content, 'utf-8');
+  };
+  const recolor = [change('color', 'black', 'red')];
+
+  it('finds a component stylesheet at any depth and never the built copy', async () => {
+    const rel = 'src/features/checkout/ui/sections/hero/Hero.css';
+    await add('build/assets/index.css', css);
+    await add(rel, css);
+
+    const res = await patchGlobalCssFile(dir, 'h1.headline', recolor);
+
+    expect(res?.patchedFile).toBe(rel);
+    expect(await readFile(join(dir, rel), 'utf-8')).toBe(css.replace('black', 'red'));
+  });
+
+  it('prefers the stylesheet the component imports when two define the class', async () => {
+    await writeCss(css);
+    await add('src/Card.css', css);
+    await add('src/Hero.css', css);
+    await add('src/Hero.tsx', "import './Hero.css';\n");
+
+    const res = await patchGlobalCssFile(dir, 'h1.headline', recolor, undefined, 'src/Hero.tsx');
+
+    expect(res?.patchedFile).toBe('src/Hero.css');
+  });
+});
+
 describe('patchCssRulesBySelector', () => {
+  it('picks the stylesheet that defines the variable when several have the rule', async () => {
+    await writeCss(':root {\n  --ink: #111;\n}\n');
+    await writeFile(join(dir, 'src/tokens.css'), ':root {\n  --brand: red;\n}\n', 'utf-8');
+
+    const res = await patchCssRulesBySelector(dir, [
+      { ...change('--brand', 'red', 'blue'), ruleSelector: ':root' },
+    ]);
+
+    expect(res.patchedFile).toBe('src/tokens.css');
+  });
+
   it('rewrites a variable in the rule that defines it', async () => {
     await writeCss(':root {\n  --gap: 8px;\n}\n\n[data-theme=dark] {\n  --gap: 4px;\n}\n');
 

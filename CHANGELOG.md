@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.36] - 2026-12-28
+
+### Fixed
+
+- Apply finds a global CSS rule in any stylesheet of the project, such as
+  `src/Hero.css`. Before, it only looked in a few fixed files and `packages/`.
+  When several stylesheets define the class, the one the component imports wins.
+
 ## [0.1.35] - 2026-12-28
 
 ### Changed

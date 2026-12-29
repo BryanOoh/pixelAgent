@@ -30,7 +30,11 @@ export async function applyVisualDiff(
     (payload.stylingSystem !== 'tailwind' || c.property.startsWith('--'));
   const ruleChanges = payload.changes.filter(inStylesheet);
   if (ruleChanges.length > 0) {
-    const patched = await patchCssRulesBySelector(projectRoot, ruleChanges);
+    const patched = await patchCssRulesBySelector(
+      projectRoot,
+      ruleChanges,
+      payload.sourceFile
+    );
     const others = payload.changes.filter((c) => !inStylesheet(c));
     const rest =
       others.length > 0 ? await applyVisualDiff(projectRoot, { ...payload, changes: others }) : null;
@@ -246,7 +250,8 @@ export async function applyVisualDiff(
       projectRoot,
       payload.elementSelector,
       styleChanges,
-      patchCtx
+      patchCtx,
+      payload.sourceFile
     );
     if (cssResult) {
       warnings.push(...cssResult.warnings);

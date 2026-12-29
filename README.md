@@ -116,8 +116,6 @@ What Apply does next depends on the setup:
 
 Either way the change is a small patch to the declared properties, never a regenerated file. PixelAgent writes Tailwind utilities, CSS Modules rules, global stylesheet rules, inline styles, and JSX props for 3D objects, depending on how the element is styled. When it can't write something, the status says how many it applied and how many it copied for your agent (`Applied 1. Copied 1 for your agent`), and a panel gives the reason for each.
 
-A global stylesheet rule has to be in `src/app.css`, `src/index.css`, `src/styles.css`, `app/globals.css` or somewhere under `packages/` for Apply to find it. A rule in any other file ends up in that panel, ready to copy.
-
 The dev-server endpoint that writes files accepts requests only from your own computer and from a page that dev server served.
 
 ## Preview handoff
@@ -133,7 +131,7 @@ Before applying anything, the agent is told to read `DESIGN.md` at the project r
 ## What it supports
 
 - React 17 or later. On React 19, file and line come from the Vite source plugin.
-- Vite gets everything. In Next.js the toolbar, Annotate and Edit work, but there's no Next.js source plugin yet, so elements show no file and line and Apply copies to the clipboard. Up to 0.1.34, a fresh Next.js app also logs a hydration mismatch in the dev console; the toolbar still works.
+- Vite gets everything. In Next.js the toolbar, Annotate and Edit work, but there's no Next.js source plugin yet, so elements show no file and line and Apply copies to the clipboard.
 - Tailwind, CSS Modules, global CSS and inline styles.
 - The toolbar and the on-page handles haven't been checked in Safari itself or on a touch device.
 

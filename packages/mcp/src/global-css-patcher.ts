@@ -1,5 +1,5 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { extname, join, relative, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 import type { StyleChange, UnwrittenChange } from '@pixelagent/shared';
 import { assertWithinProject } from './path-utils.js';
 import {
@@ -30,11 +30,14 @@ const PREFERRED_CSS_PATHS = [
   'app/globals.css',
 ];
 
+const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'coverage']);
+
 export async function patchGlobalCssFile(
   projectRoot: string,
   elementSelector: string,
   changes: StyleChange[],
-  ctx: PatchContext = { state: 'normal', targetScope: 'all-instances' }
+  ctx: PatchContext = { state: 'normal', targetScope: 'all-instances' },
+  sourceFile: string | null = null
 ): Promise<GlobalCssPatchResult | null> {
   const primaryClass = extractPrimaryClass(elementSelector);
   if (!primaryClass) {
@@ -54,7 +57,11 @@ export async function patchGlobalCssFile(
   let className = primaryClass;
   let cssRelPath: string | null = null;
   for (const candidate of candidates) {
-    cssRelPath = await findStylesheetForClass(projectRoot, candidate);
+    cssRelPath = await findStylesheet(
+      projectRoot,
+      sourceFile,
+      (css) => findCssRule(css, candidate) !== null
+    );
     if (cssRelPath) {
       className = candidate;
       break;
@@ -139,7 +146,8 @@ export async function patchGlobalCssFile(
  */
 export async function patchCssRulesBySelector(
   projectRoot: string,
-  changes: StyleChange[]
+  changes: StyleChange[],
+  sourceFile: string | null = null
 ): Promise<GlobalCssPatchResult> {
   const result: GlobalCssPatchResult = {
     patchedFile: '',
@@ -151,13 +159,18 @@ export async function patchCssRulesBySelector(
   for (const change of changes) {
     const selector = change.ruleSelector ?? '';
     const baseClass = change.property.startsWith('--') ? null : extractPrimaryClass(selector);
+    const declares = new RegExp(`[;{\\s]${escapeRegex(change.property)}\\s*:`);
     const cssRelPath =
+      (await findStylesheet(projectRoot, sourceFile, (css) =>
+        findCssRulesBySelector(css, selector).some((r) => declares.test(r.body))
+      )) ??
       (await findStylesheet(
         projectRoot,
+        sourceFile,
         (css) => findCssRulesBySelector(css, selector).length > 0
       )) ??
       (baseClass
-        ? await findStylesheet(projectRoot, (css) => findCssRule(css, baseClass) !== null)
+        ? await findStylesheet(projectRoot, sourceFile, (css) => findCssRule(css, baseClass) !== null)
         : null);
     if (!cssRelPath) {
       const reason = `SOURCE_NOT_FOUND: No stylesheet rule for ${selector}`;
@@ -169,7 +182,6 @@ export async function patchCssRulesBySelector(
     const cssAbsPath = assertWithinProject(projectRoot, cssRelPath);
     const css = await readFile(cssAbsPath, 'utf-8');
     const rules = findCssRulesBySelector(css, selector);
-    const declares = new RegExp(`[;{\\s]${escapeRegex(change.property)}\\s*:`);
     const rule = rules.find((r) => declares.test(r.body)) ?? rules[0];
 
     let next = css;
@@ -194,19 +206,30 @@ export async function patchCssRulesBySelector(
   return result;
 }
 
-function findStylesheetForClass(projectRoot: string, className: string): Promise<string | null> {
-  return findStylesheet(projectRoot, (css) => findCssRule(css, className) !== null);
-}
-
 async function findStylesheet(
   projectRoot: string,
+  sourceFile: string | null,
   has: (css: string) => boolean
 ): Promise<string | null> {
-  for (const rel of PREFERRED_CSS_PATHS) {
+  const imported = sourceFile ? await importedStylesheets(projectRoot, sourceFile) : [];
+  for (const rel of [...imported, ...PREFERRED_CSS_PATHS]) {
     if (await fileHas(projectRoot, rel, has)) return rel;
   }
 
-  return walkForRule(join(projectRoot, 'packages'), has, projectRoot, 0, 4);
+  return walkForRule(projectRoot, has, projectRoot);
+}
+
+async function importedStylesheets(projectRoot: string, sourceFile: string): Promise<string[]> {
+  const sourcePath = resolve(projectRoot, sourceFile);
+  let source: string;
+  try {
+    source = await readFile(sourcePath, 'utf-8');
+  } catch {
+    return [];
+  }
+  return [...source.matchAll(/^\s*import\s+['"](\.[^'"]+\.css)['"]/gm)]
+    .map((m) => relative(projectRoot, resolve(dirname(sourcePath), m[1])))
+    .filter((rel) => !rel.startsWith('..'));
 }
 
 async function fileHas(
@@ -224,12 +247,8 @@ async function fileHas(
 async function walkForRule(
   dir: string,
   has: (css: string) => boolean,
-  projectRoot: string,
-  depth: number,
-  maxDepth: number
+  projectRoot: string
 ): Promise<string | null> {
-  if (depth > maxDepth) return null;
-
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -238,18 +257,12 @@ async function walkForRule(
   }
 
   for (const entry of entries) {
-    if (
-      entry.name.startsWith('.') ||
-      entry.name === 'node_modules' ||
-      entry.name === 'dist'
-    ) {
-      continue;
-    }
+    if (entry.name.startsWith('.') || SKIPPED_DIRS.has(entry.name)) continue;
 
     const full = join(dir, entry.name);
 
     if (entry.isDirectory()) {
-      const found = await walkForRule(full, has, projectRoot, depth + 1, maxDepth);
+      const found = await walkForRule(full, has, projectRoot);
       if (found) return found;
     } else if (entry.isFile() && extname(entry.name) === '.css' && !entry.name.endsWith('.module.css')) {
       const rel = relative(projectRoot, full);
