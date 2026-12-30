@@ -114,10 +114,17 @@ describe('useEditPreview — scope', () => {
     a.className = 'card';
     document.body.append(a);
 
-    const { result } = render({ el: a, scope: 'this-instance', state: 'normal' });
+    const b = document.createElement('div');
+    document.body.append(b);
+
+    const { result, rerender } = render({ el: a, scope: 'this-instance', state: 'normal' });
     expect(result.current.values.width).toBe('178px');
 
     act(() => result.current.updateProperties({ 'grid-column': 'span 2' }));
+    expect(result.current.values.width).toBe('368px');
+
+    rerender({ el: b, scope: 'this-instance', state: 'normal' });
+    rerender({ el: a, scope: 'this-instance', state: 'normal' });
     expect(result.current.values.width).toBe('368px');
 
     act(() => result.current.updateProperties({ width: '200px' }));

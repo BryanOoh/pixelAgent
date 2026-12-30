@@ -31,7 +31,7 @@ test.describe('Motion', () => {
     const [started, ended] = await page.evaluate(() => (window as unknown as { marks: number[] }).marks);
     expect(ended - started).toBeGreaterThan(2000);
     await expect(page.getByLabel('Duration value')).toHaveValue('120ms');
-    await expect(page.getByRole('button', { name: 'Apply 0 pending changes' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
   });
 
   test('a spring overshoots the pressed size and comes back to it', async ({ page }) => {

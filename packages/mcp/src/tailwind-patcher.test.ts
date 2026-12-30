@@ -97,7 +97,7 @@ describe('patchTailwindLine — normal state', () => {
     expect(unknown.warning).toMatch(/STYLING_AMBIGUOUS.*orientation/);
   });
 
-  it('swaps a grid span class and leaves the item\'s start line and other breakpoints alone', () => {
+  it('swaps a grid span class, leaves other breakpoints alone and keeps the start line unless the new value names one', () => {
     const span = (property: string, newValue: string, media?: string) =>
       patchTailwindLine(
         '<li className="col-start-1 col-span-2 md:col-span-4 row-span-1">',
@@ -112,6 +112,9 @@ describe('patchTailwindLine — normal state', () => {
     );
     expect(span('grid-column', 'span 6', '(min-width: 768px)')).toBe(
       '<li className="col-start-1 col-span-2 row-span-1 md:col-span-6">'
+    );
+    expect(span('grid-column', '2 / span 3')).toBe(
+      '<li className="md:col-span-4 row-span-1 col-[2_/_span_3]">'
     );
   });
 });

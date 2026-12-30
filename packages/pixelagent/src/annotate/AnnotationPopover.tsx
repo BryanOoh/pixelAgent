@@ -9,10 +9,13 @@ import { useElementRect } from '../hooks/useElementRect';
 import { INTERACT_KEY_LABEL } from '../hooks/useInteractKey';
 import { computeAnnotationPopoverPosition } from './popoverPosition';
 import { ElementLabel } from '../ui/ElementLabel';
+import { boxRect, objectBox, type SceneObject } from '../edit/threeObject';
 
 interface AnnotationPopoverProps {
   elements: Element[];
   areaBbox?: { x: number; y: number; width: number; height: number };
+  /** A three.js object on the canvas in `elements`; the popover sits by it and names it. */
+  object?: SceneObject;
   onSubmit: (note: string, continuous: boolean) => void;
   onCancel: () => void;
 }
@@ -20,6 +23,7 @@ interface AnnotationPopoverProps {
 export function AnnotationPopover({
   elements,
   areaBbox,
+  object,
   onSubmit,
   onCancel,
 }: AnnotationPopoverProps) {
@@ -28,9 +32,12 @@ export function AnnotationPopover({
   const panelRef = useRef<HTMLDivElement>(null);
   const primary = elements[0] ?? null;
 
+  const objectCorners = object ? objectBox(object) : null;
   const anchorRect = areaBbox
     ? new DOMRect(areaBbox.x, areaBbox.y, areaBbox.width, areaBbox.height)
-    : null;
+    : objectCorners
+      ? boxRect(objectCorners)
+      : null;
   const elementRect = useElementRect(primary);
   const rect = anchorRect ?? elementRect;
 
@@ -78,7 +85,11 @@ export function AnnotationPopover({
       >
         <div className="pa-popover-header">
           <span className="pa-popover-selector">
-            <ElementLabel label={selectorLabel} />
+            {object ? (
+              <ElementLabel tag={object.object.type} label={object.object.name || object.object.type} />
+            ) : (
+              <ElementLabel label={selectorLabel} />
+            )}
           </span>
         </div>
 

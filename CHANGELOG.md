@@ -4,6 +4,47 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.41] - 2026-12-30
+
+### Added
+
+- Annotate mode can point at a 3D object in any three.js scene, with or
+  without react-three-fiber, and the copied note names the object, its
+  position, rotation and scale, and its box on screen. Clicking the same spot
+  again steps to the object behind.
+
+### Changed
+
+- A grid item in Edit has the same eight handles as any other selected
+  element, not one at its bottom right corner. They snap to the grid's tracks.
+  The right and bottom sides change the span. The left and top sides move the
+  line the item starts on and write that line for both axes
+  (`grid-column: 2 / span 1`), so the item stops being auto-placed and the
+  others flow around it. An item that already names its start line and a span
+  can be resized too. While something inside the item is selected, the item
+  shows its four corner handles only.
+- Apply on a Tailwind element writes a placement with a start line as one
+  class (`col-[2_/_span_3]`) and removes a `col-start-*` or `row-start-*`
+  class it replaces.
+- The Edit rail only moves between sections. Undo, Reset and Apply are in the
+  toolbar, which gains Undo; pending changes are one row at the end of the
+  rail. Sections that are empty for the selected element sit behind a More
+  button, so the rail is shorter and its buttons do not move. A button under
+  the drag handle widens the rail to show each control's name and digit. A
+  section's tooltip adds its current value, and the mark for the open section
+  slides between rows.
+- A dragged panel keeps 8px from the window edge after the window is resized.
+
+### Fixed
+
+- The Transform section reads an object placed by its own matrix from that
+  matrix, not from its unused position, rotation and scale.
+- Selecting an element again after resizing it in the grid shows its current
+  Width and Height, not the ones from before the edit.
+- The version pictures are no longer empty for an element that an edit has
+  moved on the page. An edit that only moves an element no longer shows as a
+  shift in its picture.
+
 ## [0.1.40] - 2026-12-30
 
 ### Changed

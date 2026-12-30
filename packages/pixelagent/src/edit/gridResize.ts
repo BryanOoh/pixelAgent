@@ -5,8 +5,12 @@ export interface GridAxis {
   /** Resolved track sizes in pixels, implicit tracks included. */
   tracks: number[];
   gap: number;
+  /** Where the first track begins, in viewport pixels. */
+  origin: number;
   /** Index of the track the item starts on. */
   start: number;
+  /** True when the item names the line it starts on, so auto-placement does not choose it. */
+  pinned: boolean;
   span: number;
   /**
    * The widest span from where the item starts: to the last column, or to one
@@ -62,13 +66,17 @@ export function trackAt(tracks: number[], gap: number, offset: number): number {
   return best;
 }
 
+const LINE = /^\d+$/;
+
 /**
- * The span of a placement made only of `auto` and `span N`; null when it
- * names a line or an area, which a new span would silently move.
+ * The span of a placement made of `auto` and `span N`, or of a line number to
+ * start on and one of those; null when it names an end line or an area, which
+ * a new span would silently move.
  */
 export function placedSpan(start: string, end = 'auto'): number | null {
-  if (start !== 'auto' && end !== 'auto') return null;
-  const value = start === 'auto' ? end : start;
+  const pinned = LINE.test(start);
+  if (!pinned && start !== 'auto' && end !== 'auto') return null;
+  const value = pinned || start === 'auto' ? end : start;
   if (value === 'auto') return 1;
   const match = /^span (\d+)$/.exec(value);
   return match ? Number(match[1]) : null;
@@ -93,10 +101,9 @@ function px(value: string): number {
 function readAxis(item: Element, parent: Element, axis: 'column' | 'row'): GridAxis | null {
   const placement = getComputedStyle(item);
   const grid = getComputedStyle(parent);
-  const span = placedSpan(
-    placement.getPropertyValue(`grid-${axis}-start`),
-    placement.getPropertyValue(`grid-${axis}-end`)
-  );
+  const from = placement.getPropertyValue(`grid-${axis}-start`);
+  const span = placedSpan(from, placement.getPropertyValue(`grid-${axis}-end`));
+  const pinned = LINE.test(from);
   const tracks = grid
     .getPropertyValue(`grid-template-${axis}s`)
     .split(' ')
@@ -113,7 +120,7 @@ function readAxis(item: Element, parent: Element, axis: 'column' | 'row'): GridA
       ? outer.left + parent.clientLeft + px(grid.paddingLeft) - parent.scrollLeft
       : outer.top + parent.clientTop + px(grid.paddingTop) - parent.scrollTop;
   const start = trackAt(tracks, gap, (axis === 'column' ? box.left : box.top) - origin);
-  if (axis === 'column') return { tracks, gap, start, span, max: tracks.length - start };
+  if (axis === 'column') return { tracks, gap, origin, start, pinned, span, max: tracks.length - start };
 
   // Note: an item wide enough to push its siblings down raises this limit as it grows; measure the siblings before the first resize if that matters.
   const othersEnd = Math.max(
@@ -123,10 +130,10 @@ function readAxis(item: Element, parent: Element, axis: 'column' | 'row'): GridA
       .map((child) => child.getBoundingClientRect().bottom - origin)
   );
   const rows = Math.max(tracksWithin(tracks, gap, othersEnd), start + 1);
-  return { tracks, gap, start, span, max: Math.max(span, rows + 1 - start) };
+  return { tracks, gap, origin, start, pinned, span, max: Math.max(span, rows + 1 - start) };
 }
 
-/** Where `item` sits in its grid parent, or null when it is not a grid item placed by `auto` / `span N`. */
+/** Where `item` sits in its grid parent, or null when it is not a grid item placed by `auto` / `span N`, with or without a line to start on. */
 export function readGridItem(item: Element): GridItem | null {
   const parent = item.parentElement;
   if (!parent || parent.closest(PA_OWN_SELECTOR)) return null;

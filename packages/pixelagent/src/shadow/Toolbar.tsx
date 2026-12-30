@@ -345,10 +345,13 @@ export function Toolbar({
         </ToolbarPiece>
       )}
 
-      {active && mode === 'edit' && editApi && (editApi.pendingCount > 0 || editApi.versions.length > 1) && (
+      {active && mode === 'edit' && editApi && (editApi.pendingCount > 0 || editApi.versions.length > 1 || editApi.canUndo) && (
         <ToolbarPiece
           className={`pa-toolbar-piece--actions ${blockedMode ? 'pa-toolbar-piece--nudge' : ''}`}
         >
+          <GlassButton variant="ghost" onClick={editApi.undo} disabled={!editApi.canUndo}>
+            Undo
+          </GlassButton>
           <GlassButton
             variant="ghost"
             onClick={editApi.reset}

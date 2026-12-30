@@ -29,8 +29,18 @@ export interface ThreeObject {
     computeBoundingBox(): void;
   };
   updateWorldMatrix?(parents: boolean, children: boolean): void;
+  visible?: boolean;
+  /** False when the page writes `matrix` itself; position, rotation and scale are then not what is drawn. */
+  matrixAutoUpdate?: boolean;
+  material?: ThreeMaterial | ThreeMaterial[];
   /** `tag@file:line` of the JSX tag, stamped by the source plugin. */
   paSrc?: string;
+}
+
+interface ThreeMaterial {
+  visible?: boolean;
+  colorWrite?: boolean;
+  depthWrite?: boolean;
 }
 
 interface ThreeCamera {
@@ -63,12 +73,22 @@ export interface ObjectTransform {
   scale: Triple;
 }
 
-export interface PickedObject {
+/** An object as one pass draws it: the canvas it is on and the camera of that pass. */
+export interface SceneObject {
   canvas: HTMLCanvasElement;
   object: ThreeObject;
+  camera: ThreeCamera;
+}
+
+/** A pick by box: the object taken, the mesh of it that was under the point, and the point inside the canvas. */
+export interface ObjectHit extends SceneObject {
+  mesh: ThreeObject;
+  at: Point;
+}
+
+export interface PickedObject extends SceneObject {
   /** Every object around the hit that has a JSX line, outermost first. */
   path: ThreeObject[];
-  camera: ThreeCamera;
   label: string;
   /** The JSX tag the object was written as: `group`, `mesh`, `primitive`. */
   tagName: string;
@@ -78,12 +98,17 @@ export interface PickedObject {
   redraw: () => void;
 }
 
-const views = new WeakMap<HTMLCanvasElement, { scene: ThreeScene; camera: ThreeCamera }>();
+const views = new WeakMap<HTMLCanvasElement, Map<ThreeScene, ThreeCamera>>();
 
 /**
- * Remembers the scene and camera each canvas is drawn with. three.js announces
- * every renderer it constructs on `__THREE_DEVTOOLS__`, so this has to run
- * before the app creates its renderer and needs nothing declared in the app.
+ * Remembers every scene and camera a canvas was drawn with in its latest
+ * frame, in drawing order. three.js announces every renderer it constructs on
+ * `__THREE_DEVTOOLS__`, so this has to run before the app creates its renderer
+ * and needs nothing declared in the app. A frame is the passes drawn before
+ * the running task ends; a scene drawn twice in it keeps its last camera.
+ * Note: a pass drawn into a render target counts like one drawn to the
+ * canvas; skip those by `renderer.getRenderTarget()` if a mirror or portal
+ * scene ever gets picked.
  */
 export function watchThreeScenes(host: { __THREE_DEVTOOLS__?: EventTarget }): void {
   const hook = (host.__THREE_DEVTOOLS__ ??= new EventTarget());
@@ -91,9 +116,17 @@ export function watchThreeScenes(host: { __THREE_DEVTOOLS__?: EventTarget }): vo
     const renderer = (event as CustomEvent<ThreeRenderer | undefined>).detail;
     if (!renderer?.isWebGLRenderer) return;
     const render = renderer.render;
+    let drawing = false;
     renderer.render = function (scene, camera) {
       if (scene?.isScene && scene.children.length > 0) {
-        views.set(renderer.domElement, { scene, camera });
+        if (!drawing) {
+          drawing = true;
+          views.set(renderer.domElement, new Map());
+          queueMicrotask(() => {
+            drawing = false;
+          });
+        }
+        views.get(renderer.domElement)!.set(scene, camera);
       }
       return render.call(this, scene, camera);
     };
@@ -106,7 +139,7 @@ export function watchThreeScenes(host: { __THREE_DEVTOOLS__?: EventTarget }): vo
  * far in the pick goes, so 0 takes the whole model and a deeper pick falls
  * back to the innermost object there is.
  * Note: react-three-fiber only, because the raycaster comes from its
- * store; plain three.js needs a ray test of its own.
+ * store; `sceneObjectsAt` picks in any scene, by box.
  */
 export function pickThreeObject(
   canvas: HTMLCanvasElement,
@@ -114,16 +147,17 @@ export function pickThreeObject(
   y: number,
   depth = 0
 ): PickedObject | null {
-  const view = views.get(canvas);
-  const state = view?.scene.__r3f?.root?.getState();
+  const view = [...(views.get(canvas) ?? [])].find(([scene]) => scene.__r3f);
+  const state = view?.[0].__r3f?.root?.getState();
   if (!view || !state?.raycaster) return null;
+  const [scene, camera] = view;
 
   const box = canvas.getBoundingClientRect();
   state.raycaster.setFromCamera(
     { x: ((x - box.left) / box.width) * 2 - 1, y: -((y - box.top) / box.height) * 2 + 1 },
-    view.camera
+    camera
   );
-  const hit = state.raycaster.intersectObjects(view.scene.children, true)[0]?.object;
+  const hit = state.raycaster.intersectObjects(scene.children, true)[0]?.object;
   const owners: ThreeObject[] = [];
   for (let node: ThreeObject | null = hit ?? null; node; node = node.parent) {
     if (node.paSrc) owners.unshift(node);
@@ -136,13 +170,13 @@ export function pickThreeObject(
     canvas,
     object: owner,
     path: owners,
-    camera: view.camera,
+    camera,
     ...source,
     redraw: () => state.invalidate?.(),
   };
 }
 
-function readSource(
+export function readSource(
   object: ThreeObject
 ): Pick<PickedObject, 'label' | 'tagName' | 'sourceFile' | 'lineNumber'> | null {
   const source = object.paSrc?.match(/^(\w+)@(.*):(\d+)$/);
@@ -182,7 +216,12 @@ export interface Point {
  * bit 0, 1, 2 of `i` is set. Null when the object draws nothing or reaches
  * behind the camera, where a corner has no place on screen.
  */
-export function objectBox({ canvas, camera, object }: PickedObject): Point[] | null {
+export function objectBox(target: SceneObject): Point[] | null {
+  return projectBox(target)?.corners ?? null;
+}
+
+/** The corners of `objectBox`, and how far in front of the camera each one is. */
+function projectBox({ canvas, camera, object }: SceneObject): { corners: Point[]; depths: number[] } | null {
   const { matrixWorldInverse, projectionMatrix } = camera;
   if (!matrixWorldInverse || !projectionMatrix) return null;
   object.updateWorldMatrix?.(true, true);
@@ -210,18 +249,20 @@ export function objectBox({ canvas, camera, object }: PickedObject): Point[] | n
 
   const box = canvas.getBoundingClientRect();
   const corners: Point[] = [];
+  const depths: number[] = [];
   for (let i = 0; i < 8; i++) {
     const local = [0, 1, 2].map((axis) => (i & (1 << axis) ? high : low)[axis]);
     const world = transformPoint(object.matrixWorld.elements, local);
     const view = transformPoint(matrixWorldInverse.elements, world);
     if (view[2] >= 0) return null;
+    depths.push(-view[2]);
     const [x, y] = transformPoint(projectionMatrix.elements, view);
     corners.push({
       x: box.left + ((x + 1) / 2) * box.width,
       y: box.top + ((1 - y) / 2) * box.height,
     });
   }
-  return corners;
+  return { corners, depths };
 }
 
 /** The six faces as corner indexes, counterclockwise seen from outside the box. */
@@ -279,10 +320,120 @@ export function boxOutline(corners: Point[]): {
   return { front, back, handles: nearest.map((i) => corners[i]), axes };
 }
 
+/** The upright rectangle around a box's corners. */
+export function boxRect(corners: Point[]): DOMRect {
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+}
+
+/**
+ * How far from the camera a projected box is first met on the line of sight
+ * through a viewport point, or null where the box is not drawn. Across a face
+ * depth runs straight on screen for a camera without perspective (`flat`),
+ * and its inverse does for one with.
+ */
+function depthAt(
+  { corners, depths }: { corners: Point[]; depths: number[] },
+  x: number,
+  y: number,
+  flat: boolean
+): number | null {
+  const cross = (o: Point, p: Point, qx: number, qy: number) =>
+    (p.x - o.x) * (qy - o.y) - (p.y - o.y) * (qx - o.x);
+  const scaled = (i: number) => (flat ? depths[i] : 1 / depths[i]);
+  let nearest: number | null = null;
+  for (const face of FACES) {
+    const turns = face.map((from, i) => cross(corners[from], corners[face[(i + 1) % 4]], x, y));
+    if (turns.every((t) => t === 0) || (turns.some((t) => t < 0) && turns.some((t) => t > 0))) continue;
+    const [a, b, c] = face;
+    const area = cross(corners[a], corners[b], corners[c].x, corners[c].y);
+    if (Math.abs(area) < 1e-6) continue;
+    const v = cross(corners[a], { x, y }, corners[c].x, corners[c].y) / area;
+    const w = cross(corners[a], corners[b], x, y) / area;
+    const value = (1 - v - w) * scaled(a) + v * scaled(b) + w * scaled(c);
+    const depth = flat ? value : 1 / value;
+    nearest = nearest === null ? depth : Math.min(nearest, depth);
+  }
+  return nearest;
+}
+
+const unseen = (material: ThreeMaterial) =>
+  material.visible === false || material.colorWrite === false || material.depthWrite === false;
+
+/**
+ * The objects drawn at a viewport point, in every scene the canvas was drawn
+ * with, the one in front first: a later pass is drawn over an earlier one, and
+ * within a pass the one whose box is met first on the line of sight comes
+ * first. A mesh stands for the scene's own child it is part of, so a model is
+ * taken whole, as it was placed. Works in any three.js scene and needs no
+ * raycaster.
+ * Note: a mesh is hit where its box is drawn, not its triangles, so a
+ * model can be taken through the empty corner of its box, or ahead of one
+ * that stands inside its box; the caller steps through the rest. Test the
+ * geometry's triangles against the ray when that is not good enough.
+ * Note: a mesh that writes no colour or no depth is left out: shadow
+ * casters, contact shadows and decals are not what anyone points at. That
+ * leaves out additive particles and glass drawn the same way too.
+ * Note: a scene that keeps every model under one root group gives that
+ * root for all of them; step in by name when such a scene comes up.
+ */
+export function sceneObjectsAt(canvas: HTMLCanvasElement, x: number, y: number): ObjectHit[] {
+  const hits: Array<ObjectHit & { pass: number; depth: number }> = [];
+  const rect = canvas.getBoundingClientRect();
+  const at = { x: x - rect.left, y: y - rect.top };
+  let pass = 0;
+  for (const [scene, camera] of views.get(canvas) ?? []) {
+    pass++;
+    const flat = camera.projectionMatrix?.elements[15] === 1;
+    const visit = (node: ThreeObject, top: ThreeObject) => {
+      if (node.visible === false) return;
+      if (node.geometry && !(node.material && [node.material].flat().every(unseen))) {
+        const box = projectBox({ canvas, camera, object: node });
+        const depth = box && depthAt(box, x, y, flat);
+        if (depth != null) hits.push({ canvas, camera, object: top, mesh: node, at, pass, depth });
+      }
+      for (const child of node.children) visit(child, top);
+    };
+    for (const child of scene.children) visit(child, child);
+  }
+  hits.sort((a, b) => b.pass - a.pass || a.depth - b.depth);
+  const front = new Map<ThreeObject, ObjectHit>();
+  for (const { pass: _pass, depth: _depth, ...hit } of hits) {
+    if (!front.has(hit.object)) front.set(hit.object, hit);
+  }
+  return [...front.values()];
+}
+
 const DEG = 180 / Math.PI;
 const round = (n: number, places: number) => Number(n.toFixed(places));
 
-export function readTransform({ position, rotation, scale }: ThreeObject): ObjectTransform {
+/**
+ * Position, rotation and scale as they are drawn. An object whose matrix the
+ * page writes itself keeps stale values in those three, so they are read back
+ * out of the matrix.
+ * Note: a mirrored matrix (negative scale) reads as a turn; three.js
+ * flips the x scale by the determinant.
+ */
+export function readTransform(object: ThreeObject): ObjectTransform {
+  if (object.matrixAutoUpdate === false) {
+    const m = object.matrix.elements;
+    const size = [0, 4, 8].map((i) => Math.hypot(m[i], m[i + 1], m[i + 2]) || 1);
+    const m13 = Math.max(-1, Math.min(1, m[8] / size[2]));
+    const level = Math.abs(m13) < 0.9999999;
+    return {
+      position: [round(m[12], 3), round(m[13], 3), round(m[14], 3)],
+      rotation: [
+        round(DEG * (level ? Math.atan2(-m[9] / size[2], m[10] / size[2]) : Math.atan2(m[6] / size[1], m[5] / size[1])), 1),
+        round(DEG * Math.asin(m13), 1),
+        round(level ? DEG * Math.atan2(-m[4] / size[1], m[0] / size[0]) : 0, 1),
+      ],
+      scale: [round(size[0], 3), round(size[1], 3), round(size[2], 3)],
+    };
+  }
+  const { position, rotation, scale } = object;
   return {
     position: [round(position.x, 3), round(position.y, 3), round(position.z, 3)],
     rotation: [round(rotation.x * DEG, 1), round(rotation.y * DEG, 1), round(rotation.z * DEG, 1)],

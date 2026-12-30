@@ -50,7 +50,7 @@ export function thumbFrame(rect: Frame, cell: Cell, fill: boolean, from?: { left
   };
 }
 
-/** Where the first text or picture inside an element is, in page coordinates. */
+/** Where the first text or picture inside an element is, in viewport coordinates. */
 function firstInk(element: Element): { left: number; top: number } | undefined {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   const range = document.createRange();
@@ -58,7 +58,7 @@ function firstInk(element: Element): { left: number; top: number } | undefined {
     if (node instanceof Element ? !node.matches('img, svg, canvas, video') : !node.textContent?.trim()) continue;
     range.selectNode(node);
     const { left, top, width, height } = range.getBoundingClientRect();
-    if (width > 0 && height > 0) return { left: left + window.scrollX, top: top + window.scrollY };
+    if (width > 0 && height > 0) return { left, top };
   }
   return undefined;
 }
@@ -76,7 +76,7 @@ function backdropColor(element: Element): string | null {
  * The two frames for an element. What is framed is its box, or what it holds when the box itself
  * paints nothing (a centred heading's box runs the width of its column). An element too large to
  * show whole starts at its corner, or at its content when that is far from the corner or the box
- * paints nothing.
+ * paints nothing. They are measured from the element's corner, so they hold when it moves.
  */
 function subjectFrames(element: Element): Record<keyof VersionThumb, Frame> {
   const style = getComputedStyle(element);
@@ -88,9 +88,11 @@ function subjectFrames(element: Element): Record<keyof VersionThumb, Frame> {
   const range = document.createRange();
   range.selectNodeContents(element);
   const held = range.getBoundingClientRect();
-  const box = bare && held.width > 0 && held.height > 0 ? held : element.getBoundingClientRect();
-  const rect = { left: box.left + window.scrollX, top: box.top + window.scrollY, width: box.width, height: box.height };
-  const ink = firstInk(element);
+  const corner = element.getBoundingClientRect();
+  const box = bare && held.width > 0 && held.height > 0 ? held : corner;
+  const rect = { left: box.left - corner.left, top: box.top - corner.top, width: box.width, height: box.height };
+  const first = firstInk(element);
+  const ink = first && { left: first.left - corner.left, top: first.top - corner.top };
   const far = ink && (bare || ink.left - rect.left > FAR || ink.top - rect.top > FAR);
   const from = ink && (far ? ink : rect);
   return { slot: thumbFrame(rect, SLOT, true, from), peek: thumbFrame(rect, PEEK, false, from) };
@@ -110,9 +112,7 @@ export async function drawThumb(
   const framed = frames.get(subject) ?? subjectFrames(subject);
   frames.set(subject, framed);
   const box = subject.getBoundingClientRect();
-  const left = box.left + window.scrollX;
-  const top = box.top + window.scrollY;
-  const bottom = Math.max(framed.slot.top + framed.slot.height, framed.peek.top + framed.peek.height);
+  const depth = Math.max(framed.slot.top + framed.slot.height, framed.peek.top + framed.peek.height);
   const scale = Math.min(
     PIXELS * Math.max(SLOT.width / framed.slot.width, PEEK.width / framed.peek.width),
     MAX_CANVAS / box.width,
@@ -125,7 +125,7 @@ export async function drawThumb(
     scale,
     style: { margin: '0' },
     filter: (node) =>
-      !(node instanceof Element) || node === subject || node.getBoundingClientRect().top + window.scrollY < bottom,
+      !(node instanceof Element) || node === subject || node.getBoundingClientRect().top - subject.getBoundingClientRect().top < depth,
   });
   const style = getComputedStyle(subject);
   const [red = 0, green = 0, blue = 0] = style.color.match(/[\d.]+/g)?.map(Number) ?? [];
@@ -145,14 +145,15 @@ export async function drawThumb(
     context.imageSmoothingQuality = 'high';
     context.fillStyle = backdrop;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(picture, (left - frame.left) * zoom, (top - frame.top) * zoom, box.width * zoom, box.height * zoom);
+    context.drawImage(picture, -frame.left * zoom, -frame.top * zoom, box.width * zoom, box.height * zoom);
     context.globalAlpha = Number(style.opacity);
     for (const drawn of canvases) {
       const at = drawn.getBoundingClientRect();
+      const corner = subject.getBoundingClientRect();
       context.drawImage(
         drawn,
-        (at.left + window.scrollX - frame.left) * zoom,
-        (at.top + window.scrollY - frame.top) * zoom,
+        (at.left - corner.left - frame.left) * zoom,
+        (at.top - corner.top - frame.top) * zoom,
         at.width * zoom,
         at.height * zoom
       );

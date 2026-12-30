@@ -7,6 +7,14 @@ import { EditPanel, type EditToolbarApi } from './EditPanel';
 import { springEasing } from './motion';
 import { columnSnap, coveredColumns, draggedSize, resizeTarget, sizeProperties } from './useResizeHandles';
 
+type GetByRole = ReturnType<typeof render>['getByRole'];
+const plural = (n: number) => `${n} change${n === 1 ? '' : 's'}`;
+function applyFromReview(getByRole: GetByRole, n: number) {
+  fireEvent.click(getByRole('button', { name: `Review ${n} pending change${n === 1 ? '' : 's'}` }));
+  fireEvent.click(getByRole('button', { name: `Apply ${plural(n)}` }));
+}
+const undoKey = () => fireEvent.keyDown(window, { key: 'z', metaKey: true });
+
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -141,6 +149,11 @@ it('switches sections with digit keys and steps back on Escape', async () => {
     />
   );
   await findByRole('heading');
+  expect(queryByRole('button', { name: 'Motion' })).toBeNull();
+  fireEvent.click(getByRole('button', { name: 'Show names' }));
+  expect(getByRole('button', { name: 'Typography' }).dataset).toMatchObject({ label: 'Typography', key: '3' });
+  fireEvent.click(getByRole('button', { name: 'Hide names' }));
+  fireEvent.click(getByRole('button', { name: /^More/ }));
   expect(getByRole('button', { name: 'Motion' }).className).toContain('pa-edit-rail-btn--empty');
 
   fireEvent.keyDown(window, { key: '4' });
@@ -239,18 +252,19 @@ it('records a scrubbed transition duration as one pending change', async () => {
   pointer('pointerup', 45);
 
   expect(el.style.getPropertyValue('transition-duration')).toBe('300ms');
-  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  applyFromReview(getByRole, 1);
   const [[pending]] = onApply.mock.calls as unknown as [[Map<Element, Map<string, unknown>>]];
   expect(pending.get(el)?.get('normal')).toEqual([
     { property: 'transition-duration', oldValue: '0.15s', newValue: '300ms' },
   ]);
 
+  fireEvent.click(getByRole('button', { name: 'Motion' }));
   fireEvent.change(container.querySelector('.pa-motion-easing select')!, {
     target: { value: springEasing(0.2) },
   });
   expect((getByLabelText('Bounce value') as HTMLInputElement).value).toBe('0.2');
   fireEvent.change(getByLabelText('Bounce value'), { target: { value: '0.4' } });
-  fireEvent.click(getByRole('button', { name: 'Apply 2 pending changes' }));
+  applyFromReview(getByRole, 2);
   const calls = onApply.mock.calls as unknown as Array<
     [Map<Element, Map<string, Array<Record<string, string>>>>]
   >;
@@ -314,7 +328,7 @@ it('slows the preview without touching the timing that Apply writes, and lets go
   fireEvent.click(speed);
   expect(speed.textContent).toBe('5%');
   expect(running.playbackRate).toBe(0.05);
-  expect(queryByRole('button', { name: 'Apply 1 pending change' })).toBeNull();
+  expect(queryByRole('button', { name: 'Review 1 pending change' })).toBeNull();
 
   const label = getByText('Duration');
   const pointer = (type: string, clientX: number) =>
@@ -322,7 +336,7 @@ it('slows the preview without touching the timing that Apply writes, and lets go
   pointer('pointerdown', 0);
   pointer('pointermove', 45);
   pointer('pointerup', 45);
-  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  applyFromReview(getByRole, 1);
   const [[pending]] = onApply.mock.calls as unknown as [[Map<Element, Map<string, unknown>>]];
   expect(pending.get(el)?.get('normal')).toEqual([
     { property: 'transition-duration', oldValue: '0.15s', newValue: '300ms' },
@@ -383,9 +397,9 @@ it('drags Weight in steps of 100, keeps Bold in agreement and undoes one step at
 
   fireEvent.click(bold);
   expect(field.value).toBe('400');
-  fireEvent.click(getByRole('button', { name: /^Undo/ }));
+  undoKey();
   expect([field.value, bold.getAttribute('aria-pressed')]).toEqual(['900', 'true']);
-  fireEvent.click(getByRole('button', { name: /^Undo/ }));
+  undoKey();
   expect(field.value).toBe('400');
   el.remove();
 });
@@ -486,7 +500,6 @@ it('applies only the selected version, drops the others, and keeps what a partia
 
   act(() => toolbarApi?.selectVersion(1));
   expect((getByRole('textbox') as HTMLTextAreaElement).value).toBe('Goodbye');
-  expect(getByRole('button', { name: 'Apply V1, 1 pending change. Discards V2' })).toBeTruthy();
   fireEvent.click(getByRole('button', { name: 'Review 1 pending change' }));
   fireEvent.click(getByRole('button', { name: 'Apply V1, 1 change. Discards V2' }));
   await waitFor(() => expect(toolbarApi?.versions).toHaveLength(1));
@@ -556,12 +569,13 @@ it('resizes the selected element from a corner handle as pending width and heigh
   fireEvent.pointerMove(handle('w'), { clientX: 60, clientY: 40 });
   expect(el.style.width).toBe('120px');
 
-  fireEvent.click(getByRole('button', { name: 'Apply 2 pending changes' }));
+  applyFromReview(getByRole, 2);
   expect(onApply.mock.calls[0][0].get(el)?.get('normal')).toEqual([
     { property: 'width', oldValue: '100px', newValue: '120px' },
     { property: 'height', oldValue: '50px', newValue: '60px' },
   ]);
 
+  fireEvent.click(getByRole('button', { name: /^More/ }));
   fireEvent.click(getByRole('button', { name: 'Motion' }));
   expect(container.querySelector('.pa-size-handle')).toBeNull();
   expect(container.querySelector('.pa-spacing-handle')).toBeNull();
@@ -721,9 +735,8 @@ it('records a whole padding drag as one pending change and one undo step', async
     { property: 'padding-top', oldValue: '16px', newValue: '24px' },
   ]);
 
-  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  undoKey();
   expect(el.style.padding).toBe('16px');
-  expect(getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true);
 
   pointer('pointerdown', 108);
   pointer('pointermove', 116, true);
@@ -820,14 +833,14 @@ it('resizes the grid item around the selected element and records its span as pe
   fireEvent.pointerUp(handle, { pointerId: 1, clientX: 200, clientY: 30 });
   fireEvent.keyDown(handle, { key: 'ArrowDown' });
 
-  expect(container.querySelector('.pa-size-handle')).toBeNull();
+  expect(container.querySelector('.pa-edit-outlines .pa-size-handle')).toBeNull();
   if (!container.querySelector('[aria-label="Width value"]')) {
     fireEvent.click(getByRole('button', { name: 'Layout' }));
   }
   expect(getByRole('textbox', { name: 'Width value' })).toHaveProperty('disabled', true);
   expect(getByRole('textbox', { name: 'Height value' })).toHaveProperty('disabled', true);
 
-  fireEvent.click(getByRole('button', { name: 'Apply 2 pending changes' }));
+  applyFromReview(getByRole, 2);
   expect(onApply.mock.calls[0][0].get(card)?.get('normal')).toEqual([
     { property: 'grid-column', oldValue: 'auto', newValue: 'span 2' },
     { property: 'grid-row', oldValue: 'auto', newValue: 'span 2' },
@@ -881,14 +894,14 @@ it('records one object-position change when a cropped image is dragged inside it
   fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true });
   expect(img.style.objectPosition).toBe('35% 50%');
 
-  fireEvent.click(getByRole('button', { name: 'Apply 1 pending change' }));
+  applyFromReview(getByRole, 1);
   expect(onApply.mock.calls[0][0].get(img)?.get('normal')).toEqual([
     { property: 'object-position', oldValue: '50% 50%', newValue: '35% 50%' },
   ]);
 
-  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  undoKey();
   expect(img.style.objectPosition).toBe('25% 50%');
-  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  undoKey();
   expect(img.style.objectPosition).toBe('50% 50%');
   img.remove();
 });
@@ -1037,7 +1050,7 @@ it('picks a three.js object by level, edits it in the Transform section and send
   expect(monitor.rotation.y).toBeCloseTo(Math.PI / 6);
   await waitFor(() => expect(toolbarApi).toMatchObject({ pendingCount: 1, ownPendingCount: 1 }));
 
-  fireEvent.click(getByRole('button', { name: 'Undo' }));
+  undoKey();
   expect(monitor.rotation.y).toBe(0);
   fireEvent.change(getByRole('textbox', { name: 'Rotation Y' }), { target: { value: '30' } });
 

@@ -36,7 +36,14 @@ import { AreaSelectOverlay } from './annotate/AreaSelectOverlay';
 import { buildAnnotationEntry } from './annotate/buildAnnotationEntry';
 import { AnnotationBadgesOverlay } from './annotate/AnnotationBadgesOverlay';
 import { ElementOverlay } from './annotate/ElementOverlay';
-import { isPixelAgentElement, pickElementAt, PA_OWN_SELECTOR } from './annotate/pickElement';
+import {
+  isPixelAgentElement,
+  pickElementAt,
+  pickObjectAt,
+  PA_OWN_SELECTOR,
+} from './annotate/pickElement';
+import { ObjectOverlay } from './annotate/ObjectOverlay';
+import type { ObjectHit } from './edit/threeObject';
 import { SessionPanel } from './annotate/SessionPanel';
 import { Toolbar } from './shadow/Toolbar';
 import { CheckPanel } from './check/CheckPanel';
@@ -186,7 +193,11 @@ interface AreaDragState {
 interface PendingAnnotation {
   elements: Element[];
   areaBbox?: { x: number; y: number; width: number; height: number };
+  /** A three.js object on the canvas that is the only element. */
+  object?: ObjectHit;
 }
+
+const SAME_SPOT_PX = 4;
 
 function normalizeAreaRect(drag: AreaDragState) {
   const x = Math.min(drag.startX, drag.currentX);
@@ -248,6 +259,8 @@ function PixelAgentOverlay({
 
   const [hoveredElement, setHoveredElement] = useState<Element | null>(null);
   const [selectedElement, setSelectedElement] = useState<Element | null>(null);
+  const [hoveredObject, setHoveredObject] = useState<ObjectHit | null>(null);
+  const lastObjectClick = useRef({ x: -1, y: -1, step: 0 });
   const [multiSelected, setMultiSelected] = useState<Element[]>([]);
   const [pendingAnnotation, setPendingAnnotation] = useState<PendingAnnotation | null>(null);
   const [areaDrag, setAreaDrag] = useState<AreaDragState | null>(null);
@@ -329,6 +342,7 @@ function PixelAgentOverlay({
       !(mode === 'annotate' && captureMode === 'area') &&
       !isPixelAgentElement(document.elementFromPoint(point.x, point.y));
     setHoveredElement(resume ? pickElementAt(point.x, point.y) : null);
+    setHoveredObject(null);
   }, [interacting]);
 
   const handleMouseMove = useCallback(
@@ -345,7 +359,9 @@ function PixelAgentOverlay({
       }
 
       if (captureMode !== 'area') {
-        setHoveredElement(pickElementAt(e.clientX, e.clientY));
+        const object = pickObjectAt(e.clientX, e.clientY);
+        setHoveredObject((prev) => (prev?.object === object?.object ? prev : object));
+        setHoveredElement(object ? null : pickElementAt(e.clientX, e.clientY));
       }
     },
     [active, mode, areaDrag, captureMode, interacting]
@@ -393,6 +409,17 @@ function PixelAgentOverlay({
 
       e.preventDefault();
       e.stopPropagation();
+
+      const last = lastObjectClick.current;
+      const again = Math.hypot(e.clientX - last.x, e.clientY - last.y) < SAME_SPOT_PX;
+      const step = again ? last.step + 1 : 0;
+      lastObjectClick.current = { x: e.clientX, y: e.clientY, step };
+      const object = pickObjectAt(e.clientX, e.clientY, step);
+      if (object) {
+        setPendingAnnotation({ elements: [object.canvas], object });
+        setSelectedElement(null);
+        return;
+      }
 
       const target = pickElementAt(e.clientX, e.clientY);
       if (!target) return;
@@ -451,13 +478,14 @@ function PixelAgentOverlay({
     (note: string, continuous: boolean) => {
       if (!pendingAnnotation || !note.trim()) return;
 
-      const { elements, areaBbox } = pendingAnnotation;
+      const { elements, areaBbox, object } = pendingAnnotation;
       if (elements.length === 0 && !areaBbox) return;
 
       const entry = buildAnnotationEntry({
         elements,
         note,
         areaBbox,
+        object,
       });
 
       setAnnotations((prev) => [...prev, entry]);
@@ -748,6 +776,7 @@ function PixelAgentOverlay({
     setMode(nextMode);
     setSelectedElement(null);
     setHoveredElement(null);
+    setHoveredObject(null);
     setPendingAnnotation(null);
     setMultiSelected([]);
     setAreaDrag(null);
@@ -770,6 +799,7 @@ function PixelAgentOverlay({
     setMode('idle');
     setSelectedElement(null);
     setHoveredElement(null);
+    setHoveredObject(null);
     setPendingAnnotation(null);
     setMultiSelected([]);
     setAreaDrag(null);
@@ -824,6 +854,7 @@ function PixelAgentOverlay({
             selected={selectedElement}
             multiSelected={multiSelected}
           />
+          <ObjectOverlay hovered={hoveredObject} selected={pendingAnnotation?.object ?? null} />
           <AnnotationBadgesOverlay
             annotations={annotations}
             activeId={activeAnnotationId}
@@ -837,6 +868,7 @@ function PixelAgentOverlay({
         <AnnotationPopover
           elements={pendingAnnotation.elements}
           areaBbox={pendingAnnotation.areaBbox}
+          object={pendingAnnotation.object}
           onSubmit={addAnnotation}
           onCancel={cancelAnnotation}
         />

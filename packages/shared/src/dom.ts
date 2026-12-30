@@ -472,11 +472,31 @@ export function formatComputedStyles(styles: Record<string, string>): string {
     .join(' | ');
 }
 
+function objectName(object: NonNullable<AnnotationEntry['object']>): string {
+  return object.name ? `${object.name} (${object.type})` : object.type;
+}
+
 export function formatAnnotation(entry: AnnotationEntry): string {
   const parts: string[] = [entry.selector];
 
+  if (entry.object) {
+    const { path, part, position, rotation, scale } = entry.object;
+    parts.push(`object:${objectName(entry.object)}`);
+    if (path.length > 0) parts.push(`in:${path.join(' > ')}`);
+    if (part) parts.push(`part:${part}`);
+    parts.push(
+      `position:${position.join(',')}`,
+      `rotation:${rotation.join(',')}deg`,
+      `scale:${scale.join(',')}`
+    );
+  }
+
   if (entry.position) {
     parts.push(`pos:${entry.position.x},${entry.position.y}`);
+  }
+
+  if (entry.object && entry.bbox) {
+    parts.push(`size:${entry.bbox.width}x${entry.bbox.height}`);
   }
 
   const text = entry.selectedText ?? entry.elementText;
@@ -516,7 +536,9 @@ export function shortenSelectorForDisplay(selector: string): string {
 export function getAnnotationSessionDisplay(entry: AnnotationEntry): AnnotationSessionDisplay {
   let target: string;
 
-  if (entry.selectors && entry.selectors.length > 1) {
+  if (entry.object) {
+    target = entry.object.name || entry.object.type;
+  } else if (entry.selectors && entry.selectors.length > 1) {
     target = `${entry.selectors.length} elements`;
   } else if (
     entry.componentName &&
@@ -550,6 +572,19 @@ export function getAnnotationSessionDisplay(entry: AnnotationEntry): AnnotationS
 export function formatAnnotationBlock(entry: AnnotationEntry, index: number): string {
   const lines: string[] = [`### ${index}. \`${entry.selector}\``];
   lines.push(`- **note:** ${entry.note}`);
+
+  if (entry.object) {
+    const { path, part, position, rotation, scale } = entry.object;
+    const within = path.length > 0 ? ` in ${path.join(' > ')}` : '';
+    lines.push(`- **object:** ${objectName(entry.object)}${within}${part ? `, at its part ${part}` : ''}`);
+    lines.push(
+      `- **transform:** position [${position.join(', ')}] · rotation [${rotation.join(', ')}]° · scale [${scale.join(', ')}]`
+    );
+    if (entry.bbox) {
+      const { x, y, width, height } = entry.bbox;
+      lines.push(`- **on screen:** ${width}×${height} at ${x},${y}`);
+    }
+  }
 
   const text = entry.selectedText ?? entry.elementText;
   if (text) lines.push(`- **text:** ${text}`);

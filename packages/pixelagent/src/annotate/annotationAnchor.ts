@@ -4,6 +4,11 @@ import { resolveElementFromEntry } from '@pixelagent/shared';
 /** Screen-space anchor for an annotation pin (live element preferred). */
 export function getAnnotationAnchorRect(entry: AnnotationEntry): DOMRect | null {
   const el = resolveElementFromEntry(entry);
+  if (el && entry.object) {
+    const canvas = el.getBoundingClientRect();
+    const { x, y } = entry.object.offset;
+    return new DOMRect(canvas.x + x, canvas.y + y, 0, 0);
+  }
   if (el) return el.getBoundingClientRect();
 
   if (entry.bbox) {

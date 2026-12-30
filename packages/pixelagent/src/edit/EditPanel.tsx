@@ -41,7 +41,8 @@ import { INTERACT_KEY_LABEL, forwardLinkClick, useInteractKey } from '../hooks/u
 import { ElementLabel } from '../ui/ElementLabel';
 import { MoveIcon } from '../ui/icons';
 import {
-  IconApply,
+  IconMore,
+  IconNames,
   IconBorder,
   IconContent,
   IconFile,
@@ -50,7 +51,6 @@ import {
   IconMotion,
   IconTransform,
   IconPointer,
-  IconReset,
   IconTargeting,
   IconTypography,
   IconUndo,
@@ -61,6 +61,7 @@ import {
   sectionForProperty,
   type EditSectionId,
 } from './editSectionDefaults.js';
+import { colorLabel } from './colorModel.js';
 import { readMotionRows } from './motion.js';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
 import { MatchDesignPopover } from './MatchDesignPopover';
@@ -75,9 +76,22 @@ import { useThreeObject } from './useThreeObject';
 import { SelectionLine } from './SelectionLine';
 import { SpacingOverlay } from './SpacingOverlay';
 import { useReorder } from './useReorder';
-import { useResizeHandles } from './useResizeHandles';
+import { SIZE_HANDLES, useResizeHandles } from './useResizeHandles';
 import { applyStatusTone } from './submitApply';
 import { drawThumb, type VersionThumb } from './versionThumb';
+
+function sectionPeek(section: string | undefined, el: Element | null): string | undefined {
+  if (!el || !section) return undefined;
+  const cs = getComputedStyle(el);
+  if (section === 'typography') return `${Math.round(parseFloat(cs.fontSize))}px / ${cs.fontWeight}`;
+  if (section === 'fill') return colorLabel(cs.backgroundColor);
+  if (section === 'border') return `${cs.borderTopWidth} · radius ${cs.borderTopLeftRadius}`;
+  if (section === 'layout') {
+    const box = el.getBoundingClientRect();
+    return `${cs.display} · ${Math.round(box.width)} × ${Math.round(box.height)}`;
+  }
+  return undefined;
+}
 
 const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = [
   { id: 'targeting', label: 'Targeting', Icon: IconTargeting },
@@ -92,6 +106,8 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
 ];
 
 const FLYOUT_WIDTH = 272;
+/** Width the rail gains when it shows names; matches `.pa-edit-rail--wide` in pixelagent.css. */
+const RAIL_NAMES_WIDTH = 108;
 const CHANGE_INLINE_MAX_CHARS = 16;
 
 function plural(count: number, noun: string): string {
@@ -142,6 +158,9 @@ export interface EditToolbarApi {
   /** The panel's own changes, which leaving Edit would drop. */
   ownPendingCount: number;
   apply: () => void;
+  canUndo: boolean;
+  /** Takes back the last change, one pointer press or keystroke at a time. */
+  undo: () => void;
   /** Takes back the changes of the version on the page; the other versions keep theirs. */
   reset: () => void;
   /** Saved sets of style changes; the active one is on the page and is what Apply sends. */
@@ -202,7 +221,6 @@ export function EditPanel({
     restores,
     clearAllPending,
     canUndo,
-    canReset,
     pushUndo,
     updateProperty,
     updateProperties,
@@ -315,7 +333,14 @@ export function EditPanel({
   const selectedIsGridItem = gridResize.spans !== null && gridResize.target === selectedElement;
   const sizeHandles = selectedIsGridItem ? [] : resize.handles;
 
-  const { elementRef: panelRef, position, isDragging, style, dragHandleProps } = useDraggable({
+  const {
+    elementRef: panelRef,
+    position,
+    setPosition,
+    isDragging,
+    style,
+    dragHandleProps,
+  } = useDraggable({
     computeDefaultPosition: (rect) => ({
       x: window.innerWidth - rect.width - 16,
       y: 16,
@@ -615,6 +640,7 @@ export function EditPanel({
   const actions = {
     apply: handleApply,
     reset: resetAll,
+    undo,
     addVersion: addPicturedVersion,
     selectVersion,
     removeVersion,
@@ -628,6 +654,8 @@ export function EditPanel({
       pendingCount: totalPendingCount,
       ownPendingCount,
       apply: () => void toolbarActions.current.apply(),
+      canUndo,
+      undo: () => toolbarActions.current.undo(),
       reset: () => toolbarActions.current.reset(),
       versions: versions.map((v) => ({ ...v, thumb: thumbs[v.id] })),
       activeVersion,
@@ -638,7 +666,7 @@ export function EditPanel({
       restoreVersion: () => toolbarActions.current.restoreVersion(),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onToolbarApi, totalPendingCount, ownPendingCount, versionKey, activeVersion, thumbs, removedVersion]);
+  }, [onToolbarApi, totalPendingCount, ownPendingCount, canUndo, versionKey, activeVersion, thumbs, removedVersion]);
   useEffect(() => () => onToolbarApi?.(null), [onToolbarApi]);
 
   const source = selectedElement ? readReactSource(selectedElement) : null;
@@ -732,15 +760,19 @@ export function EditPanel({
 
   // Rail tooltips: a short wait on the first one, none while moving between
   // buttons, none for keyboard focus.
-  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const [tip, setTip] = useState<{ text: string; peek?: string; top: number } | null>(null);
   const tipTimer = useRef(0);
   const tipHiddenAt = useRef(0);
   const showTip = (target: EventTarget, wait: boolean) => {
     const button = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
     const panel = panelRef.current;
     if (!button || !panel) return;
+    const text = button.dataset.tip ?? '';
+    const peek = sectionPeek(button.dataset.section, selectedElement);
+    if (wide && !peek && text.replace(/ · \d$/, '') === button.dataset.label) return hideTip();
     const next = {
-      text: button.dataset.tip ?? '',
+      text,
+      peek,
       top:
         button.getBoundingClientRect().top -
         panel.getBoundingClientRect().top +
@@ -758,6 +790,65 @@ export function EditPanel({
     });
   };
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+  const tipHandlers = {
+    onPointerOver: (e: ReactPointerEvent) => showTip(e.target, true),
+    onPointerLeave: hideTip,
+    onPointerDown: hideTip,
+    onFocus: (e: FocusEvent) => {
+      if (e.target.matches(':focus-visible')) showTip(e.target, false);
+    },
+    onBlur: hideTip,
+  };
+
+  // The rail with names grows away from the screen edge it sits near, so its
+  // outer edge and the buttons under the pointer's column stay where they were.
+  const [wide, setWide] = useState(false);
+  const grewLeft = useRef(false);
+  const toggleWide = () => {
+    if (!wide) grewLeft.current = flyoutSide === 'left';
+    const shift = grewLeft.current ? (wide ? RAIL_NAMES_WIDTH : -RAIL_NAMES_WIDTH) : 0;
+    setPosition((p) => p && { ...p, x: p.x + shift });
+    setWide(!wide);
+  };
+
+  const [showEmpty, setShowEmpty] = useState(false);
+  useEffect(() => setShowEmpty(false), [selectedElement]);
+  // Empty sections sit after the More button, shown or not, so the buttons
+  // above it never move; one opened by its digit shows there too.
+  const tail = SECTIONS.filter(({ id }) => emptySections.has(id) && !changedSections.has(id));
+  const tailIds = new Set(tail.map(({ id }) => id));
+  const sectionButton = ({ id, label, Icon }: (typeof SECTIONS)[number]) => {
+    const key = SECTIONS.findIndex((s) => s.id === id) + 1;
+    return (
+      <GlassButton
+        key={id}
+        variant="ghost"
+        className={`pa-edit-rail-btn${activeSection === id ? ' pa-glass-btn--active' : ''}${emptySections.has(id) ? ' pa-edit-rail-btn--empty' : ''}`}
+        aria-label={label}
+        aria-pressed={activeSection === id}
+        data-section={id}
+        data-label={label}
+        data-key={key}
+        data-tip={`${label}${changedSections.has(id) ? ' (changed)' : ''}${emptySections.has(id) ? ' (empty)' : ''} · ${key}`}
+        disabled={!selectedElement}
+        onClick={() => {
+          setOpenedByKey(false);
+          setActiveSection(activeSection === id ? null : id);
+        }}
+      >
+        <Icon />
+        {changedSections.has(id) ? <span className="pa-edit-rail-dot" aria-hidden="true" /> : null}
+      </GlassButton>
+    );
+  };
+
+  const railRef = useRef<HTMLDivElement>(null);
+  const [activeTop, setActiveTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const pressed = railRef.current?.querySelector<HTMLElement>('[data-section][aria-pressed="true"]');
+    setActiveTop(pressed ? pressed.offsetTop : null);
+  });
+
 
   const quiet = activeSection === 'motion' || !!three.picked;
   const selectedShown = three.picked ? null : selectedElement;
@@ -925,13 +1016,26 @@ export function EditPanel({
             selected={gridResize.target}
             outlineOnly
             primaryAction={
-              <button
-                type="button"
-                className="pa-resize-handle"
-                aria-label={`Grid span ${plural(gridResize.spans.column, 'column')} by ${plural(gridResize.spans.row, 'row')}. Drag or use arrow keys to resize`}
-                title="Drag to resize"
-                {...gridResize.handleProps}
-              />
+              <>
+                {SIZE_HANDLES.filter(
+                  (handle) => handle !== 'se' && (selectedIsGridItem || handle.length === 2)
+                ).map((handle) => (
+                  <span
+                    key={handle}
+                    className={`pa-size-handle pa-size-handle--${handle}`}
+                    aria-hidden="true"
+                    {...gridResize.handleProps(handle)}
+                  />
+                ))}
+                <button
+                  type="button"
+                  className="pa-size-handle pa-size-handle--se pa-resize-handle"
+                  aria-label={`Grid span ${plural(gridResize.spans.column, 'column')} by ${plural(gridResize.spans.row, 'row')}. Drag or use arrow keys to resize`}
+                  title="Drag to resize"
+                  {...gridResize.handleProps('se')}
+                  onKeyDown={gridResize.onKeyDown}
+                />
+              </>
             }
           />
         </div>
@@ -960,110 +1064,84 @@ export function EditPanel({
       >
         <GlassPanel variant="sheet" side="right" className="pa-edit-panel-glass pa-edit-rail-glass">
           <div
-            className="pa-edit-rail"
-            onPointerOver={(e: ReactPointerEvent) => showTip(e.target, true)}
-            onPointerLeave={hideTip}
-            onPointerDown={hideTip}
-            onFocus={(e: FocusEvent) => {
-              if (e.target.matches(':focus-visible')) showTip(e.target, false);
-            }}
-            onBlur={hideTip}
+            ref={railRef}
+            className={`pa-edit-rail${wide ? ' pa-edit-rail--wide' : ''}`}
+            role="toolbar"
+            aria-label="Edit sections"
+            aria-orientation="vertical"
+            {...tipHandlers}
           >
+            {activeTop === null ? null : (
+              <span
+                className={`pa-edit-rail-active${openedByKey ? ' pa-edit-rail-active--instant' : ''}`}
+                style={{ transform: `translateY(${activeTop}px)` }}
+                aria-hidden="true"
+              />
+            )}
             <button
               type="button"
               className="pa-edit-panel-drag"
               aria-label="Drag edit panel"
               data-tip="Drag to move"
+              data-label="Drag to move"
               {...dragHandleProps}
             >
               <MoveIcon />
             </button>
-
-            {SECTIONS.flatMap(({ id, label, Icon }) => [
-              <GlassButton
-                key={id}
-                variant="ghost"
-                className={`pa-edit-rail-btn${activeSection === id ? ' pa-glass-btn--active' : ''}${emptySections.has(id) ? ' pa-edit-rail-btn--empty' : ''}`}
-                aria-label={label}
-                aria-pressed={activeSection === id}
-                data-tip={`${label}${changedSections.has(id) ? ' (changed)' : ''}${emptySections.has(id) ? ' (empty)' : ''} · ${SECTIONS.findIndex((s) => s.id === id) + 1}`}
-                disabled={!selectedElement}
-                onClick={() => {
-                  setOpenedByKey(false);
-                  setActiveSection(activeSection === id ? null : id);
-                }}
-              >
-                <Icon />
-                {changedSections.has(id) ? (
-                  <span className="pa-edit-rail-dot" aria-hidden="true" />
-                ) : null}
-              </GlassButton>,
-              id === 'targeting' ? (
-                <span key="target-divider" className="pa-edit-rail-divider" aria-hidden="true" />
-              ) : null,
-            ])}
+            <GlassButton
+              variant="ghost"
+              className="pa-edit-rail-btn"
+              aria-label={wide ? 'Hide names' : 'Show names'}
+              aria-expanded={wide}
+              data-tip={wide ? 'Hide names' : 'Show names'}
+              data-label="Hide names"
+              onClick={toggleWide}
+            >
+              <IconNames />
+            </GlassButton>
 
             <span className="pa-edit-rail-divider" aria-hidden="true" />
 
+            {SECTIONS.filter(({ id }) => !tailIds.has(id)).map(sectionButton)}
+
             <MatchDesignPopover element={selectedElement} onApply={updateElements} />
 
-            <GlassButton
-              variant="ghost"
-              className="pa-edit-rail-btn"
-              aria-label="Undo"
-              data-tip="Undo"
-              onClick={undo}
-              disabled={!canUndo}
-            >
-              <IconUndo />
-            </GlassButton>
-            <GlassButton
-              variant="ghost"
-              className="pa-edit-rail-btn"
-              aria-label="Reset"
-              data-tip="Reset"
-              onClick={resetAll}
-              disabled={!canReset && reorder.pending.length === 0 && three.pendingCount === 0}
-            >
-              <IconReset />
-            </GlassButton>
-            <span className="pa-edit-rail-apply">
+            {tail.length > 0 ? (
               <GlassButton
-                variant="glass-primary"
-                className="pa-edit-rail-btn"
-                aria-label={
-                  handoff ? `Copy handoff (${pendingLabel})` : applyNaming(pendingLabel)
-                }
-                onClick={handleApply}
-                disabled={totalPendingCount === 0}
-                data-tip={
-                  handoff
-                    ? 'Copy handoff'
-                    : source?.sourceFile
-                    ? discards
-                      ? `Apply V${activeVersion} · discards ${discards}`
-                      : 'Apply'
-                    : 'No source file — Apply copies selector + changes to clipboard'
-                }
+                variant="ghost"
+                className="pa-edit-rail-btn pa-edit-rail-more"
+                aria-label={showEmpty ? 'Less: hide empty sections' : `More: ${tail.length} empty`}
+                aria-expanded={showEmpty}
+                data-label={showEmpty ? 'Less' : `More (${tail.length})`}
+                data-tip={showEmpty ? 'Less' : `More · ${tail.map(({ label }) => label).join(', ')}`}
+                onClick={() => setShowEmpty(!showEmpty)}
               >
-                <IconApply />
+                <IconMore />
               </GlassButton>
-              {totalPendingCount > 0 ? (
-                <button
-                  type="button"
-                  className="pa-edit-rail-count"
+            ) : null}
+
+            {tail.filter(({ id }) => showEmpty || activeSection === id).map(sectionButton)}
+
+            {totalPendingCount > 0 ? (
+              <>
+                <span className="pa-edit-rail-divider" aria-hidden="true" />
+                <GlassButton
+                  variant="ghost"
+                  className={`pa-edit-rail-btn${activeSection === 'changes' ? ' pa-glass-btn--active' : ''}`}
                   aria-label={`Review ${pendingLabel}`}
                   aria-pressed={activeSection === 'changes'}
+                  data-section="changes"
+                  data-label="Changes"
                   data-tip={'Review changes · hold \\ for original'}
                   onClick={() => {
                     setOpenedByKey(false);
                     setActiveSection(activeSection === 'changes' ? null : 'changes');
                   }}
                 >
-                  {totalPendingCount}
-                </button>
-              ) : null}
-            </span>
+                  <span className="pa-edit-rail-count">{totalPendingCount}</span>
+                </GlassButton>
+              </>
+            ) : null}
           </div>
         </GlassPanel>
 
@@ -1300,7 +1378,7 @@ export function EditPanel({
                       stateHint={stateHint}
                       sizeHint={
                         selectedIsGridItem
-                          ? 'Sized by its grid. Drag the corner handle to change the span.'
+                          ? 'Sized by its grid. Drag a handle to change the span.'
                           : null
                       }
                       onVariableChange={updateVariable}
@@ -1333,6 +1411,7 @@ export function EditPanel({
             aria-hidden="true"
           >
             {tip.text}
+            {tip.peek ? <span className="pa-edit-rail-tip-peek">{tip.peek}</span> : null}
           </span>
         ) : null}
 

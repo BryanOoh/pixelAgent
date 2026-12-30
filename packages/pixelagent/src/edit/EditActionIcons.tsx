@@ -14,15 +14,6 @@ export function IconMotion(props: IconProps) {
   return <StrokeIcon {...props} d="M2 13c5 0 4-10 12-10M2 13h2.5M11.5 3H14" />;
 }
 
-export function IconReset(props: IconProps) {
-  return (
-    <StrokeIcon
-      {...props}
-      d="M2 8a6 6 0 1 0 6-6 6.5 6.5 0 0 0-4.49 1.83L2 5.33M2 2v3.33h3.33"
-    />
-  );
-}
-
 function StrokeIcon({ className, d, dash }: IconProps & { d: string; dash?: string }) {
   return (
     <svg className={className} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -103,4 +94,12 @@ export function IconPointer(props: IconProps) {
 
 export function IconFile(props: IconProps) {
   return <StrokeIcon {...props} d="M4 2.25h5l3 3v8.5H4zM9 2.25v3h3" />;
+}
+
+export function IconNames(props: IconProps) {
+  return <StrokeIcon {...props} d="M2.75 4.5h.01M2.75 8h.01M2.75 11.5h.01M6 4.5h7.25M6 8h7.25M6 11.5h7.25" />;
+}
+
+export function IconMore(props: IconProps) {
+  return <StrokeIcon {...props} d="M4 6.25 8 10.25l4-4" />;
 }

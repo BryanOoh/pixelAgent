@@ -1,6 +1,6 @@
 {
   "name": "@pixelagent/cli",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "description": "PixelAgent setup CLI — configure MCP for Claude Code, Cursor, Codex and Gemini CLI",
   "license": "MIT",
   "publishConfig": {

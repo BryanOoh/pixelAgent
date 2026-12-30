@@ -333,6 +333,7 @@ export function MatchDesignPopover({ element, onApply }: MatchDesignPopoverProps
           aria-expanded={open}
           aria-controls={open ? dialogId : undefined}
           data-tip="Match design"
+          data-label="Match design"
           disabled={!element}
           onClick={() => setCss(open ? null : '')}
         >

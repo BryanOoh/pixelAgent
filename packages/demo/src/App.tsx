@@ -7,6 +7,7 @@ import { Bento } from './Bento';
 import { ShowcaseBento } from './ShowcaseBento';
 import { CanvasStrip, STRIP_TILE_COUNT } from './CanvasStrip';
 import { FloppyScene } from './FloppyScene';
+import { PlainScene } from './PlainScene';
 import { MotionLab } from './MotionLab';
 import { RingCarousel } from './RingCarousel';
 import './app.css';
@@ -333,6 +334,17 @@ export function App() {
               </span>
             </div>
             <FloppyScene />
+          </div>
+
+          <div className="site-specimen">
+            <div className="site-specimen-label">
+              <code>3d</code>
+              <span>
+                The same disks in plain three.js, two scenes drawn to one canvas that takes no
+                pointer events: point at one in Annotate mode
+              </span>
+            </div>
+            <PlainScene />
           </div>
 
           <Specimen kind="canvas" title="Tiles painted on one canvas" count={STRIP_TILE_COUNT}>

@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { PEEK, SLOT, thumbFrame } from './versionThumb';
+/** @vitest-environment jsdom */
+import { describe, expect, it, vi } from 'vitest';
+import { drawThumb, PEEK, SLOT, thumbFrame } from './versionThumb';
+
+vi.mock('../glass/copyToCanvas', () => ({ copyToCanvas: async () => document.createElement('canvas') }));
 
 const holds = (frame: ReturnType<typeof thumbFrame>, rect: ReturnType<typeof thumbFrame>) =>
   frame.left <= rect.left &&
@@ -54,5 +57,29 @@ describe('thumbFrame', () => {
 
     expect(frame.left + frame.width / 2).toBeCloseTo(canvas.left + canvas.width / 2);
     expect(canvas.height / frame.height).toBeGreaterThan(0.8);
+  });
+});
+
+describe('drawThumb', () => {
+  it('keeps the element in the picture after it moved on the page', async () => {
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: () => {}, drawImage } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('');
+    const tile = document.createElement('div');
+    tile.style.backgroundColor = 'red';
+    document.body.append(tile);
+    let box = new DOMRect(200, 230, 171, 150);
+    tile.getBoundingClientRect = () => box;
+    Range.prototype.getBoundingClientRect = () => box;
+
+    const frames = new WeakMap();
+    await drawThumb(tile, frames);
+    const before = drawImage.mock.calls.map((call) => call.slice(1));
+    drawImage.mockClear();
+    box = new DOMRect(400, 230, 171, 150);
+    await drawThumb(tile, frames);
+
+    expect(before).toHaveLength(2);
+    expect(drawImage.mock.calls.map((call) => call.slice(1))).toEqual(before);
   });
 });

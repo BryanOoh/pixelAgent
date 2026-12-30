@@ -486,11 +486,17 @@ export function patchTailwindLine(
   const classes = classStr.split(/\s+/).filter(Boolean);
   const patchCtx = ctx ?? { state: 'normal', targetScope: 'all-instances' };
   const newClass = prefixTailwindUtility(baseClass, patchCtx);
+  const startClass =
+    PROPERTY_MAP[change.property].scale === 'span' && /^\d+ \//.test(change.newValue)
+      ? `${PROPERTY_MAP[change.property].prefix}-start-`
+      : null;
   const filtered = classes.filter((c) => {
     if (ctx && !tailwindClassMatchesContext(c, patchCtx)) {
       return true;
     }
-    return !shouldRemove(stripTailwindVariants(c), change.property);
+    const utility = stripTailwindVariants(c);
+    if (startClass && utility.startsWith(startClass)) return false;
+    return !shouldRemove(utility, change.property);
   });
   filtered.push(newClass);
 

@@ -57,8 +57,8 @@ export function useDraggable({
         if (!prev || !elementRef.current) return prev;
         const rect = elementRef.current.getBoundingClientRect();
         return {
-          x: Math.min(prev.x, window.innerWidth - rect.width),
-          y: Math.min(prev.y, window.innerHeight - rect.height),
+          x: Math.min(prev.x, window.innerWidth - rect.width - 8),
+          y: Math.min(prev.y, window.innerHeight - rect.height - 8),
         };
       });
     };
@@ -173,6 +173,7 @@ export function useDraggable({
   return {
     elementRef,
     position,
+    setPosition,
     isDragging,
     style,
     dragHandleProps: {

@@ -96,6 +96,16 @@ interface HistoryFrame {
   revert?: () => void;
 }
 
+/** The size on the page of an element no edit sets one on: other edits, like a grid span, change it. */
+function unsetSize(element: HTMLElement): Record<string, string> {
+  const computed = getComputedStyle(element);
+  return Object.fromEntries(
+    ['width', 'height']
+      .filter((property) => !element.style.getPropertyValue(property))
+      .map((property) => [property, computed.getPropertyValue(property)])
+  );
+}
+
 /** A reorder outlives the selection it was made under; style and text frames belong to that selection. */
 function withoutStyleFrames(frames: HistoryFrame[]): HistoryFrame[] {
   return frames.flatMap((frame) => (frame.revert ? [{ inline: [], text: [], revert: frame.revert }] : []));
@@ -491,6 +501,9 @@ export function useEditPreview(
       const textInfo = getEditableTextInfo(selectedElement);
       if (textInfo.kind !== 'none') setTextValue(textInfo.value);
     }
+    if (pendingForState.length > 0) {
+      setValues((prev) => ({ ...prev, ...unsetSize(selectedElement as HTMLElement) }));
+    }
     lastStateContextRef.current = { element: selectedElement, state: elementState };
 
     clearTailwindStatePreview(Array.from(touchedRef.current));
@@ -575,12 +588,7 @@ export function useEditPreview(
         if (shorthand) shown[shorthand] = computed.getPropertyValue(shorthand);
         else if (val.includes('var(')) shown[prop] = computed.getPropertyValue(prop) || val;
       }
-      for (const prop of ['width', 'height']) {
-        if (!(selectedElement as HTMLElement).style.getPropertyValue(prop)) {
-          shown[prop] = computed.getPropertyValue(prop);
-        }
-      }
-      setValues((prev) => ({ ...prev, ...shown }));
+      setValues((prev) => ({ ...prev, ...shown, ...unsetSize(selectedElement as HTMLElement) }));
     },
     [selectedElement, originalValues, values, pushUndo, upsertChange]
   );

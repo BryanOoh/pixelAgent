@@ -7,15 +7,55 @@ import {
   getWindowSelectionText,
   readReactSource,
 } from '@pixelagent/shared';
+import { boxRect, objectBox, readSource, readTransform, type ObjectHit } from '../edit/threeObject';
 
 export interface BuildAnnotationInput {
   elements: Element[];
   note: string;
   areaBbox?: { x: number; y: number; width: number; height: number };
+  /** A three.js object on the canvas that is the only element. */
+  object?: ObjectHit;
+}
+
+function buildObjectEntry(target: ObjectHit, note: string): AnnotationEntry {
+  const { canvas, object } = target;
+  const canvasRect = canvas.getBoundingClientRect();
+  const corners = objectBox(target);
+  const rect = corners ? boxRect(corners) : canvasRect;
+  const path: string[] = [];
+  for (let parent = object.parent; parent; parent = parent.parent) {
+    if (parent.name) path.unshift(parent.name);
+  }
+  const source = readSource(object);
+  return {
+    id: crypto.randomUUID(),
+    selector: getCssSelector(canvas),
+    note: note.trim(),
+    position: { x: Math.round(rect.x), y: Math.round(rect.y) },
+    bbox: {
+      x: Math.round(rect.x),
+      y: Math.round(rect.y),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    },
+    domPath: getDomPath(canvas),
+    sourceFile: source?.sourceFile ?? null,
+    lineNumber: source?.lineNumber ?? null,
+    object: {
+      name: object.name,
+      type: object.type,
+      path,
+      part: target.mesh !== object && target.mesh.name ? target.mesh.name : undefined,
+      ...readTransform(object),
+      offset: { x: Math.round(target.at.x), y: Math.round(target.at.y) },
+    },
+    createdAt: Date.now(),
+  };
 }
 
 export function buildAnnotationEntry(input: BuildAnnotationInput): AnnotationEntry {
   const { elements, note, areaBbox } = input;
+  if (input.object) return buildObjectEntry(input.object, note);
   const primary = elements[0];
 
   if (!primary && areaBbox) {

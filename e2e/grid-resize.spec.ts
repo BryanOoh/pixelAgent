@@ -30,6 +30,34 @@ test.describe('Grid resize', () => {
     await expect(page.locator(HANDLE)).toHaveAccessibleName(/3 columns by 1 row/);
   });
 
+  test('dragging a left corner moves the line the tile starts on and keeps its right edge', async ({ page }) => {
+    const tile = page.locator(TILE);
+    const west = page.locator('.pa-span-target .pa-size-handle--nw');
+    await expect(page.locator('.pa-span-target .pa-size-handle')).toHaveCount(4);
+    const wide = (await tile.boundingBox())!;
+    const dragWest = async (by: number) => {
+      const handle = (await west.boundingBox())!;
+      const x = handle.x + handle.width / 2;
+      const y = handle.y + handle.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by, y, { steps: 8 });
+      await page.mouse.up();
+    };
+
+    await dragWest(wide.width / 2);
+    await expect(page.locator('.pa-span-target .pa-size-handle')).toHaveCount(8);
+    await expect(tile).toHaveCSS('grid-column-end', 'span 1');
+    await expect(tile).not.toHaveCSS('grid-column-start', 'auto');
+    const narrow = (await tile.boundingBox())!;
+    expect(Math.round(narrow.x + narrow.width)).toBe(Math.round(wide.x + wide.width));
+    expect(narrow.x).toBeGreaterThan(wide.x + 50);
+
+    await dragWest(-wide.width / 2);
+    await expect(tile).toHaveCSS('grid-column-end', 'span 2');
+    expect(Math.round((await tile.boundingBox())!.x)).toBe(Math.round(wide.x));
+  });
+
   test('arrow keys on the handle change the span and stop at both ends', async ({ page }) => {
     const tile = page.locator(TILE);
     const handle = page.locator(HANDLE);

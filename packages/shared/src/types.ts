@@ -78,6 +78,21 @@ export interface AnnotationEntry {
   componentName?: string | null;
   /** Multi-element annotate: additional selectors beyond primary. */
   selectors?: string[];
+  /** A three.js object drawn on the canvas that `selector` names; `bbox` is then the object's box on screen. */
+  object?: {
+    name: string;
+    type: string;
+    /** Names of the named objects around it, outermost first. */
+    path: string[];
+    /** Name of the mesh inside it that was pointed at, when it has one. */
+    part?: string;
+    position: [number, number, number];
+    /** Degrees around x, y, z. */
+    rotation: [number, number, number];
+    scale: [number, number, number];
+    /** Where it was pointed at, inside the canvas; the note's pin sits there. */
+    offset: { x: number; y: number };
+  };
   createdAt: number;
 }
 

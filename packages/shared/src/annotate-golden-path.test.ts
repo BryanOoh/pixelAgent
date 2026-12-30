@@ -46,6 +46,40 @@ describe('annotate golden path — copy payload', () => {
     expect(line).toContain('"Increase line height for readability"');
   });
 
+  it('a note on a three.js object names the object and its transform, and no source it does not have', () => {
+    const entry: AnnotationEntry = {
+      id: 'object-1',
+      selector: 'div.site-scene > canvas',
+      note: 'Move it left',
+      position: { x: 310, y: 120 },
+      bbox: { x: 310, y: 120, width: 140, height: 150 },
+      sourceFile: null,
+      lineNumber: null,
+      object: {
+        name: 'cloud',
+        type: 'Group',
+        path: ['front'],
+        part: 'cloudbody',
+        position: [1.1, 0.1, 0],
+        rotation: [3.4, -28.6, 5.7],
+        scale: [1, 1, 1],
+        offset: { x: 300, y: 100 },
+      },
+      createdAt: 0,
+    };
+
+    expect(formatAnnotation(entry)).toBe(
+      'div.site-scene > canvas | object:cloud (Group) | in:front | part:cloudbody | ' +
+        'position:1.1,0.1,0 | rotation:3.4,-28.6,5.7deg | scale:1,1,1 | pos:310,120 | size:140x150 | ' +
+        '"Move it left"'
+    );
+    const block = formatAllAnnotations([entry]);
+    expect(block).toContain('- **object:** cloud (Group) in front, at its part cloudbody');
+    expect(block).toContain('position [1.1, 0.1, 0] · rotation [3.4, -28.6, 5.7]° · scale [1, 1, 1]');
+    expect(block).not.toContain('source');
+    expect(getAnnotationSessionDisplay(entry).target).toBe('cloud');
+  });
+
   it('session display stays compact while copy stays verbose', () => {
     const display = getAnnotationSessionDisplay(goldenEntry);
 

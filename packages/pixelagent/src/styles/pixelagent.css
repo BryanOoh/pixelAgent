@@ -123,25 +123,9 @@
   outline-offset: 1px;
 }
 
+/* The one grid handle that takes focus, for the arrow keys; it looks like the other seven. */
 .pa-resize-handle {
-  position: absolute;
-  right: -7px;
-  bottom: -7px;
-  width: 9px;
-  height: 9px;
   padding: 0;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: nwse-resize;
-  background: rgb(var(--pa-accent-strong-rgb));
-  border: 1px solid #fff;
-}
-
-/* A 9px square is a small target; this widens it without drawing more. */
-.pa-resize-handle::before {
-  content: '';
-  position: absolute;
-  inset: -9px;
 }
 
 .pa-resize-handle:focus-visible {
@@ -149,8 +133,9 @@
   outline-offset: 2px;
 }
 
-/* While the handle is in use the rings track the item, not ease after it. */
-.pa-root:has(.pa-resize-handle:focus) .pa-highlight {
+/* While a handle is in use the rings track the item, not ease after it. */
+.pa-root:has(.pa-resize-handle:focus) .pa-highlight,
+.pa-root:has(.pa-span-target .pa-size-handle:active) .pa-highlight {
   transition: background var(--pa-glass-morph-duration) ease;
 }
 
@@ -396,12 +381,8 @@
   }
 }
 
-/* Wider targets for a finger: 45px on the span handle, 31px on the eight size handles. */
+/* Wider targets for a finger: 31px on the size handles. */
 @media (pointer: coarse) {
-  .pa-resize-handle::before {
-    inset: -18px;
-  }
-
   .pa-size-handle::before {
     inset: -12px;
   }
@@ -923,6 +904,7 @@
 }
 
 .pa-edit-rail {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -946,12 +928,111 @@
 }
 
 .pa-edit-rail-btn--empty.pa-glass-btn:not(:hover):not(.pa-glass-btn--active) {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.55);
 }
 
 /* Ghost hover outranks the active tint; keep the open section marked. */
 .pa-edit-rail-btn.pa-glass-btn--active:hover:not(:disabled) {
   background: var(--pa-glass-control-active);
+}
+
+/* One mark that slides between sections; the open button itself stays clear. */
+.pa-edit-rail-btn.pa-glass-btn--active[data-section],
+.pa-edit-rail-btn.pa-glass-btn--active[data-section]:hover:not(:disabled) {
+  background: transparent;
+}
+
+.pa-edit-rail-active {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  border-radius: var(--pa-glass-radius-control);
+  background: var(--pa-glass-control-active);
+  pointer-events: none;
+  transition:
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms ease;
+}
+
+@starting-style {
+  .pa-edit-rail-active {
+    opacity: 0;
+  }
+}
+
+.pa-edit-rail-active--instant {
+  transition: none;
+}
+
+.pa-edit-rail-more svg {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.pa-edit-rail-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-edit-rail-active,
+  .pa-edit-rail-more svg {
+    transition: none;
+  }
+}
+
+/* With names: every control is a row of icon, name and (for a section) its digit.
+   138px is RAIL_NAMES_WIDTH wider than the 30px column of the plain rail. */
+.pa-edit-rail--wide {
+  width: 138px;
+  align-items: stretch;
+}
+
+.pa-edit-rail--wide .pa-edit-rail-btn.pa-glass-btn,
+.pa-edit-rail--wide .pa-edit-panel-drag {
+  box-sizing: border-box;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 7px;
+  font-family: var(--pa-font);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pa-edit-rail--wide .pa-edit-rail-btn::after,
+.pa-edit-rail--wide .pa-edit-panel-drag::after {
+  content: attr(data-label);
+}
+
+.pa-edit-rail--wide .pa-edit-rail-btn[data-key]::before {
+  content: attr(data-key);
+  order: 3;
+  margin-left: auto;
+  color: var(--pa-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pa-edit-rail--wide .pa-match-anchor {
+  display: flex;
+}
+
+.pa-edit-rail--wide .pa-edit-rail-active {
+  left: 0;
+  width: 100%;
+  margin-left: 0;
+}
+
+.pa-edit-rail--wide .pa-edit-rail-dot {
+  right: auto;
+  left: 20px;
+}
+
+.pa-edit-rail--wide .pa-edit-rail-divider {
+  width: auto;
+  margin: 2px 7px;
 }
 
 .pa-edit-rail-divider {
@@ -969,18 +1050,11 @@
   height: 6px;
   border-radius: 50%;
   background: var(--pa-accent-bright);
-}
-
-.pa-edit-rail-apply {
-  position: relative;
-  display: inline-flex;
+  /* A dark ring, so the dot reads apart from the white icon it sits on. */
+  box-shadow: 0 0 0 1.5px rgb(24, 24, 28);
 }
 
 .pa-edit-rail-count {
-  all: unset;
-  position: absolute;
-  top: -6px;
-  right: -6px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -992,18 +1066,6 @@
   font-weight: 600;
   line-height: 16px;
   text-align: center;
-  cursor: pointer;
-}
-
-/* A 24px target around the 16px badge. */
-.pa-edit-rail-count::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-}
-
-.pa-edit-rail-count[aria-pressed='true'] {
-  background: #fff;
 }
 
 .pa-changes,
@@ -1162,6 +1224,12 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
+.pa-edit-rail-tip-peek {
+  margin-left: 8px;
+  font-weight: 500;
+  color: var(--pa-text-secondary);
+}
+
 .pa-edit-rail-tip--left {
   right: calc(100% + 8px);
 }
@@ -1257,8 +1325,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   cursor: grab;
   touch-action: none;
