@@ -76,6 +76,8 @@ export function usePixelAgentUi({
     [chromeMode, hostTheme]
   );
 
+  const [railNames, setRailNames] = useState(false);
+
   const toggleSettings = useCallback(() => {
     setSettingsOpen((open) => !open);
   }, []);
@@ -84,6 +86,8 @@ export function usePixelAgentUi({
     chrome,
     chromeMode,
     setChromeMode,
+    railNames,
+    setRailNames,
     rootAttributes: pixelAgentRootAttributes(chrome),
     hostTheme,
     settingsOpen,

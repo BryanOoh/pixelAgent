@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { useState, type ComponentProps } from 'react';
+import { StrictMode, useState, type ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { labelWithoutTag, tagOfLabel } from '../ui/ElementLabel';
@@ -58,6 +58,58 @@ it('opens one section at a time from the rail and closes it on a second click', 
 
   fireEvent.click(getByRole('button', { name: 'Layout' }));
   expect(queryByRole('heading')).toBeNull();
+});
+
+it('leaves the classes the page keeps on its root alone, puts back only a theme switched here, and writes to no unset one', async () => {
+  Element.prototype.getAnimations = () => [];
+  const style = document.createElement('style');
+  style.textContent = 'html.band-wood p { margin: 0; } html.room-open p { margin: 0; } .dark p { color: white; }';
+  document.head.append(style);
+  const root = document.documentElement;
+  root.className = 'band-wood room-open dark';
+  const target = document.createElement('p');
+  Object.defineProperty(target, 'innerText', { value: 'Hello' });
+  document.body.append(target);
+
+  const { findByRole, getByLabelText, getByTitle, queryByText, unmount } = render(
+    <StrictMode>
+      <EditPanel
+        selectedElement={target}
+        hoveredElement={null}
+        onSelectElement={() => {}}
+        onHoverElement={() => {}}
+        targetScope="this-instance"
+        onTargetScopeChange={() => {}}
+        onlyMedia={undefined}
+        onOnlyMediaChange={() => {}}
+        elementState="normal"
+        onElementStateChange={() => {}}
+        onApply={async () => ({ applied: false })}
+        applyStatus={null}
+        isToolbarTarget={() => true}
+        onDeactivate={() => {}}
+      />
+    </StrictMode>
+  );
+  expect(root.className).toBe('band-wood room-open dark');
+
+  await findByRole('heading');
+  fireEvent.keyDown(window, { key: '1' });
+  const switchTo = (value: string) =>
+    fireEvent.change(getByTitle('class').parentElement!.querySelector('select')!, { target: { value } });
+  fireEvent.change(getByLabelText('Write to'), { target: { value: 'class' } });
+  expect(queryByText(/under this variant only/)).toBeTruthy();
+  switchTo('');
+  expect(queryByText(/under this variant only/)).toBeNull();
+  expect(root.className).toBe('band-wood room-open');
+  switchTo('room-open');
+  root.classList.add('room-lit');
+  unmount();
+  expect(root.className).toBe('band-wood room-open room-lit dark');
+
+  root.removeAttribute('class');
+  style.remove();
+  target.remove();
 });
 
 it('lets a click through to the page while Alt is held instead of selecting', () => {
@@ -1065,6 +1117,123 @@ it('picks a three.js object by level, edits it in the Transform section and send
     }),
   ]);
   await waitFor(() => expect(toolbarApi).toMatchObject({ pendingCount: 0 }));
+  canvas.remove();
+});
+
+it('keeps material and light changes pending, undoes them and sends each to its own JSX tag', async () => {
+  const { canvas, monitor } = mountThreeScene();
+  const colour = (hex: string) => ({
+    r: 1,
+    g: 1,
+    b: 1,
+    hex,
+    set(value: string) {
+      this.hex = value.slice(1);
+    },
+    getHexString() {
+      return this.hex;
+    },
+  });
+  const material = {
+    uuid: 'shell',
+    name: '',
+    type: 'MeshStandardMaterial',
+    color: colour('ffffff'),
+    roughness: 0.4,
+    metalness: 0,
+    opacity: 1,
+    transparent: false,
+    paSrc: 'meshStandardMaterial@src/Scene.tsx:18',
+  };
+  const sun = {
+    ...monitor,
+    uuid: 'sun',
+    name: 'sun',
+    type: 'DirectionalLight',
+    isLight: true,
+    intensity: 2,
+    color: colour('ffffff'),
+    paSrc: undefined,
+  };
+  Object.assign(monitor, { material });
+  const fill = { ...sun, uuid: 'fill', name: 'fill', visible: true };
+  (monitor.parent as unknown as { children: unknown[] }).children.push(sun, fill);
+
+  const onApply = vi.fn(async (..._sent: unknown[]) => ({ applied: true }));
+  let api: EditToolbarApi | null = null;
+  const { findByRole, getByRole, getAllByRole } = render(
+    <EditPanel
+      onToolbarApi={(next) => {
+        api = next;
+      }}
+      selectedElement={canvas}
+      hoveredElement={null}
+      onSelectElement={() => {}}
+      onHoverElement={() => {}}
+      targetScope="this-instance"
+      onTargetScopeChange={() => {}}
+      onlyMedia={undefined}
+      onOnlyMediaChange={() => {}}
+      elementState="normal"
+      onElementStateChange={() => {}}
+      onApply={onApply}
+      applyStatus={null}
+      isToolbarTarget={() => true}
+      onDeactivate={() => {}}
+    />
+  );
+
+  fireEvent.click(canvas);
+  fireEvent.click(await findByRole('button', { name: 'Material' }));
+  expect(getByRole('heading', { name: 'Material' })).toBeTruthy();
+  fireEvent.change(getByRole('textbox', { name: 'Opacity value' }), { target: { value: '0.5' } });
+  expect([material.opacity, material.transparent]).toEqual([0.5, true]);
+  act(() => api!.undo());
+  expect([material.opacity, material.transparent]).toEqual([1, false]);
+
+  fireEvent.click(getByRole('button', { name: 'Metal' }));
+  expect([material.roughness, material.metalness]).toEqual([0.3, 1]);
+  act(() => api!.undo());
+  expect([material.roughness, material.metalness]).toEqual([0.4, 0]);
+
+  fireEvent.click(getAllByRole('button', { name: /^Color:/ })[0]);
+  fireEvent.change(document.querySelector('.pa-color-picker-input')!, { target: { value: '27364a' } });
+  expect(material.color.hex).toBe('27364a');
+  fireEvent.click(getByRole('button', { name: 'Lights' }));
+  fireEvent.change(getByRole('textbox', { name: 'Intensity value' }), { target: { value: '3.5' } });
+  expect(sun.intensity).toBe(3.5);
+  await waitFor(() => expect(api).toMatchObject({ pendingCount: 2 }));
+
+  fireEvent.click(getByRole('button', { name: 'Light on' }));
+  expect((sun as { visible?: boolean }).visible).toBe(false);
+  fireEvent.click(getByRole('button', { name: 'Light on' }));
+  expect((sun as { visible?: boolean }).visible).toBe(true);
+
+  fireEvent.click(getByRole('button', { name: 'Show only this light' }));
+  expect(fill.visible).toBe(false);
+  fireEvent.click(getByRole('button', { name: 'Show only this light' }));
+  expect(fill.visible).toBe(true);
+
+  fireEvent.click(getByRole('button', { name: 'Side light' }));
+  expect([sun.intensity, fill.intensity]).toEqual([2.4, 1]);
+  act(() => api!.undo());
+  expect([sun.intensity, fill.intensity]).toEqual([3.5, 2]);
+
+  await act(async () => api!.apply());
+  expect(onApply.mock.calls[0][2]).toEqual([
+    expect.objectContaining({
+      tagName: 'meshStandardMaterial',
+      sourceFile: 'src/Scene.tsx',
+      lineNumber: 18,
+      changes: [{ property: 'color', oldValue: '#ffffff', newValue: '#27364a' }],
+    }),
+    expect.objectContaining({
+      tagName: 'DirectionalLight',
+      sourceFile: null,
+      elementSelector: expect.stringContaining('light "sun"'),
+      changes: [{ property: 'intensity', oldValue: '2', newValue: '3.5' }],
+    }),
+  ]);
   canvas.remove();
 });
 

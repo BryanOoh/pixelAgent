@@ -22,8 +22,9 @@ export interface ThreeObject {
   position: Vec3;
   rotation: Vec3;
   scale: Vec3;
-  matrix: Matrix;
+  matrix: { elements: number[] };
   matrixWorld: Matrix;
+  matrixWorldNeedsUpdate?: boolean;
   geometry?: {
     boundingBox: { min: Vec3; max: Vec3 } | null;
     computeBoundingBox(): void;
@@ -37,11 +38,7 @@ export interface ThreeObject {
   paSrc?: string;
 }
 
-interface ThreeMaterial {
-  visible?: boolean;
-  colorWrite?: boolean;
-  depthWrite?: boolean;
-}
+type ThreeMaterial = LookObject & { colorWrite?: boolean; depthWrite?: boolean };
 
 interface ThreeCamera {
   matrixWorldInverse?: Matrix;
@@ -61,6 +58,8 @@ interface ThreeScene extends ThreeObject {
 interface ThreeRenderer {
   isWebGLRenderer?: boolean;
   domElement: HTMLCanvasElement;
+  autoClear: boolean;
+  clearDepth(): void;
   render(scene: ThreeScene, camera: ThreeCamera): unknown;
 }
 
@@ -92,13 +91,49 @@ export interface PickedObject extends SceneObject {
   label: string;
   /** The JSX tag the object was written as: `group`, `mesh`, `primitive`. */
   tagName: string;
-  sourceFile: string;
-  lineNumber: number;
+  /** Null for an object that is not written in JSX: its changes are copied for the agent, not written. */
+  sourceFile: string | null;
+  lineNumber: number | null;
+  /** The mesh of the object that was pointed at, when the pick was by box. */
+  part?: string;
   /** Asks a scene that only draws on demand to draw again. */
   redraw: () => void;
 }
 
 const views = new WeakMap<HTMLCanvasElement, Map<ThreeScene, ThreeCamera>>();
+/** The renderer of each canvas, how many passes it has drawn, and whether a draw of ours is waiting. */
+const pages = new WeakMap<HTMLCanvasElement, { renderer: ThreeRenderer; draws: number; waiting: boolean }>();
+
+/**
+ * Draws the canvas's latest frame again at the next frame, unless the page
+ * draws by then: a page that draws only when its own values change does not
+ * know a previewed transform changed.
+ * Note: the passes are drawn the way an overlay pass usually is, each
+ * after the first over the one before with the depth cleared. A page that
+ * composes its frame another way (render targets, post-processing) shows our
+ * draw without that until its own next draw; skip the redraw for such a
+ * canvas if one comes up.
+ */
+function drawAgain(canvas: HTMLCanvasElement): void {
+  const page = pages.get(canvas);
+  if (!page || page.waiting) return;
+  const seen = page.draws;
+  page.waiting = true;
+  requestAnimationFrame(() => {
+    page.waiting = false;
+    if (page.draws !== seen) return;
+    const { renderer } = page;
+    const { autoClear } = renderer;
+    [...(views.get(canvas) ?? [])].forEach(([scene, camera], pass) => {
+      if (pass > 0) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+      }
+      renderer.render(scene, camera);
+    });
+    renderer.autoClear = autoClear;
+  });
+}
 
 /**
  * Remembers every scene and camera a canvas was drawn with in its latest
@@ -106,6 +141,7 @@ const views = new WeakMap<HTMLCanvasElement, Map<ThreeScene, ThreeCamera>>();
  * `__THREE_DEVTOOLS__`, so this has to run before the app creates its renderer
  * and needs nothing declared in the app. A frame is the passes drawn before
  * the running task ends; a scene drawn twice in it keeps its last camera.
+ * Every draw first puts the transforms being previewed back on their objects.
  * Note: a pass drawn into a render target counts like one drawn to the
  * canvas; skip those by `renderer.getRenderTarget()` if a mirror or portal
  * scene ever gets picked.
@@ -116,8 +152,11 @@ export function watchThreeScenes(host: { __THREE_DEVTOOLS__?: EventTarget }): vo
     const renderer = (event as CustomEvent<ThreeRenderer | undefined>).detail;
     if (!renderer?.isWebGLRenderer) return;
     const render = renderer.render;
+    const page = { renderer, draws: 0, waiting: false };
+    pages.set(renderer.domElement, page);
     let drawing = false;
     renderer.render = function (scene, camera) {
+      page.draws++;
       if (scene?.isScene && scene.children.length > 0) {
         if (!drawing) {
           drawing = true;
@@ -128,6 +167,7 @@ export function watchThreeScenes(host: { __THREE_DEVTOOLS__?: EventTarget }): vo
         }
         views.get(renderer.domElement)!.set(scene, camera);
       }
+      holdTransforms();
       return render.call(this, scene, camera);
     };
   });
@@ -176,9 +216,38 @@ export function pickThreeObject(
   };
 }
 
+/**
+ * A pick by box as Edit mode takes it, in a scene that is not written in JSX.
+ * Null where the mesh is inside an object with a JSX line: those are picked by
+ * ray, with their source.
+ * A change is drawn by asking react-three-fiber for a frame, or by drawing
+ * the page's latest frame again.
+ */
+export function pickedFromHit({ at: _at, mesh, ...target }: ObjectHit): PickedObject | null {
+  let root: ThreeScene = mesh;
+  for (let node: ThreeObject | null = mesh; node; node = node.parent) {
+    if (node.paSrc) return null;
+    root = node;
+  }
+  const { object } = target;
+  return {
+    ...target,
+    path: [object],
+    label: object.name || object.type,
+    tagName: object.type,
+    sourceFile: null,
+    lineNumber: null,
+    part: mesh === object ? undefined : mesh.name || mesh.type,
+    redraw: () => {
+      root.__r3f?.root?.getState().invalidate?.();
+      drawAgain(target.canvas);
+    },
+  };
+}
+
 export function readSource(
   object: ThreeObject
-): Pick<PickedObject, 'label' | 'tagName' | 'sourceFile' | 'lineNumber'> | null {
+): { label: string; tagName: string; sourceFile: string; lineNumber: number } | null {
   const source = object.paSrc?.match(/^(\w+)@(.*):(\d+)$/);
   return source
     ? {
@@ -220,10 +289,16 @@ export function objectBox(target: SceneObject): Point[] | null {
   return projectBox(target)?.corners ?? null;
 }
 
-/** The corners of `objectBox`, and how far in front of the camera each one is. */
+/**
+ * The corners of `objectBox`, and how far in front of the camera each one is.
+ * Previewed transforms are put back first: a page that places its objects
+ * every frame but draws only on a change leaves them at its own values
+ * between draws, which is not where they are drawn.
+ */
 function projectBox({ canvas, camera, object }: SceneObject): { corners: Point[]; depths: number[] } | null {
   const { matrixWorldInverse, projectionMatrix } = camera;
   if (!matrixWorldInverse || !projectionMatrix) return null;
+  holdTransforms();
   object.updateWorldMatrix?.(true, true);
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
@@ -441,23 +516,128 @@ export function readTransform(object: ThreeObject): ObjectTransform {
   };
 }
 
-export function writeTransform(
-  picked: PickedObject,
-  { position, rotation, scale }: ObjectTransform
-): void {
-  picked.object.position.set(position[0], position[1], position[2]);
-  picked.object.rotation.set(rotation[0] / DEG, rotation[1] / DEG, rotation[2] / DEG);
-  picked.object.scale.set(scale[0], scale[1], scale[2]);
+/** The matrix three.js composes from a position, a rotation in degrees around x, y, z and a scale. */
+function composeMatrix({ position, rotation, scale }: ObjectTransform): number[] {
+  const [x, y, z] = rotation.map((degrees) => degrees / DEG);
+  const [a, b, c, d, e, f] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)];
+  const turned = [c * e, a * f + b * e * d, b * f - a * e * d, -c * f, a * e - b * f * d, b * e + a * f * d, d, -b * c, a * c];
+  const m = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...position, 1];
+  turned.forEach((v, i) => {
+    m[Math.floor(i / 3) * 4 + (i % 3)] = v * scale[Math.floor(i / 3)];
+  });
+  return m;
+}
+
+/** The transforms being previewed: written again before every draw, since a page may place its objects in code each frame. */
+const held = new Map<ThreeObject, ObjectTransform>();
+const pagePlaced = new WeakSet<ThreeObject>();
+
+/** Whether the object no longer has the transform that was written to it. */
+function pageWrote(object: ThreeObject, { position, rotation, scale }: ObjectTransform): boolean {
+  if (object.matrixAutoUpdate === false) {
+    return composeMatrix({ position, rotation, scale }).some((v, i) => v !== object.matrix.elements[i]);
+  }
+  const differs = (v: Vec3, [x, y, z]: number[]) => v.x !== x || v.y !== y || v.z !== z;
+  return (
+    differs(object.position, position) ||
+    differs(object.rotation, rotation.map((degrees) => degrees / DEG)) ||
+    differs(object.scale, scale)
+  );
+}
+
+/** An object whose matrix the page writes itself ignores position, rotation and scale, so its matrix is written. */
+function place(object: ThreeObject, transform: ObjectTransform): void {
+  if (object.matrixAutoUpdate === false) {
+    composeMatrix(transform).forEach((v, i) => {
+      object.matrix.elements[i] = v;
+    });
+    object.matrixWorldNeedsUpdate = true;
+    return;
+  }
+  const { position, rotation, scale } = transform;
+  object.position.set(position[0], position[1], position[2]);
+  object.rotation.set(rotation[0] / DEG, rotation[1] / DEG, rotation[2] / DEG);
+  object.scale.set(scale[0], scale[1], scale[2]);
+}
+
+/** Puts every previewed transform back on its object, and notes the objects the page had moved since. */
+function holdTransforms(): void {
+  for (const [object, shown] of held) {
+    if (!pageWrote(object, shown)) continue;
+    pagePlaced.add(object);
+    place(object, shown);
+  }
+}
+
+/** Shows the transform on the page and keeps it there, whatever the page writes, until it is released. */
+export function writeTransform(picked: PickedObject, transform: ObjectTransform): void {
+  held.set(picked.object, transform);
+  place(picked.object, transform);
   picked.redraw();
 }
 
-/** Remembers the object's exact transform and returns a function that puts it back. */
+/** Stops keeping a previewed transform on the object, leaving the object as it is. */
+export function releaseTransform(object: ThreeObject): void {
+  held.delete(object);
+}
+
+/** Whether the page was seen to place the object in code while a change to it was previewed. */
+export function pagePlaces(object: ThreeObject): boolean {
+  return pagePlaced.has(object);
+}
+
+/** Remembers the object's exact transform and returns a function that puts it back and lets the page have it again. */
 export function rememberTransform(picked: PickedObject): () => void {
-  const { position, rotation, scale } = picked.object;
+  const { object } = picked;
+  if (object.matrixAutoUpdate === false) {
+    const elements = [...object.matrix.elements];
+    return () => {
+      held.delete(object);
+      elements.forEach((v, i) => {
+        object.matrix.elements[i] = v;
+      });
+      object.matrixWorldNeedsUpdate = true;
+      picked.redraw();
+    };
+  }
+  const { position, rotation, scale } = object;
   const saved = [position, rotation, scale].map((v) => [v.x, v.y, v.z]);
   return () => {
+    held.delete(object);
     [position, rotation, scale].forEach((v, i) => v.set(saved[i][0], saved[i][1], saved[i][2]));
     picked.redraw();
+  };
+}
+
+/** A direction in the scene as the object's parent has it, for a parent that is itself moved, turned or scaled. */
+function inParent(m: ArrayLike<number>, [x, y, z]: number[]): Triple {
+  const [a, d, g, , b, e, h, , c, f, i] = Array.from(m);
+  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  return [
+    (x * (e * i - f * h) - b * (y * i - f * z) + c * (y * h - e * z)) / det,
+    (a * (y * i - f * z) - x * (d * i - f * g) + c * (d * z - y * g)) / det,
+    (a * (e * z - y * h) - b * (d * z - y * g) + x * (d * h - e * g)) / det,
+  ];
+}
+
+/**
+ * How far the object's position goes for one pixel to the right and for one
+ * pixel down on screen, staying at its distance from the camera: a drag moves
+ * it in the plane that faces the camera.
+ */
+export function dragAxes({ canvas, camera, object }: SceneObject): { right: Triple; down: Triple } | null {
+  const v = camera.matrixWorldInverse?.elements;
+  const p = camera.projectionMatrix?.elements;
+  if (!v || !p || !object.parent) return null;
+  const { width, height } = canvas.getBoundingClientRect();
+  const w = object.matrixWorld.elements;
+  const depth = p[15] === 1 ? 1 : -(v[2] * w[12] + v[6] * w[13] + v[10] * w[14] + v[14]);
+  const perX = (2 * depth) / (width * p[0]);
+  const perY = (2 * depth) / (height * p[5]);
+  const parent = object.parent.matrixWorld.elements;
+  return {
+    right: inParent(parent, [v[0] * perX, v[4] * perX, v[8] * perX]),
+    down: inParent(parent, [-v[1] * perY, -v[5] * perY, -v[9] * perY]),
   };
 }
 
@@ -477,7 +657,12 @@ export function sameTransform(a: ObjectTransform, b: ObjectTransform): boolean {
   );
 }
 
-/** The Apply payload that writes `next` onto the object's JSX tag; only what differs from `base`. */
+/**
+ * The Apply payload that writes `next` onto the object's JSX tag; only what
+ * differs from `base`. Without a JSX line the selector names the object, and
+ * the mesh that was pointed at, for the agent, and says when the page places
+ * the object in code, which is then where the change belongs.
+ */
 export function objectPayload(
   picked: PickedObject,
   base: ObjectTransform,
@@ -506,9 +691,12 @@ export function objectPayload(
       newValue: propLiteral(next.scale, true),
     });
   }
+  const canvas = getCssSelector(picked.canvas);
+  const part = picked.part ? ` (mesh "${picked.part}")` : '';
+  const placed = pagePlaces(picked.object) ? ', which the page places in code every frame' : '';
   return {
     schemaVersion: 1,
-    elementSelector: getCssSelector(picked.canvas),
+    elementSelector: picked.sourceFile ? canvas : `${canvas} object "${picked.label}"${part}${placed}`,
     sourceFile: picked.sourceFile,
     lineNumber: picked.lineNumber,
     targetScope: 'this-instance',
@@ -521,3 +709,415 @@ export function objectPayload(
 if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') {
   watchThreeScenes(window as { __THREE_DEVTOOLS__?: EventTarget });
 }
+
+interface ThreeColor {
+  r: number;
+  g: number;
+  b: number;
+  set(value: string): unknown;
+  getHexString(): string;
+}
+
+const LOOK_COLOURS = ['color', 'emissive'] as const;
+const LOOK_NUMBERS = ['roughness', 'metalness', 'opacity', 'emissiveIntensity', 'intensity'] as const;
+
+/** The parts of a three.js material or light this file reads. */
+export type LookObject = Pick<ThreeObject, 'uuid' | 'name' | 'type' | 'paSrc'> &
+  Partial<Record<(typeof LOOK_COLOURS)[number], ThreeColor>> &
+  Partial<Record<(typeof LOOK_NUMBERS)[number], number>> & {
+    transparent?: boolean;
+    needsUpdate?: boolean;
+    visible?: boolean;
+    position?: Vec3;
+    isLight?: boolean;
+    isAmbientLight?: boolean;
+    /** A directional light shines from its position toward this. */
+    target?: { position: Vec3 };
+  };
+
+/**
+ * What a material or light looks like, with only the values it has: colours as
+ * `#rrggbb`. `transparent` follows opacity, since three.js draws an opacity
+ * below 1 only on a transparent material. `position` is where a light that
+ * has a direction stands; an ambient light has none.
+ */
+export type Look = Partial<Record<(typeof LOOK_COLOURS)[number], string>> &
+  Partial<Record<(typeof LOOK_NUMBERS)[number], number>> & {
+    transparent?: boolean;
+    position?: Triple;
+    /** A light only: whether it is switched on. */
+    visible?: boolean;
+  };
+
+export interface LookTarget {
+  kind: 'material' | 'light';
+  object: LookObject;
+  label: string;
+  /** The JSX tag it was written as, or its three.js type when it has no JSX line. */
+  tagName: string;
+  /** Null for a material or light that is not written in JSX, such as one from a loaded model. */
+  sourceFile: string | null;
+  lineNumber: number | null;
+}
+
+function lookTarget(kind: LookTarget['kind'], object: LookObject): LookTarget {
+  const source = object.paSrc?.match(/^(\w+)@(.*):(\d+)$/);
+  return {
+    kind,
+    object,
+    label: object.name || object.type,
+    tagName: source?.[1] ?? object.type,
+    sourceFile: source?.[2] ?? null,
+    lineNumber: source ? Number(source[3]) : null,
+  };
+}
+
+type SceneNode = ThreeObject & LookObject;
+
+/** The materials the object is drawn with and the lights of the scene it is in. */
+export function lookTargets(object: ThreeObject): { materials: LookTarget[]; lights: LookTarget[] } {
+  const walk = (node: SceneNode, visit: (node: SceneNode) => void) => {
+    visit(node);
+    node.children.forEach((child) => walk(child, visit));
+  };
+  const materials = new Set<LookObject>();
+  walk(object, (node) => [node.material ?? []].flat().forEach((m) => materials.add(m)));
+  let root = object;
+  while (root.parent) root = root.parent;
+  const lights: LookObject[] = [];
+  walk(root, (node) => {
+    if (node.isLight) lights.push(node);
+  });
+  const unnamed = (type: string) => lights.filter((l) => !l.name && l.type === type);
+  return {
+    materials: [...materials].map((m) => lookTarget('material', m)),
+    lights: lights.map((l) => {
+      const alike = l.name ? [] : unnamed(l.type);
+      const target = lookTarget('light', l);
+      return alike.length > 1 ? { ...target, label: `${target.label} ${alike.indexOf(l) + 1}` } : target;
+    }),
+  };
+}
+
+const hexOf = (colour: ThreeColor) => `#${colour.getHexString()}`;
+
+export function readLook(object: LookObject): Look {
+  const look: Look = {};
+  for (const key of LOOK_COLOURS) {
+    const colour = object[key];
+    if (colour) look[key] = hexOf(colour);
+  }
+  for (const key of LOOK_NUMBERS) {
+    const value = object[key];
+    if (typeof value === 'number') look[key] = round(value, 3);
+  }
+  if (look.opacity !== undefined) look.transparent = !!object.transparent;
+  if (object.isLight) look.visible = object.visible !== false;
+  const { position } = object;
+  if (position && object.isLight && !object.isAmbientLight) {
+    look.position = [round(position.x, 3), round(position.y, 3), round(position.z, 3)];
+  }
+  return look;
+}
+
+/** Writes the values that differ from what the object shows, so an untouched one keeps its exact value. */
+export function writeLook(object: LookObject, look: Look): void {
+  const shown = readLook(object);
+  for (const key of LOOK_COLOURS) {
+    const value = look[key];
+    if (value !== undefined && value !== shown[key]) object[key]!.set(value);
+  }
+  for (const key of LOOK_NUMBERS) {
+    const value = look[key];
+    if (value !== undefined && value !== shown[key]) object[key] = value;
+  }
+  if (look.transparent !== undefined && look.transparent !== shown.transparent) {
+    object.transparent = look.transparent;
+    object.needsUpdate = true;
+  }
+  if (look.position && shown.position && !sameTriple(look.position, shown.position)) {
+    object.position!.set(...look.position);
+  }
+  if (look.visible !== undefined && look.visible !== shown.visible) object.visible = look.visible;
+}
+
+/** Remembers the exact look and returns a function that puts it back. */
+export function rememberLook(object: LookObject, redraw: () => void): () => void {
+  const colours = LOOK_COLOURS.flatMap((key) => {
+    const colour = object[key];
+    return colour ? [{ colour, r: colour.r, g: colour.g, b: colour.b }] : [];
+  });
+  const numbers = LOOK_NUMBERS.map((key) => object[key]);
+  const { transparent, position, visible } = object;
+  const place = position && ([position.x, position.y, position.z] as Triple);
+  return () => {
+    if (place) position.set(...place);
+    if (object.isLight) object.visible = visible;
+    for (const { colour, r, g, b } of colours) Object.assign(colour, { r, g, b });
+    LOOK_NUMBERS.forEach((key, i) => {
+      if (numbers[i] !== undefined) object[key] = numbers[i];
+    });
+    if (object.transparent !== transparent) {
+      object.transparent = transparent;
+      object.needsUpdate = true;
+    }
+    redraw();
+  };
+}
+
+/**
+ * The Apply payload that writes `next` onto the material's or light's JSX tag;
+ * only what differs from `base`. Without a JSX line there is no source to
+ * name, so the selector says which material or light it is for the agent.
+ */
+export function lookPayload(
+  picked: PickedObject,
+  target: LookTarget,
+  base: Look,
+  next: Look
+): ApplyPayload {
+  const keys = [...LOOK_COLOURS, ...LOOK_NUMBERS, 'transparent', 'visible'] as const;
+  const canvas = getCssSelector(picked.canvas);
+  const changes: StyleChange[] = keys
+    .filter((key) => next[key] !== base[key])
+    .map((key) => ({ property: key, oldValue: String(base[key]), newValue: String(next[key]) }));
+  if (base.position && next.position && !sameTriple(base.position, next.position)) {
+    changes.push({
+      property: 'position',
+      oldValue: propLiteral(base.position, false),
+      newValue: propLiteral(next.position, false),
+    });
+  }
+  return {
+    schemaVersion: 1,
+    elementSelector: target.sourceFile
+      ? canvas
+      : `${canvas} ${target.kind} "${target.label}"${target.kind === 'material' ? ` in "${picked.label}"` : ''}`,
+    sourceFile: target.sourceFile,
+    lineNumber: target.lineNumber,
+    targetScope: 'this-instance',
+    state: 'normal',
+    stylingSystem: 'jsx-props',
+    changes,
+  };
+}
+
+/**
+ * The point a light turns around: its target for a directional light, which
+ * shines the same way on everything, otherwise the picked object.
+ * Note: positions are taken as world space; a light or target inside a
+ * moved or turned group needs its parent's matrix applied.
+ */
+export function lightCentre(picked: PickedObject, light: LookObject): Triple {
+  const target = light.target?.position;
+  if (target) return [target.x, target.y, target.z];
+  const m = picked.object.matrixWorld.elements;
+  return [m[12] ?? 0, m[13] ?? 0, m[14] ?? 0];
+}
+
+/** A light's place around its centre as the panel shows it, with Y up. */
+export interface LightOrbit {
+  /** Degrees around the centre, 0 toward +Z. */
+  angle: number;
+  height: number;
+  /** Level distance from the centre. */
+  distance: number;
+}
+
+export function readOrbit(centre: Triple, position: Triple): LightOrbit {
+  const [x, y, z] = position.map((v, i) => v - centre[i]);
+  return { angle: Math.atan2(x, z) * DEG, height: y, distance: Math.hypot(x, z) };
+}
+
+export function orbitPosition(centre: Triple, { angle, height, distance }: LightOrbit): Triple {
+  return [
+    round(centre[0] + Math.sin(angle / DEG) * distance, 3) + 0,
+    round(centre[1] + height, 3) + 0,
+    round(centre[2] + Math.cos(angle / DEG) * distance, 3) + 0,
+  ];
+}
+
+/**
+ * The circle a light's handle moves in: around the picked object's box on
+ * screen, but no wider than the canvas, so the handles of a big object stay in
+ * view.
+ */
+export function lightBall(
+  { canvas }: Pick<PickedObject, 'canvas'>,
+  box: Point[]
+): { centre: Point; radius: number } {
+  const centre = {
+    x: box.reduce((sum, p) => sum + p.x, 0) / box.length,
+    y: box.reduce((sum, p) => sum + p.y, 0) / box.length,
+  };
+  const reach = Math.max(...box.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y)));
+  const { width, height } = canvas.getBoundingClientRect();
+  const fits = Math.min(width, height) / 2 - 16;
+  return { centre, radius: fits > 60 ? Math.min(reach + 28, fits) : reach + 28 };
+}
+
+/**
+ * Where a light's tag goes: the direction the light comes from as the camera
+ * sees it, on a ball around the picked object. A light from the side is on the
+ * rim; one in front of or behind the object is toward the middle.
+ */
+export function lightMarker(
+  picked: PickedObject,
+  box: Point[],
+  light: LookObject,
+  position: Triple
+): (Point & { behind: boolean }) | null {
+  const m = picked.camera.matrixWorldInverse?.elements;
+  const [x, y, z] = position.map((v, i) => v - lightCentre(picked, light)[i]);
+  const length = Math.hypot(x, y, z);
+  if (!m || length === 0) return null;
+  const { centre, radius } = lightBall(picked, box);
+  return {
+    x: centre.x + ((m[0] * x + m[4] * y + m[8] * z) / length) * radius,
+    y: centre.y - ((m[1] * x + m[5] * y + m[9] * z) / length) * radius,
+    behind: m[2] * x + m[6] * y + m[10] * z < 0,
+  };
+}
+
+/**
+ * The light's position at the same distance from its centre, in a direction
+ * given as the camera sees it: x to the right, y up, z toward the viewer.
+ */
+export function lightPositionToward(
+  picked: PickedObject,
+  light: LookObject,
+  position: Triple,
+  toward: Triple
+): Triple {
+  const m = picked.camera.matrixWorldInverse?.elements;
+  if (!m) return position;
+  const origin = lightCentre(picked, light);
+  const distance = Math.hypot(...position.map((v, i) => v - origin[i]));
+  const length = Math.hypot(...toward) || 1;
+  const [x, y, z] = toward.map((v) => (v / length) * distance);
+  return [
+    round(origin[0] + m[0] * x + m[1] * y + m[2] * z, 3),
+    round(origin[1] + m[4] * x + m[5] * y + m[6] * z, 3),
+    round(origin[2] + m[8] * x + m[9] * y + m[10] * z, 3),
+  ];
+}
+
+/**
+ * The light's position with its tag dragged to a viewport point. `behind`
+ * says which half of the ball the point is on.
+ */
+export function lightPositionAt(
+  picked: PickedObject,
+  box: Point[],
+  light: LookObject,
+  position: Triple,
+  point: Point,
+  behind: boolean
+): Triple {
+  const { centre, radius } = lightBall(picked, box);
+  let x = (point.x - centre.x) / radius;
+  let y = -(point.y - centre.y) / radius;
+  const off = Math.hypot(x, y);
+  if (off > 1) [x, y] = [x / off, y / off];
+  const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)) * (behind ? -1 : 1);
+  return lightPositionToward(picked, light, position, [x, y, z]);
+}
+
+/** The camera's angle around a point, in a light orbit's degrees, read back from its view matrix. */
+function viewAngle({ camera }: PickedObject, centre: Triple): number {
+  const m = camera.matrixWorldInverse?.elements;
+  if (!m) return 0;
+  const x = -(m[0] * m[12] + m[1] * m[13] + m[2] * m[14]);
+  const z = -(m[8] * m[12] + m[9] * m[13] + m[10] * m[14]);
+  return Math.atan2(x - centre[0], z - centre[2]) * DEG;
+}
+
+/** How far the picked object's front is turned from facing the camera, in degrees, seen from above. */
+export function frontOnMap(picked: PickedObject): number {
+  const m = picked.object.matrixWorld.elements;
+  const centre: Triple = [m[12] ?? 0, m[13] ?? 0, m[14] ?? 0];
+  return Math.atan2(m[8] ?? 0, m[10] ?? 1) * DEG - viewAngle(picked, centre);
+}
+
+/** A light's direction as the dome shows it: degrees round from the camera, degrees up, and how far. */
+export interface LightAim {
+  around: number;
+  up: number;
+  distance: number;
+}
+
+export function readAim(picked: PickedObject, light: LookObject, position: Triple): LightAim {
+  const centre = lightCentre(picked, light);
+  const { angle, height, distance } = readOrbit(centre, position);
+  const around = angle - viewAngle(picked, centre);
+  return {
+    around: ((((around + 180) % 360) + 360) % 360) - 180,
+    up: Math.atan2(height, distance) * DEG,
+    distance: Math.hypot(height, distance),
+  };
+}
+
+export function aimPosition(picked: PickedObject, light: LookObject, { around, up, distance }: LightAim): Triple {
+  const centre = lightCentre(picked, light);
+  return orbitPosition(centre, {
+    angle: around + viewAngle(picked, centre),
+    height: Math.sin(up / DEG) * distance,
+    distance: Math.cos(up / DEG) * distance,
+  });
+}
+
+/**
+ * How wide, tall and deep the picked object is along its own axes, in scene units.
+ * Note: walks the geometry as `objectBox` does; share the walk if either changes.
+ */
+export function objectFootprint({
+  object,
+}: Pick<PickedObject, 'object'>): { width: number; height: number; depth: number } | null {
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  const visit = (node: ThreeObject) => {
+    const geometry = node.geometry;
+    if (geometry) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox!;
+      for (let i = 0; i < 8; i++) {
+        let point = [i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z];
+        for (let n = node; n !== object; n = n.parent!) point = transformPoint(n.matrix.elements, point);
+        point.forEach((v, axis) => {
+          low[axis] = Math.min(low[axis], v);
+          high[axis] = Math.max(high[axis], v);
+        });
+      }
+    }
+    node.children.forEach(visit);
+  };
+  visit(object);
+  if (!Number.isFinite(low[0])) return null;
+  const m = object.matrixWorld.elements;
+  return {
+    width: (high[0] - low[0]) * Math.hypot(m[0], m[1], m[2]),
+    height: (high[1] - low[1]) * Math.hypot(m[4], m[5], m[6]),
+    depth: (high[2] - low[2]) * Math.hypot(m[8], m[9], m[10]),
+  };
+}
+
+/**
+ * The move for a drag on one of the object's own axes: the change to its
+ * position for a pointer that went `dx` right and `dy` down, along that axis
+ * only. Null for an axis that points at the camera, which a drag on screen
+ * cannot follow.
+ */
+export function alongAxis(picked: SceneObject, axis: number): ((dx: number, dy: number) => Triple) | null {
+  const screen = dragAxes(picked);
+  const m = picked.object.matrix.elements;
+  const length = Math.hypot(m[axis * 4], m[axis * 4 + 1], m[axis * 4 + 2]);
+  if (!screen || !length) return null;
+  const unit = [0, 1, 2].map((i) => m[axis * 4 + i] / length);
+  const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+  const sx = dot(unit, screen.right) / dot(screen.right, screen.right);
+  const sy = dot(unit, screen.down) / dot(screen.down, screen.down);
+  const reach = sx * sx + sy * sy;
+  if (reach * dot(screen.right, screen.right) < 0.02) return null;
+  return (dx, dy) => unit.map((v) => (v * (dx * sx + dy * sy)) / reach) as Triple;
+}
+

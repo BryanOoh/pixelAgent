@@ -20,19 +20,36 @@ function lit(name: string): Scene {
   return scene;
 }
 
-function addDisk(scene: Scene, name: string, position: Triple, rotation: Triple): void {
+function addDisk(
+  scene: Scene,
+  name: string,
+  position: Triple,
+  rotation: Triple,
+  onLoad: () => void,
+  fixed = false
+): Group {
   const disk = new Group();
   disk.name = name;
   disk.position.set(...position);
   disk.rotation.set(...rotation);
+  if (fixed) {
+    disk.matrixAutoUpdate = false;
+    disk.updateMatrix();
+  }
   scene.add(disk);
-  new GLTFLoader().load(`/floppy/disk-${name}.glb`, (gltf) => disk.add(gltf.scene));
+  new GLTFLoader().load(`/floppy/disk-${name}.glb`, (gltf) => {
+    disk.add(gltf.scene);
+    onLoad();
+  });
+  return disk;
 }
 
 /**
  * A room scene laid out the way a hand-written three.js page does it: no
  * react-three-fiber, the canvas takes no pointer events and sits under a DOM
- * layer, and one canvas is drawn in two passes, each scene with its own camera.
+ * layer, one canvas is drawn in two passes, each scene with its own camera, one
+ * model has a matrix the page wrote itself, one is placed again every frame, and
+ * a frame is drawn only when the page's own values have changed.
  */
 export function PlainScene() {
   const host = useRef<HTMLDivElement>(null);
@@ -46,14 +63,16 @@ export function PlainScene() {
     const shelf = lit('shelf');
     const shelfCamera = new PerspectiveCamera(30, 1, 0.1, 100);
     shelfCamera.position.set(0, 0, 6.4);
-    addDisk(shelf, 'play', [-2.05, 0.05, 0], [0.1, 0.45, -0.08]);
-    addDisk(shelf, 'vinyl', [0, -0.05, 0.2], [-0.08, -0.2, 0.05]);
+    let loaded = 0;
+    const onLoad = () => loaded++;
+    const play = addDisk(shelf, 'play', [-2.05, 0.05, 0], [0.1, 0.45, -0.08], onLoad);
+    addDisk(shelf, 'vinyl', [0, -0.05, 0.2], [-0.08, -0.2, 0.05], onLoad, true);
 
     const front = lit('front');
     const frontCamera = new PerspectiveCamera(20, 1, 0.1, 100);
     frontCamera.position.set(-1.2, 0.6, 9);
     frontCamera.lookAt(0, 0, 0);
-    addDisk(front, 'cloud', [1.1, 0.1, 0], [0.06, -0.5, 0.1]);
+    const cloud = addDisk(front, 'cloud', [1.1, 0.1, 0], [0.06, -0.5, 0.1], onLoad);
 
     const fit = () => {
       renderer.setSize(el.clientWidth, el.clientHeight, false);
@@ -65,13 +84,18 @@ export function PlainScene() {
     const resize = new ResizeObserver(fit);
     resize.observe(el);
 
+    let drawn = '';
     let frame = requestAnimationFrame(function draw() {
+      frame = requestAnimationFrame(draw);
+      cloud.position.set(1.1, 0.1, 0);
+      const now = [el.clientWidth, el.clientHeight, loaded, ...play.position.toArray(), ...cloud.position.toArray()].join();
+      if (now === drawn) return;
+      drawn = now;
       renderer.render(shelf, shelfCamera);
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(front, frontCamera);
       renderer.autoClear = true;
-      frame = requestAnimationFrame(draw);
     });
 
     return () => {

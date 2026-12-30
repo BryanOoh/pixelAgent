@@ -144,9 +144,15 @@ export function SelectionLine() {
     const swells: Swell[] = [0, 1, 2, 3].map(() => ({ height: 0, at: 0 }));
     const speeds = swells.map(() => ({ lift: 0, slide: 0 }));
     const move = (event: PointerEvent) => {
-      pointer = [event.clientX, event.clientY];
-      // A size handle sits on the straight line, so the line stays flat while one is aimed at or dragged.
       const target = event.composedPath()[0];
+      // A pointer on a panel or the toolbar, or dragging one, is not near the
+      // element behind it: only the page and the marks drawn on it count.
+      const onChrome =
+        target instanceof Element &&
+        !!target.closest('.pa-root') &&
+        !target.closest('.pa-edit-outlines, .pa-reorder-target');
+      pointer = onChrome ? [-9999, -9999] : [event.clientX, event.clientY];
+      // A size handle sits on the straight line, so the line stays flat while one is aimed at or dragged.
       onHandle = target instanceof Element && target.classList.contains('pa-size-handle');
     };
     if (!still) window.addEventListener('pointermove', move, { passive: true });

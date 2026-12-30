@@ -32,6 +32,13 @@
   box-sizing: border-box;
 }
 
+/* A page's own `code` style reaches the overlay; every overlay rule for a code element still wins over this. */
+.pa-root :where(code) {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
 /* Every scroll area in the overlay gets the same thin, quiet scrollbar. The
    ::-webkit-scrollbar rules cover Safari before 18.2, which ignores the two
    standard properties. */
@@ -923,6 +930,36 @@
   padding: 0;
 }
 
+/* Pull and push: a button under the pointer comes forward a little, and a
+   press sends it back (the :active scale every glass button has). The open
+   section's row stays put under its mark. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .pa-edit-rail-btn.pa-glass-btn {
+    transition:
+      background var(--pa-glass-morph-duration) var(--pa-glass-morph-easing),
+      transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 120ms ease,
+      color var(--pa-glass-morph-duration) ease;
+  }
+
+  .pa-edit-rail:not(.pa-edit-rail--wide)
+    .pa-edit-rail-btn.pa-glass-btn:hover:not(:disabled):not(:active):not(.pa-glass-btn--active) {
+    transform: scale(1.06);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+  }
+
+  /* A row with its name is too wide to grow; its icon comes forward alone. */
+  .pa-edit-rail--wide .pa-edit-rail-btn:not(.pa-edit-rail-more) svg {
+    transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .pa-edit-rail--wide
+    .pa-edit-rail-btn:not(.pa-edit-rail-more):hover:not(:disabled):not(:active):not(.pa-glass-btn--active)
+    svg {
+    transform: scale(1.12);
+  }
+}
+
 .pa-edit-rail-btn.pa-glass-btn:disabled {
   opacity: 0.28;
 }
@@ -1033,6 +1070,291 @@
 .pa-edit-rail--wide .pa-edit-rail-divider {
   width: auto;
   margin: 2px 7px;
+}
+
+/* Widening the rail plays from the top row down, each row a little after the
+   one above (--pa-row is its place, set in EditPanel). The name wipes in and
+   the digit fades in. With the flyout on the left the rail has grown to the
+   left under icons that stood still, so each icon starts where it was, at the
+   right end of its row, and slides to the left end. `translate`, not
+   `transform`, so the More chevron keeps its turn and a hovered icon its scale.
+   The width itself does not animate: the glass would redraw its lens every frame. */
+/* Depth: things come forward from behind the glass. A name starts small, dim
+   and out of focus and grows sharp. An icon, which is already there, dips back
+   (smaller, dimmer, soft) in the first part of its slide and comes forward as
+   it arrives, so it is sharp at both ends and nothing pops. */
+@keyframes pa-rail-name {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    scale: 0.9;
+  }
+}
+
+@keyframes pa-rail-digit {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+@keyframes pa-rail-icon {
+  from {
+    translate: 108px 0;
+    filter: blur(0);
+    scale: 1;
+    opacity: 1;
+  }
+
+  35% {
+    filter: blur(4px);
+    scale: 0.8;
+    opacity: 0.4;
+  }
+
+  to {
+    filter: blur(0);
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+/* Narrowing has its own keyframes. Playing the ones above in reverse would
+   also reverse their easing: a slow start right after the press. */
+@keyframes pa-rail-name-out {
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    scale: 0.9;
+  }
+}
+
+@keyframes pa-rail-digit-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+@keyframes pa-rail-icon-out {
+  from {
+    filter: blur(0);
+    scale: 1;
+    opacity: 1;
+  }
+
+  45% {
+    filter: blur(3px);
+    scale: 0.84;
+    opacity: 0.55;
+  }
+
+  to {
+    translate: 108px 0;
+    filter: blur(0);
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+/* A name grows from where it starts, beside its icon. */
+.pa-edit-rail--wide .pa-edit-rail-btn::after,
+.pa-edit-rail--wide .pa-edit-panel-drag::after {
+  transform-origin: left center;
+}
+
+/* Two curves. What appears or goes uses a strong ease-out: quick at the press,
+   soft at the end. An icon crossing the row uses a drawer curve: it leaves at
+   once and takes most of its time settling. */
+@media (prefers-reduced-motion: no-preference) {
+  .pa-edit-rail {
+    --pa-rail-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --pa-rail-ease-move: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .pa-edit-rail--opening .pa-edit-rail-btn::after,
+  .pa-edit-rail--opening .pa-edit-panel-drag::after {
+    animation: pa-rail-name 240ms var(--pa-rail-ease-out) backwards;
+    animation-delay: calc(var(--pa-row, 0) * 28ms + 70ms);
+  }
+
+  .pa-edit-rail--opening .pa-edit-rail-btn[data-key]::before {
+    animation: pa-rail-digit 240ms var(--pa-rail-ease-out) backwards;
+    animation-delay: calc(var(--pa-row, 0) * 28ms + 110ms);
+  }
+
+  .pa-edit-rail--opening.pa-edit-rail--names-left .pa-edit-rail-btn > :is(svg, .pa-edit-rail-count),
+  .pa-edit-rail--opening.pa-edit-rail--names-left .pa-edit-panel-drag > svg {
+    animation: pa-rail-icon 320ms var(--pa-rail-ease-move) backwards;
+    animation-delay: calc(var(--pa-row, 0) * 28ms);
+  }
+
+  /* Narrowing is quicker and the icons go together, so the panel's edge can
+     follow them: names and digits go at the press, the icons return to the
+     right end, where the narrow rail has them, and the clip closes behind them.
+     The box narrows when this is over (RAIL_CLOSE_MS in EditPanel). */
+  .pa-edit-rail--closing .pa-edit-rail-btn::after,
+  .pa-edit-rail--closing .pa-edit-panel-drag::after {
+    animation: pa-rail-name-out 110ms var(--pa-rail-ease-out) forwards;
+    animation-delay: calc(var(--pa-row, 0) * 6ms);
+  }
+
+  .pa-edit-rail--closing .pa-edit-rail-btn[data-key]::before {
+    animation: pa-rail-digit-out 110ms var(--pa-rail-ease-out) forwards;
+    animation-delay: calc(var(--pa-row, 0) * 6ms);
+  }
+
+  .pa-edit-rail--closing.pa-edit-rail--names-left .pa-edit-rail-btn > :is(svg, .pa-edit-rail-count),
+  .pa-edit-rail--closing.pa-edit-rail--names-left .pa-edit-panel-drag > svg {
+    animation: pa-rail-icon-out 240ms var(--pa-rail-ease-move) forwards;
+  }
+
+  /* The panel's look of growing and shrinking: a clip that opens from, and
+     closes to, the edge that does not move. The bead on the other edge and the
+     flyout beside it ride along by the same amount on the same curve. */
+  .pa-edit-panel-float--rail-left {
+    --pa-rail-clip: inset(0 0 0 108px round 12px);
+    --pa-rail-shift: 108px;
+  }
+
+  .pa-edit-panel-float--rail-right {
+    --pa-rail-clip: inset(0 108px 0 0 round 12px);
+    --pa-rail-shift: -108px;
+  }
+
+  .pa-edit-panel-float--rail-opening .pa-edit-rail-glass {
+    animation: pa-rail-clip-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  }
+
+  .pa-edit-panel-float--rail-opening :is(.pa-edit-rail-fold, .pa-edit-flyout) {
+    animation: pa-rail-shift-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  }
+
+  .pa-edit-panel-float--rail-closing .pa-edit-rail-glass {
+    animation: pa-rail-clip-out 240ms cubic-bezier(0.32, 0.72, 0, 1) 20ms forwards;
+  }
+
+  .pa-edit-panel-float--rail-closing :is(.pa-edit-rail-fold, .pa-edit-flyout) {
+    animation: pa-rail-shift-out 240ms cubic-bezier(0.32, 0.72, 0, 1) 20ms forwards;
+  }
+}
+
+@keyframes pa-rail-clip-in {
+  from {
+    clip-path: var(--pa-rail-clip);
+  }
+
+  to {
+    clip-path: inset(0 round 12px);
+  }
+}
+
+@keyframes pa-rail-clip-out {
+  from {
+    clip-path: inset(0 round 12px);
+  }
+
+  to {
+    clip-path: var(--pa-rail-clip);
+  }
+}
+
+@keyframes pa-rail-shift-in {
+  from {
+    translate: var(--pa-rail-shift) 0;
+  }
+}
+
+@keyframes pa-rail-shift-out {
+  to {
+    translate: var(--pa-rail-shift) 0;
+  }
+}
+
+/* The open section's icon fills in, like a tab bar's. Icons made of lines
+   alone (Typography, Motion, Variables) have nothing to fill and get heavier. */
+.pa-icon-solid {
+  display: none;
+}
+
+.pa-edit-rail-btn[data-section][aria-pressed='true'] .pa-icon-solid {
+  display: inline;
+}
+
+.pa-edit-rail-btn[data-section][aria-pressed='true'] svg path {
+  stroke-width: 1.75;
+}
+
+/* Not a row of the rail: a bead on the seam under the drag handle, where that
+   divider meets the rail's inner edge (the side the rail grows to). At 16px it
+   fills the 8px gutter to the flyout without touching it. It is a sibling of
+   the glass, not inside it, so the glass does not cover its inner half. */
+.pa-edit-rail-fold {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  /* Panel padding 6 + handle 30 + gap 4 + divider margin 2 + border 1 put the
+     divider's centre at 43.5px. */
+  top: 35.5px;
+  /* Glass panels sit at --pa-z; this goes over the rail and the flyout beside it. */
+  z-index: calc(var(--pa-z) + 3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgb(24, 24, 28);
+  color: var(--pa-text-secondary);
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.pa-edit-rail-fold--left {
+  left: -8px;
+}
+
+.pa-edit-rail-fold--right {
+  right: -8px;
+}
+
+/* A 24px target that reaches away from the rail's own buttons. */
+.pa-edit-rail-fold::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 -4px -8px;
+}
+
+.pa-edit-rail-fold--right::before {
+  inset: -4px -8px -4px 0;
+}
+
+.pa-edit-rail-fold:hover {
+  color: var(--pa-text);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.pa-edit-rail-fold:focus-visible {
+  outline: 2px solid var(--pa-field-border-focus);
+  outline-offset: 1px;
+}
+
+.pa-edit-rail-fold svg {
+  width: 8px;
+  height: 8px;
+  transform: rotate(90deg);
+}
+
+/* The 16px drawing is shown at 8px; this keeps its line at the icons' 1.35px. */
+.pa-edit-rail-fold svg path {
+  stroke-width: 2.7;
+}
+
+.pa-edit-rail-fold--flip svg {
+  transform: rotate(-90deg);
 }
 
 .pa-edit-rail-divider {
@@ -1236,6 +1558,15 @@
 
 .pa-edit-rail-tip--right {
   left: calc(100% + 8px);
+}
+
+/* Clear of the button that sits across the rail's edge. */
+.pa-edit-rail-tip--left.pa-edit-rail-tip--far {
+  right: calc(100% + 16px);
+}
+
+.pa-edit-rail-tip--right.pa-edit-rail-tip--far {
+  left: calc(100% + 16px);
 }
 
 /* Flyout hangs off the rail so opening it never moves the rail itself. */
@@ -3480,6 +3811,19 @@
   touch-action: none;
 }
 
+/* The head of an axis arrow: the arrow is drawn in the outline, this is what takes the drag. */
+.pa-three-arrow {
+  all: unset;
+  position: fixed;
+  z-index: calc(var(--pa-z) + 2);
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  cursor: move;
+  touch-action: none;
+}
+
 .pa-three-handle::after {
   content: '';
   position: absolute;
@@ -3553,6 +3897,293 @@
   grid-template-columns: repeat(3, minmax(0, 1fr)) 22px;
   align-items: center;
   gap: 6px;
+}
+
+/* A row with no action of its own, in a section whose other rows are full width. */
+.pa-three-cells--plain {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* The ball a light's handle moves on and the line from the object to the chosen
+   light: white with a faint dark edge, so they show on a light scene and a dark one. */
+.pa-three-beams {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.45));
+}
+
+.pa-three-beams circle {
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+/* A light on the canvas: a round dark handle holding the light's mark, in the
+   look of the canvas name tag. The chosen one has the brighter edge; a light
+   behind the object is drawn with a dashed edge. */
+.pa-three-light {
+  all: unset;
+  position: fixed;
+  z-index: calc(var(--pa-z) - 1);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--pa-tooltip-bg);
+  border: 1px solid var(--pa-tooltip-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transform: translate(-50%, -50%);
+  font-family: var(--pa-font);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--pa-text-secondary);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.pa-three-light:active {
+  cursor: grabbing;
+}
+
+.pa-three-light:hover,
+.pa-three-light[aria-pressed='true'] {
+  color: var(--pa-text);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+/* The accent means picked or pending, so a focused handle gets a white ring. */
+[data-pixelagent-root] .pa-three-light:focus-visible {
+  outline: 1.5px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.pa-three-light[data-behind='true'] {
+  border-style: dashed;
+}
+
+.pa-three-light-mark {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.pa-three-light-tag {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 7px);
+  display: inline-flex;
+  align-items: baseline;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--pa-tooltip-bg);
+  border: 1px solid var(--pa-tooltip-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transform: translateY(-50%);
+}
+
+.pa-three-light[data-side='left'] .pa-three-light-tag {
+  left: auto;
+  right: calc(100% + 7px);
+}
+
+/* Only the chosen light keeps its name on the canvas; another shows it under the pointer. */
+.pa-three-light:not([aria-pressed='true']):not(:hover):not(:focus-visible) .pa-three-light-tag {
+  display: none;
+}
+
+.pa-three-light-power {
+  margin-left: 6px;
+  padding: 0 2px;
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.pa-three-light-power:hover,
+.pa-three-light-power:active {
+  opacity: 1;
+}
+
+/* A light that is switched off. */
+.pa-three-light[data-off='true'] {
+  opacity: 0.45;
+}
+
+/* The 3D sections are stacked in one panel. One hairline between two of them,
+   with the same room above and below it. */
+.pa-three-sections .pa-edit-section:not(:last-child) .pa-edit-section-body {
+  padding-bottom: 12px;
+}
+
+.pa-three-sections .pa-edit-section + .pa-edit-section > .pa-edit-section-header {
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: none;
+}
+
+/* The lights seen from above. It wears the field's box; the rings and the
+   object are drawn in the secondary colour and the lights sit on top. */
+.pa-edit-flyout .pa-three-map {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 168px;
+  padding: 0;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.pa-three-map-ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.pa-three-map-shade {
+  fill: #fff;
+  stroke: none;
+  opacity: 0.06;
+}
+
+.pa-three-map-object {
+  fill: var(--pa-tooltip-bg);
+  stroke: rgba(255, 255, 255, 0.5);
+}
+
+.pa-three-map-front {
+  stroke: var(--pa-text);
+  stroke-width: 2;
+}
+
+.pa-three-map-label {
+  position: absolute;
+  transform: translateY(-50%);
+  font-family: var(--pa-font);
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--pa-text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pa-three-map-label--top,
+.pa-three-map-label--bottom {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pa-three-map-label--top {
+  top: 3px;
+}
+
+.pa-three-map-label--bottom {
+  bottom: 3px;
+}
+
+.pa-three-map-reading {
+  left: 6px;
+  top: 6px;
+  transform: none;
+  font-family: var(--pa-font-mono);
+  color: var(--pa-text);
+}
+
+.pa-three-map-light {
+  all: unset;
+  position: absolute;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--pa-tooltip-bg);
+  border: 1px solid var(--pa-tooltip-border);
+  transform: translate(-50%, -50%);
+  color: var(--pa-text-secondary);
+  cursor: grab;
+}
+
+.pa-three-map-light:hover,
+.pa-three-map-light[aria-pressed='true'] {
+  color: var(--pa-text);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+[data-pixelagent-root] .pa-three-map-light:focus-visible {
+  outline: 1.5px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.pa-three-map-light[data-off='true'] {
+  border-style: dashed;
+  opacity: 0.55;
+}
+
+.pa-three-map-light .pa-three-light-mark {
+  width: 14px;
+  height: 14px;
+}
+
+.pa-three-map-name {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-left: 4px;
+  transform: translateY(-50%);
+  font-family: var(--pa-font);
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* As on the canvas: the chosen light keeps its name, another shows it under the pointer. */
+.pa-three-map-light[aria-pressed='true'] {
+  z-index: 1;
+}
+
+.pa-three-map-light:not([aria-pressed='true']):not(:hover):not(:focus-visible) .pa-three-map-name {
+  display: none;
+}
+
+.pa-three-light-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* A light with no direction: mark, name and strength in one tag in the canvas's corner. */
+.pa-three-light--still,
+.pa-three-light--still:active {
+  width: auto;
+  height: 26px;
+  gap: 6px;
+  padding: 0 9px 0 7px;
+  border-radius: 7px;
+  transform: translateY(-50%);
+  cursor: pointer;
 }
 
 .pa-three-cells .pa-three-axis {
@@ -3635,10 +4266,6 @@
   font-weight: 600;
   line-height: 1;
   pointer-events: none;
-}
-
-.pa-three-hint {
-  margin-top: 10px;
 }
 
 .pa-three-crumb:focus-visible,

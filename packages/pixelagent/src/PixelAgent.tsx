@@ -876,6 +876,8 @@ function PixelAgentOverlay({
 
       {active && mode === 'edit' && (
         <EditPanel
+          railNames={pixelAgentUi.railNames}
+          onRailNamesChange={pixelAgentUi.setRailNames}
           selectedElement={selectedElement}
           hoveredElement={hoveredElement}
           onSelectElement={setSelectedElement}

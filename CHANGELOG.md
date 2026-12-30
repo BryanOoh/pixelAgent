@@ -4,6 +4,37 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.42] - 2026-12-30
+
+### Added
+
+- Edit on a picked 3D object has a Material tab and a Lights tab beside the
+  object's position, rotation and scale. Lights are placed on a map seen from
+  above, or by Angle, Height and Distance, and each light has a handle on the
+  canvas. Lights with no name are numbered so they can be told apart.
+- A plain three.js object, without react-three-fiber, can be picked in Edit,
+  moved along one axis by its arrows, turned by dragging, and scaled.
+- Glass panels have a soft light that follows the pointer: three colours
+  around it, a fine grain, and a rim that brightens where the pointer is
+  close. Over a button it steps back so the button's own hover reads.
+
+### Changed
+
+- The button that shows the Edit rail's names is a small round one on the
+  rail's inner edge, under the drag handle, not a row among the sections. The
+  setting is kept when you leave Edit and come back.
+- Widening and narrowing the rail plays: the panel grows and shrinks with its
+  icons, rows follow each other from the top, and names come into focus.
+  Nothing plays with reduced motion.
+- A rail button under the pointer comes forward a little, and the open
+  section's icon is filled.
+
+### Fixed
+
+- The line around the selected element no longer joins and bows while the
+  pointer is on a panel or the toolbar in front of it, or while one is dragged
+  past it. It follows the pointer on the page only.
+
 ## [0.1.41] - 2026-12-30
 
 ### Added

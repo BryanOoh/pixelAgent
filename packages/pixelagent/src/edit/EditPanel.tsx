@@ -42,7 +42,6 @@ import { ElementLabel } from '../ui/ElementLabel';
 import { MoveIcon } from '../ui/icons';
 import {
   IconMore,
-  IconNames,
   IconBorder,
   IconContent,
   IconFile,
@@ -71,7 +70,7 @@ import { useEditPreview } from './useEditPreview';
 import { handleTop, ItemOutline, labelTop } from './ItemOutline';
 import { useGridResize } from './useGridResize';
 import { ImageFocusHandle } from './ImageFocusHandle';
-import { ThreeObjectOutline, TransformSection } from './TransformSection';
+import { ThreeObjectOutline, ThreeSections } from './TransformSection';
 import { useThreeObject } from './useThreeObject';
 import { SelectionLine } from './SelectionLine';
 import { SpacingOverlay } from './SpacingOverlay';
@@ -108,6 +107,9 @@ const SECTIONS: { id: EditSectionId; label: string; Icon: typeof IconUndo }[] = 
 const FLYOUT_WIDTH = 272;
 /** Width the rail gains when it shows names; matches `.pa-edit-rail--wide` in pixelagent.css. */
 const RAIL_NAMES_WIDTH = 108;
+/** How long widening and narrowing play; the keyframes in pixelagent.css end inside these. */
+const RAIL_OPEN_MS = 900;
+const RAIL_CLOSE_MS = 300;
 const CHANGE_INLINE_MAX_CHARS = 16;
 
 function plural(count: number, noun: string): string {
@@ -149,6 +151,9 @@ interface EditPanelProps {
   extraPendingCount?: number;
   /** Pending counts and the Apply / Reset actions, for a host that offers them outside the panel. */
   onToolbarApi?: (api: EditToolbarApi | null) => void;
+  /** The rail shows names beside its icons; the host keeps it so it survives leaving Edit. */
+  railNames?: boolean;
+  onRailNamesChange?: (names: boolean) => void;
   onDeactivate: () => void;
 }
 
@@ -204,6 +209,8 @@ export function EditPanel({
   handoff,
   extraPendingCount = 0,
   onToolbarApi,
+  railNames,
+  onRailNamesChange,
   onDeactivate,
 }: EditPanelProps) {
   const [pinned, setPinned] = useState<{
@@ -283,10 +290,14 @@ export function EditPanel({
   };
 
   const [variants, setVariants] = useState(readRootVariants);
+  const variantsRef = useRef(variants);
+  variantsRef.current = variants;
   const [writeVariant, setWriteVariant] = useState('');
   useEffect(() => {
     return () => {
-      for (const variant of variants) setRootVariant(variant, variant.current);
+      variantsRef.current.forEach((variant, i) => {
+        if (variant.current !== variants[i].current) setRootVariant(variant, variants[i].current);
+      });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -294,7 +305,8 @@ export function EditPanel({
   const changeVariant = (attr: string, value: string) => {
     const variant = variants.find((v) => v.attr === attr);
     if (variant) setRootVariant(variant, value || null);
-    setVariants(readRootVariants());
+    if (!value && attr === writeVariant) setWriteVariant('');
+    setVariants(variants.map((v) => (v === variant ? { ...v, current: value || null } : v)));
     requestAnimationFrame(() => {
       void Promise.allSettled(
         (selectedElement?.getAnimations() ?? []).map((a) => a.finished)
@@ -304,7 +316,7 @@ export function EditPanel({
 
   const reorder = useReorder(selectedElement, !!handoff, pushUndo, onSelectElement);
   const interacting = useInteractKey();
-  const three = useThreeObject(selectedElement, interacting, pushUndo);
+  const three = useThreeObject(selectedElement, interacting, pushUndo, onSelectElement);
   objectVersions.current = three.versions;
   const totalPendingCount =
     stylePendingCount + reorder.pending.length + three.pendingCount + extraPendingCount;
@@ -760,7 +772,9 @@ export function EditPanel({
 
   // Rail tooltips: a short wait on the first one, none while moving between
   // buttons, none for keyboard focus.
-  const [tip, setTip] = useState<{ text: string; peek?: string; top: number } | null>(null);
+  const [tip, setTip] = useState<{ text: string; peek?: string; top: number; far: boolean } | null>(
+    null
+  );
   const tipTimer = useRef(0);
   const tipHiddenAt = useRef(0);
   const showTip = (target: EventTarget, wait: boolean) => {
@@ -773,6 +787,7 @@ export function EditPanel({
     const next = {
       text,
       peek,
+      far: button.classList.contains('pa-edit-rail-fold'),
       top:
         button.getBoundingClientRect().top -
         panel.getBoundingClientRect().top +
@@ -800,15 +815,49 @@ export function EditPanel({
     onBlur: hideTip,
   };
 
-  // The rail with names grows away from the screen edge it sits near, so its
-  // outer edge and the buttons under the pointer's column stay where they were.
-  const [wide, setWide] = useState(false);
-  const grewLeft = useRef(false);
-  const toggleWide = () => {
-    if (!wide) grewLeft.current = flyoutSide === 'left';
-    const shift = grewLeft.current ? (wide ? RAIL_NAMES_WIDTH : -RAIL_NAMES_WIDTH) : 0;
+  // The rail with names grows towards the flyout, and its names go on that
+  // side, so with the flyout on the left the rail moves left by what it gains
+  // and the icons stay where they were. A panel that opens with names is
+  // placed by its wide box.
+  // Note: within RAIL_NAMES_WIDTH of the point where the flyout changes
+  // side, widening moves the rail across it and the icons do jump once.
+  const [ownWide, setOwnWide] = useState(false);
+  const wide = railNames ?? ownWide;
+  // Widening and narrowing play once, on the toggle. The box itself changes
+  // width at once (the glass would redraw its lens every frame otherwise); a
+  // clip on the panel makes it look as if it grew or shrank. Narrowing plays
+  // in the wide box and the box narrows when it is over. The end of either is
+  // an effect of `motion`, so it cannot be lost: a timer started in the click
+  // handler was, when the module hot-reloaded, and left the rail wide and empty.
+  const [motion, setMotion] = useState<'opening' | 'closing' | null>(null);
+  const setWide = (next: boolean) => {
+    const shift = flyoutSide === 'left' ? (next ? -RAIL_NAMES_WIDTH : RAIL_NAMES_WIDTH) : 0;
     setPosition((p) => p && { ...p, x: p.x + shift });
-    setWide(!wide);
+    setOwnWide(next);
+    onRailNamesChange?.(next);
+  };
+  const finishMotion = useRef(() => {});
+  finishMotion.current = () => {
+    if (motion === 'closing') setWide(false);
+    setMotion(null);
+  };
+  useEffect(() => {
+    if (!motion) return;
+    const timer = window.setTimeout(
+      () => finishMotion.current(),
+      motion === 'closing' ? RAIL_CLOSE_MS : RAIL_OPEN_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [motion]);
+  const toggleWide = () => {
+    if (motion === 'closing') return;
+    hideTip();
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!wide) {
+      setWide(true);
+      if (!still) setMotion('opening');
+    } else if (still) setWide(false);
+    else setMotion('closing');
   };
 
   const [showEmpty, setShowEmpty] = useState(false);
@@ -847,6 +896,9 @@ export function EditPanel({
   useLayoutEffect(() => {
     const pressed = railRef.current?.querySelector<HTMLElement>('[data-section][aria-pressed="true"]');
     setActiveTop(pressed ? pressed.offsetTop : null);
+    railRef.current
+      ?.querySelectorAll<HTMLElement>('.pa-edit-rail-btn, .pa-edit-panel-drag')
+      .forEach((row, i) => row.style.setProperty('--pa-row', String(i)));
   });
 
 
@@ -868,7 +920,9 @@ export function EditPanel({
         <div className={reorder.pressedItem ? 'pa-outline-receded' : undefined}>
           <ElementOverlay
             element={
-              (targetScope === 'all-instances' && !handoff) || hoveredElement === three.picked?.canvas
+              (targetScope === 'all-instances' && !handoff) ||
+              hoveredElement === three.picked?.canvas ||
+              three.overUnwritten
                 ? null
                 : hoveredElement
             }
@@ -1053,7 +1107,7 @@ export function EditPanel({
 
       <div
         ref={panelRef}
-        className={`pa-edit-panel-float ${isDragging ? 'pa-edit-panel-float--dragging' : ''}`}
+        className={`pa-edit-panel-float ${isDragging ? 'pa-edit-panel-float--dragging' : ''}${motion ? ` pa-edit-panel-float--rail-${motion} pa-edit-panel-float--rail-${flyoutSide}` : ''}`}
         style={
           {
             ...style,
@@ -1062,10 +1116,21 @@ export function EditPanel({
           } as CSSProperties
         }
       >
+        <button
+          type="button"
+          className={`pa-edit-rail-fold pa-edit-rail-fold--${flyoutSide}${(flyoutSide === 'left') === wide ? ' pa-edit-rail-fold--flip' : ''}`}
+          aria-label={wide ? 'Hide names' : 'Show names'}
+          aria-expanded={wide}
+          data-tip={wide ? 'Hide names' : 'Show names'}
+          onClick={toggleWide}
+          {...tipHandlers}
+        >
+          <IconMore />
+        </button>
         <GlassPanel variant="sheet" side="right" className="pa-edit-panel-glass pa-edit-rail-glass">
           <div
             ref={railRef}
-            className={`pa-edit-rail${wide ? ' pa-edit-rail--wide' : ''}`}
+            className={`pa-edit-rail${wide ? ` pa-edit-rail--wide pa-edit-rail--names-${flyoutSide}` : ''}${motion ? ` pa-edit-rail--${motion}` : ''}`}
             role="toolbar"
             aria-label="Edit sections"
             aria-orientation="vertical"
@@ -1088,17 +1153,6 @@ export function EditPanel({
             >
               <MoveIcon />
             </button>
-            <GlassButton
-              variant="ghost"
-              className="pa-edit-rail-btn"
-              aria-label={wide ? 'Hide names' : 'Show names'}
-              aria-expanded={wide}
-              data-tip={wide ? 'Hide names' : 'Show names'}
-              data-label="Hide names"
-              onClick={toggleWide}
-            >
-              <IconNames />
-            </GlassButton>
 
             <span className="pa-edit-rail-divider" aria-hidden="true" />
 
@@ -1233,7 +1287,7 @@ export function EditPanel({
                         ))}
                         {three.pending.map(({ label, tag, payload }) => (
                           <div
-                            key={`${payload.sourceFile}:${payload.lineNumber}`}
+                            key={`${payload.sourceFile}:${payload.lineNumber}:${tag}:${label}`}
                             className="pa-changes-group"
                           >
                             <div className="pa-edit-meta-row">
@@ -1299,21 +1353,32 @@ export function EditPanel({
                         />
                       </div>
                       <div className="pa-edit-meta-row pa-edit-meta-row--spread">
-                        <span
-                          className="pa-edit-source"
-                          title={`${three.picked.sourceFile}:${three.picked.lineNumber}`}
-                        >
-                          <IconFile className="pa-edit-source-icon" />
-                          <code>
-                            {three.picked.sourceFile.split('/').pop()}:{three.picked.lineNumber}
-                          </code>
-                        </span>
-                        <span className="pa-edit-meta-badge">jsx props</span>
+                        {three.picked.sourceFile ? (
+                          <>
+                            <span
+                              className="pa-edit-source"
+                              title={`${three.picked.sourceFile}:${three.picked.lineNumber}`}
+                            >
+                              <IconFile className="pa-edit-source-icon" />
+                              <code>
+                                {three.picked.sourceFile.split('/').pop()}:{three.picked.lineNumber}
+                              </code>
+                            </span>
+                            <span className="pa-edit-meta-badge">jsx props</span>
+                          </>
+                        ) : (
+                          <span
+                            className="pa-edit-meta-badge"
+                            title="Not written in JSX: Apply copies these changes for your agent"
+                          >
+                            copy only
+                          </span>
+                        )}
                       </div>
                     </div>
                   ) : null}
                   <div className="pa-edit-panel-scroll">
-                    <TransformSection three={three} />
+                    <ThreeSections three={three} />
                   </div>
                 </>
               ) : (
@@ -1406,7 +1471,7 @@ export function EditPanel({
 
         {tip ? (
           <span
-            className={`pa-edit-rail-tip pa-edit-rail-tip--${flyoutSide}`}
+            className={`pa-edit-rail-tip pa-edit-rail-tip--${flyoutSide}${tip.far ? ' pa-edit-rail-tip--far' : ''}`}
             style={{ top: tip.top }}
             aria-hidden="true"
           >

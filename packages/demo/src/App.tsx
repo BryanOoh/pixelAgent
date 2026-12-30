@@ -330,7 +330,7 @@ export function App() {
               <code>3d</code>
               <span>
                 Floppy disks as react-three-fiber objects: click one in Edit mode, drag it to turn
-                it, drag a corner to scale it
+                it, drag an arrow to move it, drag a corner to scale it
               </span>
             </div>
             <FloppyScene />
@@ -341,7 +341,7 @@ export function App() {
               <code>3d</code>
               <span>
                 The same disks in plain three.js, two scenes drawn to one canvas that takes no
-                pointer events: point at one in Annotate mode
+                pointer events: point at one in Annotate mode, or click one in Edit mode and drag it
               </span>
             </div>
             <PlainScene />

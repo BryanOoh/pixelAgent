@@ -108,5 +108,30 @@ describe('patchJsxProps', () => {
       '<group rotation={[-0.08, 0.5236, 0.785398]} />;'
     );
   });
-});
 
+  it('writes a colour as a quoted hex on the named tag and refuses anything that is not a plain hex', () => {
+    const line = '<mesh><meshStandardMaterial color="red" emissive={glow} roughness={0.4} /></mesh>;';
+    const out = patchJsxProps(
+      line,
+      1,
+      [
+        { property: 'color', oldValue: '#ff0000', newValue: '#27364a' },
+        { property: 'emissive', oldValue: '#000000', newValue: '#112233' },
+        { property: 'transparent', oldValue: 'false', newValue: 'true' },
+        { property: 'visible', oldValue: 'true', newValue: 'false' },
+      ],
+      'meshStandardMaterial'
+    );
+    expect(out.source).toBe(
+      '<mesh><meshStandardMaterial visible={false} transparent={true} color="#27364a" emissive={glow} roughness={0.4} /></mesh>;'
+    );
+    expect(out.unwritten).toEqual([
+      { property: 'emissive', reason: 'emissive on line 1 is set from glow in code, not from a plain colour' },
+    ]);
+    for (const newValue of ['alert(1)', '"#fff" onClick={alert}', '#27364a" x="', 'red', '#12345']) {
+      expect(() => patchJsxProps(line, 1, [{ property: 'color', oldValue: '', newValue }])).toThrow(
+        'PATCH_CONFLICT'
+      );
+    }
+  });
+});

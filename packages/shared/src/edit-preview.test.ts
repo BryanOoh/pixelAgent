@@ -358,13 +358,21 @@ describe('readRootVariants', () => {
     root.className = 'font-sans';
 
     const [theme] = readRootVariants();
-    expect(theme).toEqual({ attr: 'class', values: ['dark'], current: null });
+    expect(theme).toEqual({ attr: 'class', values: ['dark'], current: null, others: [] });
 
     setRootVariant(theme, 'dark');
     expect(root.className).toBe('font-sans dark');
-    expect(readRootVariants()[0].current).toBe('dark');
-    setRootVariant(theme, null);
+    const [dark] = readRootVariants();
+    expect(dark.current).toBe('dark');
+    setRootVariant(dark, null);
     expect(root.className).toBe('font-sans');
+
+    style.textContent += ' html.band-wood p, html.room-open p { margin: 0; }';
+    root.className = 'band-wood room-open dark';
+    const [among] = readRootVariants();
+    expect(among.current).toBe('dark');
+    setRootVariant(among, null);
+    expect(root.className).toBe('band-wood room-open');
 
     expect(variantRuleSelector('button.btn', 'normal', { attr: 'class', value: 'dark' })).toBe(
       'html.dark .btn'

@@ -354,12 +354,15 @@ export interface RootVariant {
   attr: string;
   values: string[];
   current: string | null;
+  /** For `attr: 'class'`: the values the page itself has on, which a switch leaves on. */
+  others?: string[];
 }
 
 /**
  * Switches on the root element (theme, density, design variant) that the
  * stylesheets branch on, with every value a rule mentions: `data-*`
- * attributes, and a theme class under `attr: 'class'`.
+ * attributes, and a theme class under `attr: 'class'`. A page can have several
+ * of those classes on at once; `dark` or `light` is then the current one.
  */
 export function readRootVariants(): RootVariant[] {
   const root = document.documentElement;
@@ -383,27 +386,28 @@ export function readRootVariants(): RootVariant[] {
       }
     }
   });
-  const variants = Array.from(found, ([attr, values]) => ({
+  const variants: RootVariant[] = Array.from(found, ([attr, values]) => ({
     attr,
     values: Array.from(values).sort(),
     current: root.getAttribute(attr),
   }));
   if (classes.size > 0) {
     const values = Array.from(classes).sort();
-    variants.push({
-      attr: 'class',
-      values,
-      current: values.find((v) => root.classList.contains(v)) ?? null,
-    });
+    const on = values.filter((v) => root.classList.contains(v));
+    const current = on.find((v) => v === 'dark' || v === 'light') ?? on[0] ?? null;
+    variants.push({ attr: 'class', values, current, others: on.filter((v) => v !== current) });
   }
   return variants;
 }
 
-/** Put the root element in `value` of a variant, or in none of its values for null. */
+/**
+ * Put the root element in `value` of a variant in place of its current one, or
+ * take the current one off for null. Other classes on the root are the page's.
+ */
 export function setRootVariant(variant: RootVariant, value: string | null): void {
   const root = document.documentElement;
   if (variant.attr === 'class') {
-    root.classList.remove(...variant.values);
+    if (variant.current && !variant.others?.includes(variant.current)) root.classList.remove(variant.current);
     if (value) root.classList.add(value);
   } else if (value === null) {
     root.removeAttribute(variant.attr);

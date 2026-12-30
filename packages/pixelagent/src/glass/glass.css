@@ -171,6 +171,91 @@
   }
 }
 
+/* The pointer's light on a panel: over the tint and the shine, under the
+   content, clipped by the surface to its corners. Three colours sit around
+   the pointer (slate blue up and to the left, lavender on it, pink down and to
+   the right). ::before is a fine frosted grain within 130px of the pointer,
+   faint enough to read as the glass and not as a pattern. ::after lights the rim where the pointer is close to it. */
+.pa-glass-surface-light {
+  --pa-light-x: -999px;
+  --pa-light-y: -999px;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      90px circle at calc(var(--pa-light-x) - 30px) calc(var(--pa-light-y) - 32px),
+      rgba(146, 162, 214, 0.15),
+      rgba(146, 162, 214, 0)
+    ),
+    radial-gradient(
+      76px circle at var(--pa-light-x) var(--pa-light-y),
+      rgba(198, 192, 246, 0.14),
+      rgba(198, 192, 246, 0)
+    ),
+    radial-gradient(
+      96px circle at calc(var(--pa-light-x) + 32px) calc(var(--pa-light-y) + 36px),
+      rgba(246, 198, 230, 0.14),
+      rgba(246, 198, 230, 0)
+    );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.pa-glass-surface-light::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -0.55'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  -webkit-mask-image: radial-gradient(
+    130px circle at var(--pa-light-x) var(--pa-light-y),
+    #000,
+    rgba(0, 0, 0, 0)
+  );
+  mask-image: radial-gradient(
+    130px circle at var(--pa-light-x) var(--pa-light-y),
+    #000,
+    rgba(0, 0, 0, 0)
+  );
+  opacity: 0.2;
+}
+
+.pa-glass-surface-light::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: radial-gradient(
+    150px circle at var(--pa-light-x) var(--pa-light-y),
+    rgba(255, 255, 255, 0.9),
+    rgba(222, 206, 246, 0.35) 45%,
+    rgba(255, 255, 255, 0)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pa-glass-surface:hover > .pa-glass-surface-light {
+    opacity: 1;
+  }
+
+  /* A button has its own hover. Over one the light steps back, so the two do
+     not add up into one bright spot and the button's state is the one read. */
+  .pa-glass-surface:has(:is(button, a, [role='button']):hover) > .pa-glass-surface-light {
+    opacity: 0.22;
+    transition-duration: 140ms;
+  }
+}
+
 .pa-glass-surface-content {
   position: relative;
   z-index: 3;

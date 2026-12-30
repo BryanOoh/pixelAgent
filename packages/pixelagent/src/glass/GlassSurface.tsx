@@ -22,6 +22,8 @@ interface GlassSurfaceProps {
   tint?: GlassTint;
   /** `enhanced` = stronger blur + rim refraction (toolbar). */
   intensity?: GlassBackdropIntensity;
+  /** A soft white light on the glass that follows the pointer while it is over the surface. */
+  light?: boolean;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -59,6 +61,7 @@ export function GlassSurface({
   cornerRadius,
   tint = 'neutral',
   intensity = 'default',
+  light = false,
   className = '',
   style,
   children,
@@ -67,6 +70,25 @@ export function GlassSurface({
   const refractionGain =
     intensity === 'enhanced' ? REFRACTION_GAIN_ENHANCED : REFRACTION_GAIN_DEFAULT;
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const lightRef = useRef<HTMLDivElement>(null);
+  // The pointer's place goes on the light layer, not on the surface, so a
+  // pointer move restyles that one childless element and not the panel's content.
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    const layer = lightRef.current;
+    if (!light || !surface || !layer) return;
+    const follow = (event: PointerEvent) => {
+      const box = surface.getBoundingClientRect();
+      layer.style.setProperty('--pa-light-x', `${event.clientX - box.left}px`);
+      layer.style.setProperty('--pa-light-y', `${event.clientY - box.top}px`);
+    };
+    surface.addEventListener('pointermove', follow, { passive: true });
+    surface.addEventListener('pointerenter', follow, { passive: true });
+    return () => {
+      surface.removeEventListener('pointermove', follow);
+      surface.removeEventListener('pointerenter', follow);
+    };
+  }, [light]);
   const webglCanvasRef = useRef<HTMLCanvasElement>(null);
   const isDraggingRef = useRef(false);
   // Module ref keeps the resolved fallback APIs across re-renders so drag
@@ -412,6 +434,7 @@ export function GlassSurface({
         ) : null}
         <div className="pa-glass-surface-bg" aria-hidden="true" />
         <div className="pa-glass-surface-shine" aria-hidden="true" />
+        {light ? <div ref={lightRef} className="pa-glass-surface-light" aria-hidden="true" /> : null}
         <div className="pa-glass-surface-content">{children}</div>
       </div>
     </>

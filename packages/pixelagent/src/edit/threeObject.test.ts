@@ -1,14 +1,33 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   boxOutline,
+  alongAxis,
+  aimPosition,
+  dragAxes,
+  lightMarker,
+  lightPositionAt,
+  lightPositionToward,
+  lookTargets,
+  lookPayload,
   objectBox,
   objectPayload,
+  orbitPosition,
+  pagePlaces,
+  pickedFromHit,
   pickThreeObject,
   propLiteral,
+  readAim,
+  readOrbit,
   readTransform,
   sceneObjectsAt,
   watchThreeScenes,
+  writeTransform,
+  rememberTransform,
+  type LookTarget,
+  type ObjectHit,
+  type ObjectTransform,
+  type PickedObject,
   type ThreeObject,
 } from './threeObject';
 
@@ -123,6 +142,77 @@ describe('objectBox', () => {
   });
 });
 
+describe('light handles', () => {
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const picked = {
+    canvas: document.createElement('canvas'),
+    object: node('disk', { matrixWorld: { elements: identity } }),
+    camera: { matrixWorldInverse: { elements: identity } },
+    label: 'disk',
+  } as unknown as PickedObject;
+  const box = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: i & 1 ? 200 : 100, y: i & 2 ? 200 : 100 }));
+  const light = { uuid: 'key', name: 'key', type: 'PointLight', isLight: true };
+
+  it('puts the tag on the side the light comes from and moves the light with the tag', () => {
+    const tag = lightMarker(picked, box, light, [-3, 0, 4])!;
+    expect(tag.x).toBeLessThan(150);
+    expect([tag.y, tag.behind]).toEqual([150, false]);
+
+    const mirrored = { x: 300 - tag.x, y: tag.y };
+    expect(lightPositionAt(picked, box, light, [-3, 0, 4], mirrored, false)).toEqual([3, 0, 4]);
+    expect(lightPositionAt(picked, box, light, [-3, 0, 4], mirrored, true)).toEqual([3, 0, -4]);
+    expect(lightPositionToward(picked, light, [-3, 0, 4], [0, 2, 0])).toEqual([0, 5, 0]);
+  });
+
+  it('reads a light as degrees round from the camera and degrees up, and places it from them', () => {
+    const inFront = {
+      ...picked,
+      camera: { matrixWorldInverse: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1] } },
+    } as unknown as PickedObject;
+    expect(readAim(inFront, light, [3, 3, 0])).toMatchObject({ around: 90, up: 45 });
+    expect(aimPosition(inFront, light, { around: 90, up: 45, distance: 4 })).toEqual([2.828, 2.828, 0]);
+
+    const fromTheRight = {
+      ...picked,
+      camera: { matrixWorldInverse: { elements: [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, -5, 1] } },
+    } as unknown as PickedObject;
+    expect(Math.round(readAim(fromTheRight, light, [5, 0, 0]).around)).toBe(0);
+    expect(aimPosition(fromTheRight, light, { around: 180, up: 0, distance: 4 })).toEqual([-4, 0, 0]);
+  });
+
+  it('reads a place as angle, height and distance, and writes a move as a position prop', () => {
+    const orbit = readOrbit([1, 0, 0], [4, 2, 4]);
+    expect([Math.round(orbit.angle), orbit.height, orbit.distance]).toEqual([37, 2, 5]);
+    expect(orbitPosition([1, 0, 0], { ...orbit, height: 3 })).toEqual([4, 3, 4]);
+
+    const target: LookTarget = {
+      kind: 'light',
+      object: light,
+      label: 'key',
+      tagName: 'pointLight',
+      sourceFile: 'src/Scene.tsx',
+      lineNumber: 9,
+    };
+    expect(
+      lookPayload(picked, target, { intensity: 2, position: [-4, 5, 6] }, { intensity: 2, position: [3, 5, 6] })
+        .changes
+    ).toEqual([{ property: 'position', oldValue: '[-4, 5, 6]', newValue: '[3, 5, 6]' }]);
+  });
+
+  it('numbers lights of one kind that have no name, so each can be told apart', () => {
+    const node = (type: string, name = '') => ({ uuid: type + name, name, type, isLight: true, children: [] });
+    const scene = {
+      children: [node('PointLight'), node('SpotLight'), node('PointLight'), node('PointLight', 'lamp')],
+    };
+    expect(lookTargets(scene as never).lights.map((l) => l.label)).toEqual([
+      'PointLight 1',
+      'SpotLight',
+      'PointLight 2',
+      'lamp',
+    ]);
+  });
+});
+
 describe('sceneObjectsAt', () => {
   it('offers the models of every pass drawn to the canvas, the one in front first', async () => {
     const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -171,7 +261,7 @@ describe('sceneObjectsAt', () => {
       node(name, {
         type: 'Mesh',
         matrixWorld: { elements: matrixWorld },
-        material,
+        material: material as ThreeObject['material'],
         geometry: {
           boundingBox: { min: vec(-half[0], -half[1], -half[2]), max: vec(...half) },
           computeBoundingBox() {},
@@ -213,5 +303,143 @@ describe('readTransform', () => {
       rotation: [0, 30, 0],
       scale: [2, 2, 2],
     });
+  });
+});
+
+describe('objects that are not written in JSX', () => {
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const canvas = document.createElement('canvas');
+  canvas.className = 'room';
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100);
+  const hitOn = (object: ThreeObject, mesh: ThreeObject) =>
+    ({ canvas, camera: {}, object, mesh, at: { x: 0, y: 0 } }) as ObjectHit;
+
+  it('takes a pick by box without a source and names the object and its mesh for the agent', () => {
+    const body = node('body', { type: 'Mesh' });
+    const disk = node('', { children: [body] });
+    body.parent = disk;
+    const picked = pickedFromHit(hitOn(disk, body))!;
+    expect([picked.label, picked.part, picked.sourceFile]).toEqual(['Group', 'body', null]);
+
+    const still: ObjectTransform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    const payload = objectPayload(picked, still, { ...still, position: [1, 2, 0] });
+    expect(payload.elementSelector).toBe('canvas.room object "Group" (mesh "body")');
+    expect(payload.sourceFile).toBeNull();
+    expect(payload.changes).toEqual([{ property: 'position', oldValue: '[0, 0, 0]', newValue: '[1, 2, 0]' }]);
+
+    disk.paSrc = 'group@src/Scene.tsx:4';
+    expect(pickedFromHit(hitOn(disk, body))).toBeNull();
+  });
+
+  it('writes and reads the matrix of an object whose matrix the page sets, and puts it back exactly', () => {
+    const calls: number[] = [];
+    const vec = { x: 0, y: 0, z: 0, set: () => calls.push(1) };
+    const object = node('disk', { matrixAutoUpdate: false, position: vec, matrix: { elements: [...identity] } });
+    const picked = { ...pickedFromHit(hitOn(object, object))!, redraw() {} };
+    const next: ObjectTransform = { position: [1, 2, 3], rotation: [10, 40, -30], scale: [2, 2, 0.5] };
+    const restore = rememberTransform(picked);
+
+    writeTransform(picked, next);
+    expect(calls).toEqual([]);
+    expect(object.matrixWorldNeedsUpdate).toBe(true);
+    expect(readTransform(object)).toEqual(next);
+
+    restore();
+    expect(object.matrix.elements).toEqual(identity);
+  });
+
+  it('keeps a previewed place on an object the page places every frame, until it is put back', () => {
+    const vec = (v: number) => ({
+      x: v,
+      y: v,
+      z: v,
+      set(x: number, y: number, z: number) {
+        Object.assign(this, { x, y, z });
+      },
+    });
+    const lamp = node('lamp', { position: vec(0), rotation: vec(0), scale: vec(1) });
+    const scene = { ...node('room'), isScene: true, children: [lamp] };
+    const renderer = { isWebGLRenderer: true, domElement: canvas, render(_scene: unknown, _camera: unknown) {} };
+    const host: { __THREE_DEVTOOLS__?: EventTarget } = {};
+    watchThreeScenes(host);
+    host.__THREE_DEVTOOLS__!.dispatchEvent(new CustomEvent('observe', { detail: renderer }));
+    const frame = () => {
+      lamp.position.set(0, 0, 0);
+      renderer.render.call(renderer, scene, {});
+    };
+    const picked = { ...pickedFromHit(hitOn(lamp, lamp))!, redraw() {} };
+    const still: ObjectTransform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    const moved = { ...still, position: [3, 0, 1] as [number, number, number] };
+    const restore = rememberTransform(picked);
+
+    writeTransform(picked, moved);
+    expect(objectPayload(picked, still, moved).elementSelector).toBe('canvas.room object "lamp"');
+    frame();
+    expect(readTransform(lamp).position).toEqual([3, 0, 1]);
+    expect(pagePlaces(lamp)).toBe(true);
+    expect(objectPayload(picked, still, moved).elementSelector).toBe(
+      'canvas.room object "lamp", which the page places in code every frame'
+    );
+
+    restore();
+    frame();
+    expect(readTransform(lamp).position).toEqual([0, 0, 0]);
+  });
+
+  it('draws the latest frame again for a page that draws only when its own values change', () => {
+    const lamp = node('lamp');
+    const room = { ...node('room'), isScene: true, children: [lamp] };
+    const overlay = { ...node('overlay'), isScene: true, children: [node('case')] };
+    const drawn: string[] = [];
+    const own = document.createElement('canvas');
+    const renderer = {
+      isWebGLRenderer: true,
+      domElement: own,
+      autoClear: true,
+      clearDepth: () => drawn.push('depth'),
+      render(scene: ThreeObject, _camera: unknown) {
+        drawn.push(`${scene.name}:${this.autoClear}`);
+      },
+    };
+    const host: { __THREE_DEVTOOLS__?: EventTarget } = {};
+    watchThreeScenes(host);
+    host.__THREE_DEVTOOLS__!.dispatchEvent(new CustomEvent('observe', { detail: renderer }));
+    renderer.render.call(renderer, room, {});
+    renderer.render.call(renderer, overlay, {});
+    drawn.length = 0;
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+    const picked = pickedFromHit({ ...hitOn(lamp, lamp), canvas: own })!;
+
+    picked.redraw();
+    picked.redraw();
+    frames.splice(0).forEach((run) => run(0));
+    expect(drawn).toEqual(['room:true', 'depth', 'overlay:false']);
+    expect(renderer.autoClear).toBe(true);
+
+    picked.redraw();
+    renderer.render.call(renderer, room, {});
+    drawn.length = 0;
+    frames.splice(0).forEach((run) => run(0));
+    expect(drawn).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it('moves with the pointer in the plane that faces the camera, inside a scaled parent too', () => {
+    const parent = node('rack', { matrixWorld: { elements: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1] } });
+    const object = node('disk', { parent, matrixWorld: { elements: [...identity.slice(0, 14), -5, 1] } });
+    const camera = {
+      matrixWorldInverse: { elements: identity },
+      projectionMatrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0] },
+    };
+    const { right, down } = dragAxes({ canvas, camera, object })!;
+    expect(right.map((v) => Number(v.toFixed(4)))).toEqual([0.025, 0, 0]);
+    expect(down.map((v) => Number(v.toFixed(4)) + 0)).toEqual([0, -0.05, 0]);
+
+    const turned = { ...object, matrix: { elements: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
+    const alongX = alongAxis({ canvas, camera, object: turned }, 0)!;
+    expect(alongX(0, -40).map((v) => Number(v.toFixed(3)) + 0)).toEqual([0, 2, 0]);
+    expect(alongX(40, 0).map((v) => Number(v.toFixed(3)) + 0)).toEqual([0, 0, 0]);
+    expect(alongAxis({ canvas, camera, object: turned }, 2)).toBeNull();
   });
 });

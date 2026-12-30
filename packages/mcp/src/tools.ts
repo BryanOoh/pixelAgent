@@ -6,6 +6,7 @@ import type {
   ApplyPayload,
   ApplyVisualDiffResult,
   DesignTokens,
+  HandoffEdit,
   ResolveElementResult,
   StyleChange,
   UnwrittenChange,
@@ -58,7 +59,12 @@ export async function applyVisualDiff(
   const content = await readFile(filePath, 'utf-8');
 
   if (payload.stylingSystem === 'jsx-props') {
-    const patched = patchJsxProps(content, payload.lineNumber ?? 0, payload.changes);
+    const patched = patchJsxProps(
+      content,
+      payload.lineNumber ?? 0,
+      payload.changes,
+      (payload as Partial<HandoffEdit>).tagName
+    );
     if (patched.source !== content) await writeFile(filePath, patched.source, 'utf-8');
     return {
       success: patched.linesChanged.length > 0,
@@ -601,6 +607,9 @@ export async function getDesignTokens(projectRoot: string): Promise<DesignTokens
 }
 
 const NUMBERS = /^-?\d*\.?\d+$|^\[\s*-?\d*\.?\d+(\s*,\s*-?\d*\.?\d+)*\s*\]$/;
+const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
+const COLOUR_LITERAL = /^(["'])[^"'`\\]*\1$|^0x[0-9a-f]{1,6}$/i;
+const BOOLEAN = /^(true|false)$/;
 
 const numbersIn = (literal: string) => literal.match(/-?\d*\.?\d+/g) ?? [];
 
@@ -618,49 +627,70 @@ function keepUntouched(written: string, { oldValue, newValue }: StyleChange): st
 
 /**
  * Writes each change as a prop of the JSX tag that opens on `lineNumber`: a
- * number or an array of numbers, e.g. `rotation={[0, 0.52, 0]}`. A prop that
- * is already set from anything but numbers is left alone and reported as unwritten.
+ * number or an array of numbers (`rotation={[0, 0.52, 0]}`), a hex colour as a
+ * quoted string (`color="#27364a"`) or `true` or `false`. A prop that is already set from
+ * anything but a literal of the same kind is left alone and reported as
+ * unwritten. `tagName` picks the tag when several open on the line.
  */
 export function patchJsxProps(
   source: string,
   lineNumber: number,
-  changes: StyleChange[]
+  changes: StyleChange[],
+  tagName?: string
 ): { source: string; linesChanged: number[]; unwritten: UnwrittenChange[] } {
-  const bad = changes.find((c) => !/^[A-Za-z]+$/.test(c.property) || !NUMBERS.test(c.newValue.trim()));
-  if (bad) throw new Error(`PATCH_CONFLICT: ${bad.property} can only be set to numbers`);
+  const kindOf = (value: string) =>
+    HEX_COLOUR.test(value) ? 'colour' : BOOLEAN.test(value) ? 'boolean' : NUMBERS.test(value) ? 'numbers' : null;
+  const bad = changes.find((c) => !/^[A-Za-z]+$/.test(c.property) || !kindOf(c.newValue.trim()));
+  if (bad) {
+    throw new Error(`PATCH_CONFLICT: ${bad.property} can only be set to numbers or a hex colour`);
+  }
 
   const ast = parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'], errorRecovery: true });
-  let tag: JSXOpeningElement | undefined;
+  const tags: JSXOpeningElement[] = [];
   traverseFast(ast, (node) => {
-    if (node.type === 'JSXOpeningElement' && node.loc?.start.line === lineNumber) tag ??= node;
+    if (node.type === 'JSXOpeningElement' && node.loc?.start.line === lineNumber) tags.push(node);
   });
+  const tag =
+    tags.find((t) => t.name.type === 'JSXIdentifier' && t.name.name === tagName) ?? tags[0];
   if (!tag) throw new Error(`PATCH_CONFLICT: No JSX tag opens on line ${lineNumber}`);
 
   const unwritten: UnwrittenChange[] = [];
   const edits: Array<{ start: number; end: number; text: string; line: number }> = [];
   for (const change of changes) {
-    const { property, newValue } = change;
+    const { property } = change;
+    const newValue = change.newValue.trim();
+    const kind = kindOf(newValue);
+    const literal = (numbers: string) => (kind === 'colour' ? `"${newValue}"` : `{${numbers}}`);
     const attr = tag.attributes.find(
       (a) => a.type === 'JSXAttribute' && a.name.name === property
     );
     if (!attr) {
       const at = tag.name.end!;
-      edits.push({ start: at, end: at, text: ` ${property}={${newValue.trim()}}`, line: lineNumber });
+      edits.push({ start: at, end: at, text: ` ${property}=${literal(newValue)}`, line: lineNumber });
       continue;
     }
     const value = attr.type === 'JSXAttribute' ? attr.value : null;
-    const written = value ? source.slice(value.start! + 1, value.end! - 1).trim() : '';
-    if (value?.type !== 'JSXExpressionContainer' || !NUMBERS.test(written)) {
+    const inBraces = value?.type === 'JSXExpressionContainer';
+    const written = !value
+      ? ''
+      : inBraces
+        ? source.slice(value.start! + 1, value.end! - 1).trim()
+        : source.slice(value.start!, value.end!);
+    const writable =
+      kind === 'colour'
+        ? COLOUR_LITERAL.test(written)
+        : inBraces && (kind === 'boolean' ? BOOLEAN : NUMBERS).test(written);
+    if (!writable) {
       unwritten.push({
         property,
-        reason: `${property} on line ${attr.loc!.start.line} is set from ${written || 'nothing'} in code, not from numbers`,
+        reason: `${property} on line ${attr.loc!.start.line} is set from ${written || 'nothing'} in code, not from ${kind === 'colour' ? 'a plain colour' : 'numbers'}`,
       });
       continue;
     }
     edits.push({
-      start: value.start!,
-      end: value.end!,
-      text: `{${keepUntouched(written, change)}}`,
+      start: value!.start!,
+      end: value!.end!,
+      text: literal(kind === 'numbers' ? keepUntouched(written, change) : newValue),
       line: attr.loc!.start.line,
     });
   }

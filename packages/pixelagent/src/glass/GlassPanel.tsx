@@ -25,6 +25,7 @@ export function GlassPanel({
     <GlassSurface
       shape="rect"
       cornerRadius={radius}
+      light
       className={`pa-glass-panel pa-glass-panel--${variant} pa-glass-panel--${side} ${className}`.trim()}
       style={style}
     >
