@@ -60,10 +60,10 @@
   position: fixed;
   pointer-events: none;
   z-index: calc(var(--pa-z) - 2);
-  border: 2px solid var(--pa-accent);
-  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid var(--pa-line);
   border-radius: 4px;
-  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25);
+  box-shadow: var(--pa-line-edges);
+  opacity: 0.6;
   transition:
     top 0.05s,
     left 0.05s,
@@ -73,11 +73,12 @@
 }
 
 .pa-highlight-selected {
-  background: rgba(99, 102, 241, 0.22);
-  border-color: var(--pa-accent-bright);
+  opacity: 1;
+  background: rgba(var(--pa-accent-strong-rgb), 0.22);
   box-shadow:
-    0 0 0 2px rgba(99, 102, 241, 0.35),
-    0 0 20px rgba(99, 102, 241, 0.15);
+    var(--pa-line-edges),
+    0 0 0 2px rgba(var(--pa-accent-strong-rgb), 0.35),
+    0 0 20px rgba(var(--pa-accent-strong-rgb), 0.15);
 }
 
 .pa-reorder-handle {
@@ -94,7 +95,7 @@
   touch-action: none;
   cursor: grab;
   color: #fff;
-  background: rgb(99, 102, 241);
+  background: rgb(var(--pa-accent-strong-rgb));
   border: none;
   border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
@@ -132,7 +133,7 @@
   pointer-events: auto;
   touch-action: none;
   cursor: nwse-resize;
-  background: rgb(99, 102, 241);
+  background: rgb(var(--pa-accent-strong-rgb));
   border: 1px solid #fff;
 }
 
@@ -144,7 +145,7 @@
 }
 
 .pa-resize-handle:focus-visible {
-  outline: 2px solid rgb(99, 102, 241);
+  outline: 2px solid rgb(var(--pa-accent-strong-rgb));
   outline-offset: 2px;
 }
 
@@ -171,7 +172,7 @@
   padding: 0;
   cursor: pointer;
   color: #fff;
-  background: rgb(99, 102, 241);
+  background: rgb(var(--pa-accent-strong-rgb));
   border: none;
   border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
@@ -234,9 +235,45 @@
   border: none;
   border-radius: 0;
   box-shadow: none;
-  outline: 1px solid rgb(99, 102, 241);
+  outline: 1px solid rgb(var(--pa-accent-strong-rgb));
   outline-offset: 2px;
   container-type: size;
+}
+
+/* The selection draws its own line (SelectionLine). */
+.pa-edit-outlines .pa-highlight-primary:has(> .pa-selection-line) {
+  outline: none;
+}
+
+.pa-selection-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pa-selection-line path {
+  fill: none;
+  stroke-linecap: square;
+  stroke-linejoin: round;
+}
+
+.pa-selection-line-halo {
+  stroke: var(--pa-line-halo);
+  stroke-width: 1.25px;
+}
+
+/* The whole outline, faint, under the corner marks: it shows how far the selection reaches. */
+.pa-selection-line-trace {
+  opacity: 0.28;
+}
+
+.pa-selection-line-ink {
+  stroke: var(--pa-line);
+  stroke-width: 1.25px;
 }
 
 .pa-size-handle {
@@ -248,7 +285,16 @@
   pointer-events: auto;
   touch-action: none;
   background: #fff;
-  border: 1px solid rgb(99, 102, 241);
+  border: 1px solid var(--pa-line);
+}
+
+/* The corner handles always show, so it is plain the element can be resized.
+   The side ones come in with the line, as the pointer nears. */
+.pa-size-handle--n,
+.pa-size-handle--e,
+.pa-size-handle--s,
+.pa-size-handle--w {
+  opacity: var(--pa-line-join, 1);
 }
 
 /* A 7px square is a small target; this widens it without drawing more. */
@@ -313,7 +359,7 @@
   line-height: 16px;
   white-space: nowrap;
   color: #fff;
-  background: rgb(99, 102, 241);
+  background: rgb(var(--pa-accent-strong-rgb));
   border-radius: 4px;
 }
 
@@ -327,12 +373,12 @@
 }
 
 .pa-column-guide > span {
-  background: rgba(99, 102, 241, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.25);
+  background: rgba(var(--pa-accent-strong-rgb), 0.1);
+  box-shadow: inset 0 0 0 1px rgba(var(--pa-accent-strong-rgb), 0.25);
 }
 
 .pa-column-guide > .pa-column-guide-on {
-  background: rgba(99, 102, 241, 0.18);
+  background: rgba(var(--pa-accent-strong-rgb), 0.18);
 }
 
 /* Edge handles only where the edge is long enough to keep them off the corners. */
@@ -379,12 +425,12 @@
 
 .pa-edit-outlines .pa-highlight-scope {
   border-width: 1px;
-  border-color: rgb(129, 140, 248);
+  border-color: rgb(var(--pa-accent-rgb));
   box-shadow: 0 0 0 1px rgba(12, 12, 18, 0.3);
 }
 
 .pa-edit-outlines .pa-outline-receded .pa-highlight {
-  border: 1px solid rgba(129, 140, 248, 0.45);
+  border: 1px solid rgba(var(--pa-accent-rgb), 0.45);
   box-shadow: none;
   outline: none;
 }
@@ -450,19 +496,19 @@
 }
 
 .pa-highlight-scope .pa-shape-line {
-  stroke: rgb(129, 140, 248);
+  stroke: rgb(var(--pa-accent-rgb));
   stroke-width: 1px;
   stroke-dasharray: 3 3;
 }
 
 .pa-highlight-primary .pa-shape-halo {
-  stroke: rgba(255, 255, 255, 0.85);
-  stroke-width: 4px;
+  stroke: var(--pa-line-halo);
+  stroke-width: 3.5px;
 }
 
 .pa-highlight-primary .pa-shape-line {
-  stroke: rgb(99, 102, 241);
-  stroke-width: 2px;
+  stroke: var(--pa-line);
+  stroke-width: 1.25px;
 }
 
 .pa-reorder-slot .pa-shape-halo {
@@ -485,7 +531,7 @@
 
 /* Sibling instances in “all instances” scope (clicked one uses --primary). */
 .pa-highlight-scope {
-  background: rgba(99, 102, 241, 0.16);
+  background: rgba(var(--pa-accent-strong-rgb), 0.16);
   border-style: dashed;
 }
 
@@ -497,7 +543,7 @@
   cursor: ns-resize;
   background: repeating-linear-gradient(
     -45deg,
-    rgba(99, 102, 241, 0.45) 0 1px,
+    rgba(var(--pa-accent-strong-rgb), 0.45) 0 1px,
     transparent 1px 5px
   );
 }
@@ -525,7 +571,7 @@
 
 .pa-spacing-band:hover,
 .pa-spacing-band--active {
-  background-color: rgba(99, 102, 241, 0.22);
+  background-color: rgba(var(--pa-accent-strong-rgb), 0.22);
 }
 
 .pa-spacing-band--margin:has(.pa-spacing-handle:hover),
@@ -551,7 +597,7 @@
   height: 4px;
   margin: -2px 0 0 -8px;
   border-radius: 2px;
-  background: rgb(99, 102, 241);
+  background: rgb(var(--pa-accent-strong-rgb));
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
   opacity: 0.7;
 }
@@ -590,7 +636,7 @@
   height: 24px;
   margin: -12px 0 0 -28px;
   padding: 0 6px;
-  border: 1px solid rgb(99, 102, 241);
+  border: 1px solid rgb(var(--pa-accent-strong-rgb));
   border-radius: 6px;
   background: rgb(18, 18, 24);
   color: #fff;
@@ -618,10 +664,11 @@
 
 .pa-highlight-primary {
   border-width: 2px;
-  background: rgba(99, 102, 241, 0.28);
+  background: rgba(var(--pa-accent-strong-rgb), 0.28);
   box-shadow:
-    0 0 0 3px rgba(99, 102, 241, 0.45),
-    0 0 24px rgba(99, 102, 241, 0.2);
+    var(--pa-line-edges),
+    0 0 0 3px rgba(var(--pa-accent-strong-rgb), 0.45),
+    0 0 24px rgba(var(--pa-accent-strong-rgb), 0.2);
 }
 
 .pa-annotation-badge {
@@ -660,7 +707,7 @@
   background: #7c7ffa;
   transform: translate(-50%, -50%) scale(1.18);
   box-shadow:
-    0 0 0 3px rgba(99, 102, 241, 0.45),
+    0 0 0 3px rgba(var(--pa-accent-strong-rgb), 0.45),
     0 2px 14px rgba(55, 52, 140, 0.45);
 }
 
@@ -904,7 +951,7 @@
 
 /* Ghost hover outranks the active tint; keep the open section marked. */
 .pa-edit-rail-btn.pa-glass-btn--active:hover:not(:disabled) {
-  background: rgba(99, 102, 241, 0.55);
+  background: var(--pa-glass-control-active);
 }
 
 .pa-edit-rail-divider {
@@ -1896,8 +1943,8 @@
 }
 
 .pa-color-field-trigger[aria-expanded='true'] {
-  border-color: rgba(129, 140, 248, 0.45);
-  background: rgba(99, 102, 241, 0.12);
+  border-color: var(--pa-field-border-focus);
+  background: var(--pa-field-bg-hover);
 }
 
 .pa-color-field-swatch {
@@ -2088,8 +2135,7 @@
 
 .pa-color-picker-input:focus {
   outline: none;
-  border-color: rgba(129, 140, 248, 0.55) !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+  border-color: var(--pa-field-border-focus) !important;
 }
 
 .pa-color-picker-rgb {
@@ -2200,8 +2246,7 @@
 
 .pa-text-styles-search-input:focus {
   outline: none;
-  border-color: rgba(129, 140, 248, 0.55) !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+  border-color: var(--pa-field-border-focus) !important;
 }
 
 .pa-text-styles-list {
@@ -2337,7 +2382,7 @@
 .pa-match-row-check {
   flex-shrink: 0;
   margin: 2px 0 0;
-  accent-color: rgb(99, 102, 241);
+  accent-color: rgb(var(--pa-accent-strong-rgb));
 }
 
 .pa-match-row-check:disabled {
@@ -2371,7 +2416,7 @@
 }
 
 .pa-match-row--differs .pa-match-row-status {
-  color: rgb(165, 180, 252);
+  color: var(--pa-accent-bright);
 }
 
 .pa-match-row-values,
@@ -2463,7 +2508,7 @@
 .pa-match-overlay-opacity {
   flex: 1;
   min-width: 0;
-  accent-color: rgb(99, 102, 241);
+  accent-color: rgb(var(--pa-accent-strong-rgb));
 }
 
 .pa-match-overlay {
@@ -2749,13 +2794,14 @@
   position: fixed;
   pointer-events: none;
   z-index: calc(var(--pa-z) - 3);
-  border: 2px dashed var(--pa-accent-bright);
-  background: rgba(99, 102, 241, 0.08);
+  border: 1px dashed var(--pa-line);
+  box-shadow: var(--pa-line-edges);
+  background: rgba(var(--pa-accent-strong-rgb), 0.08);
   border-radius: 4px;
 }
 
 .pa-area-select--dragging {
-  background: rgba(99, 102, 241, 0.14);
+  background: rgba(var(--pa-accent-strong-rgb), 0.14);
 }
 
 .pa-session-panel-float {
@@ -2959,8 +3005,8 @@
 
 .pa-session-item--active {
   border-color: var(--pa-accent-bright);
-  background: rgba(99, 102, 241, 0.16);
-  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35);
+  background: rgba(var(--pa-accent-strong-rgb), 0.16);
+  box-shadow: 0 0 0 1px rgba(var(--pa-accent-strong-rgb), 0.35);
 }
 
 .pa-session-empty {
@@ -3104,7 +3150,7 @@
 
 .pa-check-row--active,
 .pa-check-row--active:hover {
-  background: rgba(99, 102, 241, 0.2);
+  background: rgba(var(--pa-accent-strong-rgb), 0.2);
 }
 
 .pa-check-lead {
@@ -3222,14 +3268,14 @@
   font-size: 11px;
   font-weight: 600;
   text-align: center;
-  color: var(--pa-accent-bright);
-  background: rgba(99, 102, 241, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.4);
+  color: var(--pa-text);
+  background: var(--pa-glass-control-hover);
+  box-shadow: inset 0 0 0 1px var(--pa-field-border-hover);
 }
 
 .pa-check-fix:hover:not(:disabled) {
   color: #fff;
-  background: rgba(99, 102, 241, 0.42);
+  background: var(--pa-glass-control-active);
 }
 
 .pa-check-fix[aria-pressed='true'] {
@@ -3334,7 +3380,8 @@
   width: 100%;
   height: 100%;
   fill: none;
-  stroke: var(--pa-accent);
+  stroke: var(--pa-line);
+  filter: drop-shadow(0 0 0.75px var(--pa-line-halo)) drop-shadow(0 0 0.75px var(--pa-line-halo));
   stroke-width: 1.5;
   stroke-linecap: round;
   pointer-events: none;
@@ -3359,7 +3406,7 @@
   margin: -4.5px 0 0 -4.5px;
   box-sizing: border-box;
   background: #fff;
-  border: 1.5px solid var(--pa-accent);
+  border: 1.5px solid var(--pa-line);
   border-radius: 2px;
   pointer-events: auto;
   touch-action: none;

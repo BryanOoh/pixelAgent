@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.40] - 2026-12-30
+
+### Changed
+
+- The open section's button in the Edit rail, a focused colour or token search
+  field, an open colour field and the Fix button in Check are grey, not the
+  accent colour. The accent now only marks what is picked and what is pending.
+- The line around the selected element in Edit is a dark line with a light
+  one along its outer side, so it reads as one line on any page. At rest it is
+  four corner marks over a faint full outline, with the corner handles shown;
+  as the pointer comes near the marks join into a full line and the side
+  handles show, and the side nearest the pointer bows towards it like a pulled
+  string. With reduced motion, or on a touch screen, it is a plain full line
+  with every handle shown.
+- The hover highlight is a line with no fill, lighter than a selection.
+- The accent colour is white and grey, not indigo. Marks drawn on the page
+  (the hover and Annotate highlights, the area selection, a picked 3D object's
+  outline) use the same dark and light pair as the Edit selection, so they
+  show on light and dark pages alike.
+
 ## [0.1.39] - 2026-12-28
 
 ### Fixed

@@ -984,7 +984,7 @@ p.pa-settings-section {
 }
 
 .pa-glass-btn--active {
-  background: rgba(99, 102, 241, 0.45);
+  background: var(--pa-glass-control-active);
   color: #fff;
 }
 

@@ -15,6 +15,7 @@ vi.stubGlobal(
   }
 );
 
+vi.stubGlobal('matchMedia', () => ({ matches: false }));
 afterEach(cleanup);
 
 it('opens one section at a time from the rail and closes it on a second click', async () => {

@@ -72,6 +72,7 @@ import { useGridResize } from './useGridResize';
 import { ImageFocusHandle } from './ImageFocusHandle';
 import { ThreeObjectOutline, TransformSection } from './TransformSection';
 import { useThreeObject } from './useThreeObject';
+import { SelectionLine } from './SelectionLine';
 import { SpacingOverlay } from './SpacingOverlay';
 import { useReorder } from './useReorder';
 import { useResizeHandles } from './useResizeHandles';
@@ -784,8 +785,9 @@ export function EditPanel({
             multiSelected={three.picked ? [] : scopeMatchedElements}
             primarySelected={selectedShown}
             outlineOnly
-            primaryAction={quiet ? null : (
+            primaryAction={quiet ? <SelectionLine /> : (
               <>
+                <SelectionLine />
                 {selectedElement ? (
                   <ImageFocusHandle element={selectedElement} values={values} onChange={updateProperties} />
                 ) : null}
