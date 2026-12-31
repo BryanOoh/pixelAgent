@@ -677,26 +677,31 @@
   font-weight: 700;
   line-height: 1;
   color: #fff;
-  background: #6669f8;
+  background: var(--pa-line);
   border: none;
   border-radius: 999px;
-  box-shadow: 0 2px 10px rgba(55, 52, 140, 0.32);
+  box-shadow:
+    var(--pa-line-edges),
+    0 2px 10px rgba(0, 0, 0, 0.28);
   transform: translate(-50%, -50%);
   transition:
-    top 0.05s,
-    left 0.05s,
-    transform 0.08s ease,
-    background 0.08s ease,
-    box-shadow 0.08s ease;
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 120ms ease;
 }
 
 .pa-annotation-badge:hover,
 .pa-annotation-badge--active {
-  background: #7c7ffa;
-  transform: translate(-50%, -50%) scale(1.18);
   box-shadow:
-    0 0 0 3px rgba(var(--pa-accent-strong-rgb), 0.45),
-    0 2px 14px rgba(55, 52, 140, 0.45);
+    var(--pa-line-edges),
+    0 0 0 4px rgba(var(--pa-accent-strong-rgb), 0.45),
+    0 2px 14px rgba(0, 0, 0, 0.32);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pa-annotation-badge:hover,
+  .pa-annotation-badge--active {
+    transform: translate(-50%, -50%) scale(1.1);
+  }
 }
 
 .pa-annotation-preview {
@@ -720,17 +725,6 @@
 
 .pa-annotation-preview--below {
   transform: none;
-}
-
-.pa-annotation-preview-target {
-  font-family: var(--pa-font);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--pa-accent-bright);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pa-annotation-preview-note {
@@ -785,18 +779,6 @@
 /* ── Form controls (inside glass panels) ── */
 
 /* ── Form controls (inside glass panels) ── */
-
-.pa-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--pa-text-secondary);
-  font-family: var(--pa-font);
-}
 
 .pa-select,
 .pa-input,
@@ -864,17 +846,6 @@
 }
 
 /* ── Popover content ── */
-
-.pa-popover-header {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.pa-popover-selector {
-  display: flex;
-  min-width: 0;
-}
 
 .pa-popover-actions {
   display: flex;
@@ -3149,46 +3120,6 @@
   gap: 10px;
 }
 
-.pa-popover-controls {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.pa-popover-context {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  border-radius: var(--pa-field-radius);
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.pa-popover-context-line {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--pa-text);
-}
-
-.pa-popover-context-label {
-  display: inline-block;
-  min-width: 52px;
-  margin-right: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--pa-text-secondary);
-}
-
-.pa-popover-hint {
-  margin: 0;
-  font-size: 11px;
-  color: var(--pa-text-secondary);
-}
-
 .pa-area-select {
   position: fixed;
   pointer-events: none;
@@ -3350,32 +3281,6 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-.pa-session-edit {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.pa-session-item-actions {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: row;
-  align-items: center;
-  gap: 2px;
-}
-
-/* Icon-only row actions (edit ✎ + trash) share one fixed width so the glyph
-   and the SVG don't size their buttons differently. */
-.pa-session-action-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  padding-left: 0;
-  padding-right: 0;
-}
-
 
 .pa-session-list {
   list-style: none;
@@ -3402,12 +3307,6 @@
     box-shadow 0.08s ease;
 }
 
-.pa-session-item--active {
-  border-color: var(--pa-accent-bright);
-  background: rgba(var(--pa-accent-strong-rgb), 0.16);
-  box-shadow: 0 0 0 1px rgba(var(--pa-accent-strong-rgb), 0.35);
-}
-
 .pa-session-empty {
   font-size: 12px;
   color: var(--pa-text-secondary);
@@ -3416,8 +3315,169 @@
   line-height: 1.5;
 }
 
-.pa-stress-steps {
-  padding: 10px 10px 0;
+/* ── Annotate: note popover and session panel ── */
+
+.pa-popover-context-row {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.pa-popover-context-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--pa-text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pa-note-popover .pa-textarea,
+.pa-notes .pa-textarea {
+  resize: none;
+}
+
+.pa-note-popover .pa-textarea {
+  field-sizing: content;
+  min-height: 64px;
+  max-height: 160px;
+}
+
+.pa-note-popover .pa-textarea::placeholder {
+  color: var(--pa-text-secondary);
+  opacity: 1;
+}
+
+.pa-glass-panel.pa-note-popover {
+  z-index: calc(var(--pa-z) + 4);
+}
+
+.pa-annotation-preview-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pa-notes-float {
+  --pa-edit-flyout-max: 60vh;
+}
+
+.pa-notes-float .pa-changes-apply {
+  margin: 0 2px;
+}
+
+.pa-notes-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+}
+
+.pa-notes-header .pa-session-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The scrollbar runs in the panel's padding, so it takes no width from the cards. */
+.pa-notes-float .pa-edit-panel-inner {
+  container-type: inline-size;
+}
+
+.pa-notes-float .pa-edit-panel-scroll {
+  margin-right: -13px;
+  padding-right: 0;
+}
+
+.pa-changes-list.pa-notes {
+  gap: 6px;
+  width: calc(100cqi - 4px);
+  padding: 0 2px;
+}
+
+.pa-notes-item {
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--pa-divider);
+  border-radius: var(--pa-glass-radius-control);
+  transition:
+    background 120ms ease,
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.pa-notes-item[data-active] {
+  background: var(--pa-divider);
+}
+
+.pa-notes-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.pa-notes-actions .pa-glass-btn--sm {
+  margin-right: 2px;
+}
+
+.pa-notes-float .pa-edit-section-action:active {
+  transform: scale(0.97);
+}
+
+.pa-notes-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pa-notes-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--pa-text);
+  overflow-wrap: anywhere;
+}
+
+.pa-notes-source {
+  flex-shrink: 0;
+}
+
+.pa-notes-quote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Both panels move in without scaling: the glass measures its own box on mount. */
+.pa-notes-float,
+.pa-note-popover {
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    translate 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .pa-notes-float,
+  .pa-note-popover {
+    opacity: 0;
+    translate: 0 6px;
+  }
+
+  .pa-notes-item {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .pa-notes-float,
+    .pa-note-popover {
+      translate: none;
+    }
+  }
 }
 
 [data-pixelagent-root] button:focus-visible,
@@ -3431,18 +3491,18 @@
   outline-offset: -2px;
 }
 
-.pa-check-panel .pa-glass-surface-bg {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 28%),
-    rgba(18, 18, 22, 0.72);
+.pa-check-beta {
+  margin-left: 4px;
+  vertical-align: 1px;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: var(--pa-text-secondary);
 }
 
-.pa-check-panel .pa-session-subtitle {
-  font-size: 11px;
-}
-
-.pa-check-panel .pa-segmented-btn--on {
-  background: rgba(255, 255, 255, 0.2);
+.pa-check-band {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 2px;
 }
 
 .pa-check-empty {
@@ -3458,7 +3518,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 8px 0 14px;
   font-size: 11px;
   line-height: 1.4;
   color: var(--pa-text-secondary);
@@ -3469,23 +3528,22 @@
   margin: 0;
 }
 
+.pa-check-info .pa-glass-btn--sm {
+  min-height: 24px;
+}
+
+.pa-check-info .pa-el-label {
+  vertical-align: baseline;
+}
+
 .pa-check-tokens {
   flex: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 2px 10px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.pa-check-info .pa-glass-btn {
-  padding: 2px 6px;
-}
-
-.pa-check-tokens-label {
-  font-weight: 600;
-  color: var(--pa-text);
 }
 
 .pa-check-tokens b {
@@ -3500,56 +3558,29 @@
 }
 
 .pa-check-cap {
-  margin: 0;
-  padding: 8px 14px 0;
   font-size: 11px;
   color: var(--pa-warning, #e8a838);
-}
-
-.pa-check-list {
-  gap: 2px;
-  padding: 2px 8px 8px;
 }
 
 .pa-check-section {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 16px 8px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--pa-text);
 }
 
-.pa-check-section span,
-.pa-check-count {
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-family: var(--pa-font);
-  font-size: 10.5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--pa-text-secondary);
-  background: rgba(255, 255, 255, 0.1);
+.pa-check-section:not(:first-child) {
+  margin-top: 8px;
+}
+
+.pa-check-section .pa-edit-field-label {
+  margin-bottom: 0;
 }
 
 .pa-check-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
-  border-radius: 10px;
   cursor: pointer;
-  transition: background 0.14s ease-out;
-}
-
-.pa-check-row:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.pa-check-row--active,
-.pa-check-row--active:hover {
-  background: rgba(var(--pa-accent-strong-rgb), 0.2);
 }
 
 .pa-check-lead {
@@ -3559,26 +3590,22 @@
   width: 34px;
   height: 34px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 6px;
   background: rgba(0, 0, 0, 0.26);
   box-shadow: inset 0 0 0 1px var(--pa-field-border);
-  font-family: var(--pa-font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
   color: var(--pa-text);
 }
 
 .pa-check-split {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--pa-field-border);
 }
 
 .pa-check-lead--clear,
 .pa-check-row--done .pa-check-lead {
   color: var(--pa-success);
-  background: rgba(110, 231, 183, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.35);
 }
 
 .pa-check-row--done .pa-check-lead svg {
@@ -3594,10 +3621,15 @@
 
 .pa-check-main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 6px;
   min-width: 0;
+}
+
+.pa-check-detail {
+  grid-column: 1 / -1;
 }
 
 .pa-check-target,
@@ -3609,15 +3641,16 @@
 
 .pa-check-target {
   font-family: var(--pa-font-mono);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--pa-text);
 }
 
-.pa-check-count {
-  margin-left: 8px;
-  vertical-align: 1px;
+.pa-check-target .pa-edit-meta-badge {
+  margin-left: 6px;
+  font-family: var(--pa-font);
+  color: var(--pa-text-secondary);
 }
 
 .pa-check-value {
@@ -3636,12 +3669,8 @@
   background-size: 100% 1px;
 }
 
-.pa-check-row--done .pa-check-value--suggested {
-  color: var(--pa-success);
-}
-
 .pa-check-arrow {
-  margin: 0 6px;
+  margin: 0 4px;
   color: var(--pa-text-secondary);
 }
 
@@ -3652,95 +3681,48 @@
 
 .pa-check-detail code {
   margin-left: 4px;
-  padding: 1px 5px;
-  border-radius: 4px;
   font-family: var(--pa-font-mono);
-  font-size: 10.5px;
   color: var(--pa-text);
-  background: rgba(255, 255, 255, 0.08);
 }
 
-.pa-check-fix {
+.pa-check-row .pa-glass-btn--sm {
   min-width: 46px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
   text-align: center;
-  color: var(--pa-text);
-  background: var(--pa-glass-control-hover);
-  box-shadow: inset 0 0 0 1px var(--pa-field-border-hover);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-.pa-check-fix:hover:not(:disabled) {
-  color: #fff;
-  background: var(--pa-glass-control-active);
-}
-
-.pa-check-fix[aria-pressed='true'] {
-  color: var(--pa-text-secondary);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--pa-field-border);
-}
-
-.pa-check-fix[aria-pressed='true']:hover:not(:disabled) {
-  color: var(--pa-text);
-  background: var(--pa-glass-control-hover);
-}
-
-.pa-check-icon-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  color: var(--pa-text-secondary);
-}
-
-.pa-check-icon-btn:hover:not(:disabled) {
-  color: var(--pa-text);
-}
-
-.pa-check-icon-btn:disabled {
-  opacity: 1;
+.pa-check-row .pa-edit-section-action[aria-disabled='true'] {
   color: var(--pa-success);
+  background: none;
   cursor: default;
-}
-
-.pa-check-fix:focus-visible,
-.pa-check-icon-btn:focus-visible,
-.pa-check-footer .pa-glass-btn:focus-visible {
-  outline: 2px solid var(--pa-accent-bright);
-  outline-offset: 2px;
 }
 
 .pa-check-footer {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 10px 10px 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.22);
-  font-size: 12px;
-  color: var(--pa-text-secondary);
 }
 
-.pa-check-footer p {
+.pa-check-footer .pa-changes-apply {
   flex: 1;
   margin: 0;
 }
 
-.pa-check-footer b {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--pa-text);
+@media (prefers-reduced-motion: no-preference) {
+  .pa-check-footer {
+    transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  @starting-style {
+    .pa-check-footer {
+      opacity: 0;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pa-check-value,
-  .pa-check-row {
+  .pa-check-value {
     transition: none;
   }
 
@@ -3923,7 +3905,7 @@
 .pa-three-light {
   all: unset;
   position: fixed;
-  z-index: calc(var(--pa-z) - 1);
+  z-index: calc(var(--pa-z) - 2);
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -3959,6 +3941,10 @@
 .pa-three-light[aria-pressed='true'] {
   color: var(--pa-text);
   border-color: rgba(255, 255, 255, 0.55);
+}
+
+.pa-three-light[aria-pressed='true'] {
+  z-index: calc(var(--pa-z) - 1);
 }
 
 /* The accent means picked or pending, so a focused handle gets a white ring. */

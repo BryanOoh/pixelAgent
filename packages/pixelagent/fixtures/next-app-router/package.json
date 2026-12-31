@@ -1,0 +1,24 @@
+{
+  "name": "pixelagent-fixture-next-app-router",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build"
+  },
+  "dependencies": {
+    "@pixelagent/mcp": "file:../../../mcp",
+    "@pixelagent/shared": "file:../../../shared",
+    "@react-three/fiber": "^9.8.2",
+    "next": "^16.5.3",
+    "pixelagent": "file:../..",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.29",
+    "@types/react": "^19.1.8",
+    "@types/three": "^0.188.0",
+    "typescript": "^5.8.3"
+  }
+}

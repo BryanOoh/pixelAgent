@@ -13,16 +13,7 @@ import { RingCarousel } from './RingCarousel';
 import './app.css';
 
 const INSTALL_CMD = 'npx pixelagent setup';
-const CAROUSEL_CARDS = [
-  'edits-per-handoff',
-  'panel-response',
-  'undo-history',
-  'handoff-size',
-  'items-reordered',
-  'token-snap',
-  'source-match',
-  'viewports-checked',
-].map((name) => `/cards/${name}.svg`);
+const CAROUSEL_CARDS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `/cards/panel-${n}.svg`);
 const IS_HANDOFF = import.meta.env.VITE_PIXELAGENT_HANDOFF === '1';
 const THEME_STORAGE_KEY = 'pixelagent-demo-theme';
 

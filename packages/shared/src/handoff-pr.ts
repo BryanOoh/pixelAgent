@@ -35,8 +35,8 @@ function changes(edit: HandoffEdit): string {
     .join('; ');
 }
 
-function source(at: { sourceFile: string | null; lineNumber: number | null }): string {
-  if (!at.sourceFile) return 'source unknown';
+function source(at: Pick<HandoffEdit, 'sourceFile' | 'lineNumber' | 'madeAt'>): string {
+  if (!at.sourceFile) return at.madeAt ? code(at.madeAt) : 'source unknown';
   return code(`${at.sourceFile}${at.lineNumber != null ? `:${at.lineNumber}` : ''}`);
 }
 

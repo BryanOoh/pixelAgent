@@ -4,6 +4,118 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.43] - 2026-12-31
+
+### Added
+
+- Stress can test one component: click a card, a nav bar, a form or a button on
+  the page, and only its text is stretched, to double at first. What it breaks
+  around it is listed too. Wider takes in the box around it, Whole page goes
+  back to the page, and Escape lets the pick go. While Stress is open, hold
+  Option (Alt) to click the page itself.
+- Stress can pick a component from the keyboard: Tab to a control on the page
+  and press Enter. The component it is in is outlined while it has focus.
+- Next.js gets file and line, and Apply writes to source there: a loader
+  (`@pixelagent/mcp/next-loader`) and a dev-only route handler
+  (`@pixelagent/mcp/next-route`). `npx pixelagent setup` prints both.
+- For a plain three.js object the panel and the copied text name the variable
+  and line that made it. Apply copies these changes for your agent.
+
+### Changed
+
+- The Check panel matches the Notes panel. Its title carries the number of
+  findings, each finding is a card, Fix is the button Copy is on a note, and
+  Apply sits across the bottom. It has a close button, and Escape closes it.
+- Check is labelled Beta in its title: it can miss issues or list ones that
+  are fine.
+- A Lint row for siblings that disagree names the element.
+- The icon at the start of a Check row says what the finding is about, with the
+  Edit panel's icons: text or layout in Stress, and the section the property
+  belongs to in Lint, where it replaces the difference in pixels.
+- A Command or Ctrl drag moves a 3D object that stands on or hangs on something
+  along that surface, up to its edge, instead of pushing it through.
+- Annotate speaks the Edit panel's visual language. The panel that lists your
+  notes is titled Notes. Each note is a card: its number (the one on the page),
+  the element, Copy, edit and remove, the note, then the file and the element's
+  text. Copy all sits across the bottom.
+- The note popover has Cancel and Add only. Add & next is gone: it did the same
+  as Add outside Multi. Cmd+Enter and Escape still work and are named in the
+  buttons' tooltips. Its field grows with the note.
+- Click, Area and Multi are tabs in the toolbar with the sliding mark of the
+  mode tabs, instead of a menu. The button that opens the note for several
+  picked elements reads `Note (2)`.
+- Escape in the note popover or while editing a note no longer closes the
+  session panel as well.
+- The numbered marks Annotate leaves on the page are dark with a light edge,
+  like the selection line, instead of indigo. Clicking one opens the session
+  panel again after it was closed.
+- Editing a note keeps its number and element in view, and Cmd+Enter saves it.
+  Copy on a row reports in place, and focus stays on the control you used or
+  moves to the next one.
+- Several picked elements are called elements, not instances.
+
+- The `pixelagent` package no longer ships source maps, so the install is
+  about a third of the size (578 kB to 206 kB packed).
+
+### Fixed
+
+- Check names a box that has no id, class or text of its own by the React
+  component it is in, instead of a bare `div`.
+- Wider, Whole page and Run again in Check are 24px tall, up from 19px.
+- A finding that covers several elements in Stress is marked as noted only when
+  a note covers all of them, not just the first.
+- Check names an element the same way in its rows and in the label on the
+  page. The label used the React component's name, so a row called
+  `h3.sb-title` was outlined as `Tile`.
+- Stress lists a box that already ran over in one direction and now runs over
+  in the other. Before, a card that cuts its art off below by design was
+  reported as fine while its text was cut off at the side.
+- The cards in Notes keep the width of Copy all when the list has a scrollbar.
+- Adding a note from the Check list with the keyboard keeps focus on that
+  row. It used to jump to the page.
+- The note field takes focus when the popover opens from a click, so you can
+  type at once.
+- The note popover opens above the notes panel instead of under it.
+- The note field's placeholder is readable on light pages in Chrome.
+- Stress names each row by the element itself (`h1.oc-title`), not by the
+  React component it is in, which gave every row of one component the same
+  name.
+- Stress lists a text once where a copy hidden from assistive technology
+  overflows by the same amount.
+- Stress puts the boxes that share a name and overflow the same way in one
+  row, with how many there are and the range they run over (`2–3px`). The row
+  highlights all of them and its note covers all of them. Before, a list of
+  line numbers gave one row each.
+- Lint no longer calls a length close to a token when it is more than a fifth
+  of the token away (6px beside a 4px token) or midway between two tokens
+  (10px between 8px and 12px), and holds a colour to a token only where the
+  token's name fits the property: a `--border` token is not suggested for a
+  background, nor a `--bg` token for text.
+- The colour picker's Hex field can be typed in: it no longer resets after each
+  character. Three digits work too, on Enter or on leaving the field.
+- An edit limited to one width keeps to that width when it is written to a
+  theme or to a CSS variable. Both used to change every width. The Variables
+  section shows the value in effect at the current width.
+- Apply no longer says "Apply failed" when copying is all it can do: with no
+  apply endpoint, or for a 3D object that is not written in JSX.
+- The Lights tab opens on a light that is on the map, not on a hemisphere
+  light, and a hemisphere light no longer shows Angle, Height and Distance.
+- Light handles that sit on one spot of the canvas can each be reached: the
+  chosen one is drawn on top, and pressing it again chooses the next one
+  there. A handle with no other under it still switches its light off or on.
+- The MCP tools accept changes to 3D objects. `apply_visual_diff` and
+  `apply_handoff` used to refuse them.
+- The tooltip on a 3D object's Position says that a Command or Ctrl drag moves
+  the object.
+- The text Apply copies for a light with no name of its own and no source
+  line says where the source put the light and names its nearest named parent
+  (`light "PointLight 2" at [-0.5, 1.3, 0.5]`), so a numbered light can be
+  found in the code when only its colour or strength changed.
+- Apply adds to a `style` object whose values are template literals
+  (`` left: `${x}%` ``) instead of writing a second `style` attribute, which
+  dropped the first one. A `style` it cannot edit safely, such as
+  `style={someObject}`, is left as it is and reported as not written.
+
 ## [0.1.42] - 2026-12-30
 
 ### Added

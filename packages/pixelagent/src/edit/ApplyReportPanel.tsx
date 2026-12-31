@@ -20,8 +20,9 @@ interface ApplyReportPanelProps {
 
 function whereLabel(edit: UnwrittenEdit): string {
   const file = edit.sourceFile?.split('/').pop();
+  const made = edit.madeAt?.split('/').pop();
   return [
-    file ? `${file}${edit.lineNumber != null ? `:${edit.lineNumber}` : ''}` : 'source unknown',
+    file ? `${file}${edit.lineNumber != null ? `:${edit.lineNumber}` : ''}` : (made ?? 'source unknown'),
     ...(edit.state === 'normal' ? [] : [edit.state]),
     ...(edit.container ?? edit.media ? [edit.container ?? edit.media] : []),
   ].join(' · ');

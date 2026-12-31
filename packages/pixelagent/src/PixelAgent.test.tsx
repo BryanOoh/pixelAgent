@@ -60,12 +60,12 @@ it('switches mode straight from the toolbar, without closing first', () => {
 
   fireEvent.click(getByRole('button', { name: 'Annotate' }));
   expect(pressed('Annotate')).toBe('true');
-  expect(getByRole('combobox', { name: 'Capture mode' })).toBeTruthy();
+  expect(getByRole('group', { name: 'Capture mode' })).toBeTruthy();
 
   fireEvent.click(getByRole('button', { name: 'Edit' }));
   expect(pressed('Edit')).toBe('true');
   expect(pressed('Annotate')).toBe('false');
-  expect(queryByRole('combobox', { name: 'Capture mode' })).toBeNull();
+  expect(queryByRole('group', { name: 'Capture mode' })).toBeNull();
 
   fireEvent.click(getByRole('button', { name: 'Close' }));
   expect(pressed('Edit')).toBe('false');

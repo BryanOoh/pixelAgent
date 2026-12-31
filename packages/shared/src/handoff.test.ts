@@ -71,6 +71,12 @@ it('omits the commit when unknown and says so for a missing source', () => {
   expect(md).toContain('# PixelAgent handoff — 1 edit, 0 notes');
   expect(md).toContain('· 1440×900\n');
   expect(md).toContain('1. `button.hero-cta` — source unknown');
+
+  const made = formatHandoff({
+    ...base,
+    edits: [{ ...base.edits[0], sourceFile: null, lineNumber: null, madeAt: 'app/Room.tsx:646' }],
+  });
+  expect(made).toContain('1. `button.hero-cta` — app/Room.tsx:646');
 });
 
 it('keeps a notes-only handoff free of empty gaps', () => {

@@ -1,12 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   captureInlineStyles,
+  describeElement,
   restoreInlineStyles,
   type InlineStyleSnapshot,
   type StyleChange,
 } from '@pixelagent/shared';
 import { FindingList, type FindingRow } from '../check/FindingList';
+import { IconBorder, IconLayout, IconTypography } from '../edit/EditActionIcons';
 import { parseCssColor } from '../edit/colorModel';
+import { sectionForProperty, type EditSectionId } from '../edit/editSectionDefaults';
 import { GlassButton } from '../glass';
 import {
   describeTokens,
@@ -48,7 +51,13 @@ function Change({ from, to }: { from: string; to: string }) {
   );
 }
 
-function Difference({ from, to }: { from: string; to: string }) {
+/** The icon of the Edit section the property is changed in. */
+const LENGTH_ICON: Partial<Record<EditSectionId, typeof IconLayout>> = {
+  typography: IconTypography,
+  border: IconBorder,
+};
+
+function Lead({ label, from, to }: { label: string; from: string; to: string }) {
   if (parseCssColor(from) && parseCssColor(to)) {
     return (
       <span
@@ -59,14 +68,8 @@ function Difference({ from, to }: { from: string; to: string }) {
       />
     );
   }
-  const delta = Math.round((parseFloat(to) - parseFloat(from)) * 100) / 100;
-  if (Number.isNaN(delta)) return <>≠</>;
-  return (
-    <>
-      {delta > 0 ? '+' : '−'}
-      {Math.abs(delta)}
-    </>
-  );
+  const Icon = LENGTH_ICON[sectionForProperty(label)] ?? IconLayout;
+  return <Icon />;
 }
 
 function runLint() {
@@ -97,6 +100,7 @@ function fixKey(finding: TokenFinding<Element>): string {
 export interface LintSectionProps {
   onAddNote: (elements: Element[], note: string) => void;
   onHighlight: (elements: Element[], caption?: ReactNode) => void;
+  onCount: (count: number) => void;
   /** Owned by the caller so fixes outlive this tab and the Check mode. */
   fixes: LintFixes;
   onFixesChange: (fixes: LintFixes) => void;
@@ -109,6 +113,7 @@ export interface LintSectionProps {
 export function LintSection({
   onAddNote,
   onHighlight,
+  onCount,
   fixes,
   onFixesChange,
   onApply,
@@ -147,16 +152,18 @@ export function LintSection({
     if ((await onApply()).applied) rerun();
   };
 
+  const fixCount = `${fixes.size} ${fixes.size === 1 ? 'fix' : 'fixes'}`;
+
   const rows = useMemo<FindingRow[]>(
     () => [
       ...run.tokenFindings.map((finding) => ({
         section: 'Close to a token',
-        lead: <Difference from={finding.value} to={finding.token.value} />,
+        lead: <Lead label={finding.label} from={finding.value} to={finding.token.value} />,
         done: fixes.has(fixKey(finding)),
         target: <Change from={finding.value} to={finding.token.value} />,
         detail: (
           <>
-            {finding.label} <code>{finding.token.varName}</code>
+            {finding.label} <code title={finding.token.varName}>{finding.token.varName}</code>
           </>
         ),
         caption: (
@@ -166,8 +173,13 @@ export function LintSection({
         ),
         action: (
           <GlassButton
-            className="pa-check-fix"
-            title={`Set ${finding.label} to var(${finding.token.varName}) on the page`}
+            variant={fixes.has(fixKey(finding)) ? 'ghost' : 'glass-primary'}
+            className="pa-glass-btn--sm"
+            title={
+              fixes.has(fixKey(finding))
+                ? `Put ${finding.label} back`
+                : `Set ${finding.label} to var(${finding.token.varName}) on the page`
+            }
             aria-pressed={fixes.has(fixKey(finding))}
             onClick={() => toggleFix(finding)}
           >
@@ -179,9 +191,13 @@ export function LintSection({
       })),
       ...run.siblingFindings.map((finding) => ({
         section: 'Siblings that disagree',
-        lead: <Difference from={finding.value} to={finding.majority} />,
+        lead: <Lead label={finding.label} from={finding.value} to={finding.majority} />,
         target: <Change from={finding.value} to={finding.majority} />,
-        detail: `${finding.label} differs from its siblings`,
+        detail: (
+          <>
+            {finding.label} <code>{describeElement(finding.elements[0])}</code>
+          </>
+        ),
         caption: (
           <>
             {finding.label} <Change from={finding.value} to={finding.majority} />
@@ -196,10 +212,9 @@ export function LintSection({
 
   return (
     <>
-      <div className="pa-check-info">
+      <div className="pa-check-band pa-check-info">
         {run.counts.some(({ count }) => count > 0) ? (
           <ul className="pa-check-tokens" aria-label={run.measuring}>
-            <li className="pa-check-tokens-label">Tokens</li>
             {run.counts.map(({ label, count }) => (
               <li key={label} className={count ? undefined : 'pa-check-token--none'}>
                 {label} <b>{count || 'not checked'}</b>
@@ -214,7 +229,7 @@ export function LintSection({
         </GlassButton>
       </div>
       {run.capped && (
-        <p className="pa-check-cap">Only the first {MAX_SCANNED} visible elements were checked.</p>
+        <p className="pa-check-band pa-check-cap">Only the first {MAX_SCANNED} visible elements were checked.</p>
       )}
 
       <FindingList
@@ -224,28 +239,23 @@ export function LintSection({
         empty="Nothing is close to a token without matching it, and siblings agree."
         allClear
         onHighlight={onHighlight}
+        onCount={onCount}
         onAdd={(row) => onAddNote(row.elements, row.note)}
       />
 
       {(fixes.size > 0 || applyStatus) && (
-        <div className="pa-check-footer">
-          <p role="status">
-            {applyStatus ?? (
-              <>
-                <b>{fixes.size}</b> {fixes.size === 1 ? 'fix' : 'fixes'} on the page
-              </>
-            )}
-          </p>
-          {fixes.size > 0 && (
-            <>
-              <GlassButton variant="ghost" onClick={undoAll}>
-                Undo all
-              </GlassButton>
-              <GlassButton variant="glass-primary" onClick={applyFixes}>
-                {handoff ? 'Copy handoff' : 'Apply'}
-              </GlassButton>
-            </>
-          )}
+        <p role="status" className={applyStatus ? 'pa-changes-discards' : 'pa-notes-status'}>
+          {applyStatus ?? `${fixCount} on the page`}
+        </p>
+      )}
+      {fixes.size > 0 && (
+        <div className="pa-check-band pa-check-footer">
+          <GlassButton variant="ghost" onClick={undoAll}>
+            Undo all
+          </GlassButton>
+          <GlassButton variant="glass-primary" className="pa-changes-apply" onClick={applyFixes}>
+            {handoff ? 'Copy handoff' : `Apply ${fixCount}`}
+          </GlassButton>
         </div>
       )}
     </>

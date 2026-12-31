@@ -16,7 +16,8 @@ import type { PixelAgentMode } from '../PixelAgent';
 import { discardedByApply, type EditToolbarApi } from '../edit/EditPanel';
 import { GlassButton, GlassSurface } from '../glass';
 import { useDraggable } from '../hooks/useDraggable';
-import { SettingsIcon } from '../ui/icons';
+import { INTERACT_KEY_LABEL } from '../hooks/useInteractKey';
+import { CloseIcon, SettingsIcon } from '../ui/icons';
 import { ToolbarSettingsMenu } from '../ui/ToolbarSettingsMenu';
 import { CopyFeedbackSlot, isCopyAllFeedback } from '../ui/CopyFeedbackSlot';
 import { PixelAgentIcon } from './PixelAgentIcon';
@@ -54,16 +55,73 @@ type ActiveMode = Exclude<PixelAgentMode, 'idle'>;
 const MODES: { id: ActiveMode; label: string; hint: string }[] = [
   { id: 'annotate', label: 'Annotate', hint: 'Leave notes on elements for your agent' },
   { id: 'edit', label: 'Edit', hint: 'Change styles on the page, then apply them to source' },
-  { id: 'check', label: 'Check', hint: 'Scan the page for design issues' },
+  { id: 'check', label: 'Check', hint: 'Scan the page for design issues (beta)' },
 ];
 
-const CAPTURE_OPTIONS: AnnotateCaptureMode[] = ['element', 'area', 'multi'];
+const CAPTURE_OPTIONS: { id: AnnotateCaptureMode; label: string; hint: string }[] = [
+  { id: 'element', label: 'Click', hint: `Click an element to note it. Hold ${INTERACT_KEY_LABEL} to click the page instead` },
+  { id: 'area', label: 'Area', hint: 'Drag a box around a part of the page' },
+  { id: 'multi', label: 'Multi', hint: 'Pick several elements for one note' },
+];
 
-const CAPTURE_LABELS: Record<AnnotateCaptureMode, string> = {
-  element: 'Click',
-  area: 'Area',
-  multi: 'Multi',
-};
+function useSegmentThumb(pressed: string | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  useEffect(() => {
+    const tabs = ref.current;
+    if (!tabs) return;
+    const measure = () => {
+      const tab = tabs.querySelector<HTMLElement>('[aria-pressed="true"]');
+      setThumb(tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : null);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(tabs);
+    return () => observer.disconnect();
+  }, [pressed]);
+  return { ref, thumb };
+}
+
+function SegmentThumb({ thumb }: { thumb: { left: number; width: number } | null }) {
+  return thumb ? (
+    <span
+      className="pa-toolbar-thumb"
+      style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
+      aria-hidden="true"
+    />
+  ) : null;
+}
+
+function CaptureTabs({
+  value,
+  onChange,
+}: {
+  value: AnnotateCaptureMode;
+  onChange: (mode: AnnotateCaptureMode) => void;
+}) {
+  const { ref, thumb } = useSegmentThumb(value);
+  return (
+    <div
+      ref={ref}
+      className="pa-toolbar-segment pa-toolbar-segment--capture"
+      role="group"
+      aria-label="Capture mode"
+    >
+      <SegmentThumb thumb={thumb} />
+      {CAPTURE_OPTIONS.map(({ id, label, hint }) => (
+        <GlassButton
+          key={id}
+          className="pa-toolbar-tab"
+          aria-pressed={value === id}
+          title={hint}
+          onClick={() => onChange(id)}
+        >
+          {label}
+        </GlassButton>
+      ))}
+    </div>
+  );
+}
 
 function ToolbarPiece({ className = '', children }: { className?: string; children: ReactNode }) {
   return (
@@ -100,10 +158,10 @@ function VersionStrip({
     if (!next || next === versions[index]) return;
     e.preventDefault();
     api.selectVersion(next.id);
-    e.currentTarget
+    const slots = e.currentTarget
       .closest('.pa-versions')
-      ?.querySelectorAll<HTMLElement>('.pa-version-slot[aria-pressed]')
-      [versions.indexOf(next)]?.focus();
+      ?.querySelectorAll<HTMLElement>('.pa-version-slot[aria-pressed]');
+    slots?.[versions.indexOf(next)]?.focus();
   };
 
   return (
@@ -201,21 +259,8 @@ export function Toolbar({
   onConfirmMultiSelect,
 }: ToolbarProps) {
   const { elementRef, isDragging, style, dragHandleProps } = useDraggable({ keepCentered: true });
-  const tabsRef = useRef<HTMLDivElement>(null);
-  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const { ref: tabsRef, thumb } = useSegmentThumb(active ? mode : null);
   const [peek, setPeek] = useState<VersionPeek | null>(null);
-  useEffect(() => {
-    const tabs = tabsRef.current;
-    if (!tabs) return;
-    const measure = () => {
-      const tab = tabs.querySelector<HTMLElement>('[aria-pressed="true"]');
-      setThumb(tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : null);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(tabs);
-    return () => observer.disconnect();
-  }, [active, mode]);
   const editing = active && mode === 'edit' ? editApi : null;
   const peeked = editing?.versions.find((v) => v.id === peek?.id);
   const discards = editing && !handoff ? discardedByApply(editing) : '';
@@ -298,13 +343,7 @@ export function Toolbar({
 
       <ToolbarPiece>
         <div ref={tabsRef} className="pa-toolbar-segment">
-          {thumb && (
-            <span
-              className="pa-toolbar-thumb"
-              style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
-              aria-hidden="true"
-            />
-          )}
+          <SegmentThumb thumb={thumb} />
           {MODES.map(({ id, label, hint }) => {
             const pressed = active && mode === id;
             return (
@@ -381,25 +420,14 @@ export function Toolbar({
         <ToolbarPiece className="pa-toolbar-piece--actions">
           {mode === 'annotate' && (
             <>
-              <select
-                className="pa-select pa-toolbar-capture-select"
-                value={captureMode}
-                onChange={(e) => onCaptureModeChange(e.target.value as AnnotateCaptureMode)}
-                aria-label="Capture mode"
-              >
-                {CAPTURE_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {CAPTURE_LABELS[option]}
-                  </option>
-                ))}
-              </select>
+<CaptureTabs value={captureMode} onChange={onCaptureModeChange} />
               {multiSelectCount > 0 && (
                 <GlassButton
                   variant="glass-primary"
                   onClick={onConfirmMultiSelect}
                   aria-label="Annotate selected elements"
                 >
-                  {multiSelectCount}
+                  Note ({multiSelectCount})
                 </GlassButton>
               )}
             </>
@@ -441,14 +469,7 @@ export function Toolbar({
             aria-label="Close"
             title="Close"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-              <path
-                d="M3 3L11 11M11 3L3 11"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
+            <CloseIcon />
           </GlassButton>
         ) : (
           <GlassButton

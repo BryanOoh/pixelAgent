@@ -102,14 +102,6 @@ export function IconVariables(props: IconProps) {
   return <StrokeIcon {...props} d="M5 2.75c-1.6 1.4-2.25 3.2-2.25 5.25S3.4 11.85 5 13.25M11 2.75c1.6 1.4 2.25 3.2 2.25 5.25s-.65 3.85-2.25 5.25M6 6l4 4M10 6l-4 4" />;
 }
 
-export function IconSpill(props: IconProps) {
-  return <StrokeIcon {...props} d="M9.5 3.75H2.75v8.5H9.5M5.5 8h8M11.5 6l2 2-2 2" />;
-}
-
-export function IconClipped(props: IconProps) {
-  return <StrokeIcon {...props} d="M2.75 3.75h10.5v8.5H2.75zM5 8h3.25M10.25 8h.01M11.75 8h.01" />;
-}
-
 export function IconPageScroll(props: IconProps) {
   return <StrokeIcon {...props} d="M2.5 8h11M4.5 6l-2 2 2 2M11.5 6l2 2-2 2" />;
 }

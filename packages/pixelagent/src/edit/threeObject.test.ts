@@ -5,24 +5,28 @@ import {
   alongAxis,
   aimPosition,
   dragAxes,
+  dragPath,
   lightMarker,
   lightPositionAt,
   lightPositionToward,
-  lookTargets,
   lookPayload,
+  lookTargets,
   objectBox,
   objectPayload,
   orbitPosition,
   pagePlaces,
   pickedFromHit,
   pickThreeObject,
+  previewLook,
   propLiteral,
   readAim,
+  readLook,
   readOrbit,
   readTransform,
   sceneObjectsAt,
   watchThreeScenes,
   writeTransform,
+  rememberLook,
   rememberTransform,
   type LookTarget,
   type ObjectHit,
@@ -197,6 +201,16 @@ describe('light handles', () => {
       lookPayload(picked, target, { intensity: 2, position: [-4, 5, 6] }, { intensity: 2, position: [3, 5, 6] })
         .changes
     ).toEqual([{ property: 'position', oldValue: '[-4, 5, 6]', newValue: '[3, 5, 6]' }]);
+
+    const unnamed = { ...light, name: '', parent: { name: '', parent: { name: 'desk lamp', parent: null } } };
+    expect(
+      lookPayload(
+        picked,
+        { ...target, object: unnamed, label: 'PointLight 2', sourceFile: null, lineNumber: null },
+        { intensity: 0, position: [-0.5, 1.3, 0.5] },
+        { intensity: 0.8, position: [-0.5, 1.3, 0.5] }
+      ).elementSelector
+    ).toMatch(/ light "PointLight 2" at \[-0\.5, 1\.3, 0\.5\] in "desk lamp"$/);
   });
 
   it('numbers lights of one kind that have no name, so each can be told apart', () => {
@@ -331,6 +345,37 @@ describe('objects that are not written in JSX', () => {
     expect(pickedFromHit(hitOn(disk, body))).toBeNull();
   });
 
+  it('says which variable made the object, or the closest one around it', () => {
+    const shade = node('');
+    const lamp = node('', { paMade: 'deskLamp@app/Room.tsx:646', children: [shade] });
+    shade.parent = lamp;
+    const still: ObjectTransform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    const copied = (object: ThreeObject) =>
+      objectPayload(pickedFromHit(hitOn(object, object))!, still, { ...still, position: [1, 0, 0] });
+
+    expect(copied(lamp).elementSelector).toBe(
+      'canvas.room object "deskLamp", made as `deskLamp`'
+    );
+    expect(copied(shade).elementSelector).toBe(
+      'canvas.room object "Group", inside `deskLamp`'
+    );
+    expect(copied(lamp).sourceFile).toBeNull();
+    expect(copied(lamp).madeAt).toBe('app/Room.tsx:646');
+    expect(copied(shade).madeAt).toBe('app/Room.tsx:646');
+  });
+
+  it('lists the material of the part that was pointed at first, and says where its object was made', () => {
+    const part = (name: string) => node(name, { material: { name, uuid: name } } as unknown as Partial<ThreeObject>);
+    const shell = part('shell');
+    const lamp = node('lamp', { paMade: 'deskLamp@app/Room.tsx:646', children: [part('shadow'), shell] });
+    const picked = pickedFromHit(hitOn(lamp, shell))!;
+    const { materials } = lookTargets(picked.object, picked.mesh);
+    expect(materials.map((m) => m.label)).toEqual(['shell', 'shadow']);
+    expect(lookPayload(picked, materials[0], { roughness: 1 }, { roughness: 0 }).elementSelector).toBe(
+      'canvas.room material "shell" in "lamp", inside `deskLamp`'
+    );
+  });
+
   it('writes and reads the matrix of an object whose matrix the page sets, and puts it back exactly', () => {
     const calls: number[] = [];
     const vec = { x: 0, y: 0, z: 0, set: () => calls.push(1) };
@@ -386,6 +431,36 @@ describe('objects that are not written in JSX', () => {
     expect(readTransform(lamp).position).toEqual([0, 0, 0]);
   });
 
+  it('keeps a previewed light value the page sets every frame, and leaves the page its others', () => {
+    const lamp = node('lamp', { type: 'PointLight', intensity: 1, isLight: true, paMade: 'glow@app/Room.tsx:586' } as Partial<ThreeObject>);
+    const light = lamp as ThreeObject & { intensity: number };
+    const scene = { ...node('room'), isScene: true, children: [lamp] };
+    const renderer = { isWebGLRenderer: true, domElement: canvas, render(_scene: unknown, _camera: unknown) {} };
+    const host: { __THREE_DEVTOOLS__?: EventTarget } = {};
+    watchThreeScenes(host);
+    host.__THREE_DEVTOOLS__!.dispatchEvent(new CustomEvent('observe', { detail: renderer }));
+    const frame = (x: number) => {
+      light.intensity = 1;
+      Object.assign(light.position, { x });
+      renderer.render.call(renderer, scene, {});
+    };
+    const base = readLook(light);
+    const next = { ...base, intensity: 5 };
+    const restore = rememberLook(light, () => {});
+
+    previewLook(light, base, next);
+    frame(7);
+    expect([light.intensity, light.position.x]).toEqual([5, 7]);
+    const picked = pickedFromHit(hitOn(lamp, lamp))!;
+    expect(lookPayload(picked, lookTargets(lamp).lights[0], base, next).elementSelector).toBe(
+      'canvas.room light "lamp", made as `glow`, which the page sets in code every frame'
+    );
+
+    restore();
+    frame(7);
+    expect(light.intensity).toBe(1);
+  });
+
   it('draws the latest frame again for a page that draws only when its own values change', () => {
     const lamp = node('lamp');
     const room = { ...node('room'), isScene: true, children: [lamp] };
@@ -432,6 +507,10 @@ describe('objects that are not written in JSX', () => {
       matrixWorldInverse: { elements: identity },
       projectionMatrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0] },
     };
+    const move = dragPath({ canvas, camera, object })!;
+    expect(move(1, 0).map((v) => Number(v.toFixed(4)) + 0)).toEqual([0.025, 0, 0]);
+    expect(move(0, 1).map((v) => Number(v.toFixed(4)) + 0)).toEqual([0, -0.05, 0]);
+
     const { right, down } = dragAxes({ canvas, camera, object })!;
     expect(right.map((v) => Number(v.toFixed(4)))).toEqual([0.025, 0, 0]);
     expect(down.map((v) => Number(v.toFixed(4)) + 0)).toEqual([0, -0.05, 0]);
@@ -441,5 +520,47 @@ describe('objects that are not written in JSX', () => {
     expect(alongX(0, -40).map((v) => Number(v.toFixed(3)) + 0)).toEqual([0, 2, 0]);
     expect(alongX(40, 0).map((v) => Number(v.toFixed(3)) + 0)).toEqual([0, 0, 0]);
     expect(alongAxis({ canvas, camera, object: turned }, 2)).toBeNull();
+  });
+
+  it('slides along the desk or the wall the object rests on, no further than its edge', () => {
+    const block = (name: string, [x, y, z]: number[], [w, h, d]: number[]) =>
+      node(name, {
+        matrixWorld: { elements: [...identity.slice(0, 12), x, y, z, 1] },
+        geometry: {
+          boundingBox: {
+            min: { x: -w / 2, y: -h / 2, z: -d / 2, set() {} },
+            max: { x: w / 2, y: h / 2, z: d / 2, set() {} },
+          },
+          computeBoundingBox() {},
+        },
+      } as unknown as Partial<ThreeObject>);
+    const lamp = block('lamp', [0, 0.5, 0], [1, 1, 1]);
+    const shelf = block('shelf', [3, 4, -4.5], [2, 1, 1]);
+    const ball = block('ball', [0, 5, 0], [1, 1, 1]);
+    const room = node('room', {
+      matrixWorld: { elements: identity },
+      children: [block('desk', [0, -1, 0], [20, 2, 10]), block('wall', [0, 10, -5], [20, 20, 0]), lamp, shelf, ball],
+    });
+    room.children.forEach((child) => (child.parent = room));
+    const tilt = Math.SQRT1_2;
+    const camera = {
+      matrixWorldInverse: { elements: [1, 0, 0, 0, 0, tilt, tilt, 0, 0, -tilt, tilt, 0, 0, 0, -20, 1] },
+      projectionMatrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0] },
+    };
+    const drag = (object: ThreeObject, right: number, down: number) =>
+      dragPath({ canvas, camera, object })!(right, down).map((v) => Number(v.toFixed(2)) + 0);
+
+    const [x, y, z] = drag(lamp, 10, 10);
+    expect([x > 0, y, z > 0]).toEqual([true, 0, true]);
+    const half = canvas.getBoundingClientRect().height / 2;
+    const seenAt = (away: number) => (-half * tilt * (0.5 - away)) / (20 - tilt * (0.5 + away));
+    expect(seenAt(dragPath({ canvas, camera, object: lamp })!(0, 5)[2]) - seenAt(0)).toBeCloseTo(5, 5);
+    expect(drag(lamp, 0, -5000)).toEqual([0, 0, -4.5]);
+    expect(drag(lamp, 5000, 0)).toEqual([9.5, 0, 0]);
+    const up = drag(shelf, 0, -10);
+    expect([up[1] > 0, up[2]]).toEqual([true, 0]);
+    Object.assign(shelf.matrixWorld, { elements: [...identity.slice(0, 12), 3, 0.5, -4.5, 1] });
+    expect(drag(shelf, 0, -10)[1]).toBeGreaterThan(0);
+    expect(drag(ball, 0, 10)[1]).toBeLessThan(0);
   });
 });

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ColorPickerPopover } from './ColorPickerPopover';
 import { ColorTokenPopover } from './ColorTokenPopover';
 import { PropertyField } from './PropertyField';
 
@@ -138,4 +139,40 @@ it('saves the current colour as a new token under a name no token has yet', () =
   fireEvent.click(save);
   expect(onCreate).toHaveBeenCalledWith('--color-brand-warm', '#c2410c');
   expect(onApply).toHaveBeenCalledWith('var(--color-brand-warm)');
+});
+
+it('takes a hex colour typed one character at a time, and three digits on Enter', () => {
+  const onChange = vi.fn();
+  function Field() {
+    const [value, setValue] = useState('#ffffff');
+    return (
+      <ColorPickerPopover
+        label="Color"
+        value={value}
+        onChange={(next) => {
+          onChange(next);
+          setValue(next);
+        }}
+      />
+    );
+  }
+  const { getByLabelText } = render(<Field />);
+  fireEvent.click(getByLabelText('Color: #FFFFFF'));
+  const hex = getByLabelText('Hex') as HTMLInputElement;
+  const type = (text: string) => {
+    hex.focus();
+    fireEvent.change(hex, { target: { value: '' } });
+    for (const key of text) fireEvent.change(hex, { target: { value: hex.value + key } });
+  };
+
+  type('ff303');
+  expect(hex.value).toBe('FF303');
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.change(hex, { target: { value: hex.value + '0' } });
+  expect(onChange.mock.calls).toEqual([['#ff3030']]);
+
+  type('0af');
+  fireEvent.keyDown(hex, { key: 'Enter' });
+  expect(onChange).toHaveBeenLastCalledWith('#00aaff');
+  expect(hex.value).toBe('00AAFF');
 });

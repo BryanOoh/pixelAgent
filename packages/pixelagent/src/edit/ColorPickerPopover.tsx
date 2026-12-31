@@ -44,6 +44,34 @@ function getPickerPortalRootAttributes(): Record<string, string> {
   return chrome ? { 'data-pa-chrome': chrome } : {};
 }
 
+/** Keeps a half-typed value to itself: six digits apply at once, three on Enter or on leaving the field. */
+function HexInput({ hex, onCommit }: { hex: string; onCommit: (digits: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  useEffect(() => setDraft(null), [hex]);
+
+  return (
+    <input
+      className="pa-input pa-color-picker-input"
+      type="text"
+      value={draft ?? hex}
+      spellCheck={false}
+      onChange={(e) => {
+        const digits = formatHexInput(e.target.value.replace(/[^0-9a-f]/gi, ''));
+        setDraft(digits.length === 6 ? null : digits);
+        if (digits.length === 6) onCommit(digits);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+      onBlur={() => {
+        if (draft?.length === 3) onCommit(draft.replace(/./g, '$&$&'));
+        setDraft(null);
+      }}
+    />
+  );
+}
+
 export function ColorPickerPopover({ label, value, onChange, labelAction }: ColorPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [hsv, setHsv] = useState<Hsv>(() => hsvFromCss(value));
@@ -205,13 +233,7 @@ export function ColorPickerPopover({ label, value, onChange, labelAction }: Colo
 
           <label className="pa-color-picker-field">
             <span className="pa-color-picker-field-label">Hex</span>
-            <input
-              className="pa-input pa-color-picker-input"
-              type="text"
-              value={hex}
-              spellCheck={false}
-              onChange={(e) => updateRgb(parseHexInput(e.target.value, rgb))}
-            />
+            <HexInput hex={hex} onCommit={(digits) => updateRgb(parseHexInput(digits, rgb))} />
           </label>
 
           <div className="pa-color-picker-rgb">

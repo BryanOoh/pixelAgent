@@ -475,7 +475,7 @@ function PixelAgentOverlay({
   }, [active, handleMouseMove, handleMouseDown, handleMouseUp, handleClick]);
 
   const addAnnotation = useCallback(
-    (note: string, continuous: boolean) => {
+    (note: string) => {
       if (!pendingAnnotation || !note.trim()) return;
 
       const { elements, areaBbox, object } = pendingAnnotation;
@@ -491,14 +491,9 @@ function PixelAgentOverlay({
       setAnnotations((prev) => [...prev, entry]);
       setSessionDismissed(false);
 
-      if (continuous) {
-        setPendingAnnotation(null);
-        setSelectedElement(null);
-      } else {
-        setPendingAnnotation(null);
-        setSelectedElement(null);
-        setMultiSelected([]);
-      }
+      setPendingAnnotation(null);
+      setSelectedElement(null);
+      setMultiSelected([]);
     },
     [pendingAnnotation, setAnnotations]
   );
@@ -672,7 +667,7 @@ function PixelAgentOverlay({
       }
       attempts.push(...objectAttempts);
 
-      const { written, unwritten, notes } = summarizeApply(attempts);
+      const { connected, written, unwritten, notes } = summarizeApply(attempts);
       const unwrittenCount = unwritten.reduce((sum, edit) => sum + edit.changes.length, 0);
       if (notes.length > 0) console.warn(`[pixelagent] Apply notes:\n${notes.join('\n')}`);
       let copied = false;
@@ -685,7 +680,7 @@ function PixelAgentOverlay({
           () => true,
           () => false
         );
-        showCopyStatus(applyStatus(written, unwrittenCount, copied), { detail });
+        showCopyStatus(applyStatus(written, unwrittenCount, copied, connected), { detail });
       }
       setApplyReport(unwrittenCount > 0 || notes.length > 0 ? { unwritten, notes, copied } : null);
 
@@ -853,12 +848,14 @@ function PixelAgentOverlay({
             element={hoveredElement}
             selected={selectedElement}
             multiSelected={multiSelected}
+            countNoun="elements"
           />
           <ObjectOverlay hovered={hoveredObject} selected={pendingAnnotation?.object ?? null} />
           <AnnotationBadgesOverlay
             annotations={annotations}
             activeId={activeAnnotationId}
             onActiveChange={setActiveAnnotationId}
+            onOpen={() => setSessionDismissed(false)}
           />
           <AreaSelectOverlay area={areaRect} isDragging={!!areaDrag} />
         </>
@@ -902,6 +899,7 @@ function PixelAgentOverlay({
       {active && mode === 'check' && (
         <CheckPanel
           annotations={annotations}
+          onClose={() => setMode('idle')}
           fixes={lintFixes}
           onFixesChange={setLintFixes}
           onApply={() => applyWithFixes(new Map(), [])}
@@ -933,6 +931,7 @@ function PixelAgentOverlay({
         <SessionPanel
           annotations={annotations}
           onClose={() => setSessionDismissed(true)}
+          escapeCloses={!pendingAnnotation}
           onCopyAll={() => copyAllAnnotations('session')}
           onCopyOne={copyOneAnnotation}
           onRemove={removeAnnotation}

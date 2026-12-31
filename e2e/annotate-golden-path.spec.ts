@@ -18,7 +18,7 @@ test.describe('Annotate golden path', () => {
     await dialog.locator('textarea').fill(NOTE);
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
 
-    await expect(page.getByText(`Session (1)`)).toBeVisible();
+    await expect(page.getByText(`Notes (1)`)).toBeVisible();
 
     await page
       .locator(TOOLBAR)

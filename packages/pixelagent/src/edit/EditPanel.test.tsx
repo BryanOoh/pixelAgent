@@ -1157,7 +1157,8 @@ it('keeps material and light changes pending, undoes them and sends each to its 
   };
   Object.assign(monitor, { material });
   const fill = { ...sun, uuid: 'fill', name: 'fill', visible: true };
-  (monitor.parent as unknown as { children: unknown[] }).children.push(sun, fill);
+  const sky = { ...sun, uuid: 'sky', name: 'sky', type: 'HemisphereLight' };
+  (monitor.parent as unknown as { children: unknown[] }).children.push(sky, sun, fill);
 
   const onApply = vi.fn(async (..._sent: unknown[]) => ({ applied: true }));
   let api: EditToolbarApi | null = null;

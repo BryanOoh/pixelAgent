@@ -25,6 +25,29 @@ describe('patchInlineStyle', () => {
       const out = patchInlineStyle(`      <p style={{}}>`, 'font-size', '16px');
       expect(out.line).toContain(`fontSize: '16px'`);
     });
+
+    it('adds to a block whose values are template literals', () => {
+      const out = patchInlineStyle(
+        '<code key={name} style={{ left: `${x}%`, top: `${y}%` }}>',
+        'background-color',
+        'red'
+      );
+      expect(out.warning).toBeUndefined();
+      expect(out.line).toBe(
+        "<code key={name} style={{left: `${x}%`, top: `${y}%`, backgroundColor: 'red'}}>"
+      );
+    });
+
+    it.each([
+      ['a variable', '<p style={someObject}>', 'color'],
+      ['a call', '<p style={getStyle({ a: 1 })}>', 'color'],
+      ['a block with a nested object', '<p style={{ ...(on ? { top: 0 } : {}) }}>', 'color'],
+      ['a property set from an expression', '<p style={{ left: `${x}%` }}>', 'left'],
+    ])('warns and leaves the line alone for %s', (_name, line, property) => {
+      const out = patchInlineStyle(line, property, 'red');
+      expect(out.warning).toBeDefined();
+      expect(out.line).toBe(line);
+    });
   });
 
   describe('missing style block — injection', () => {

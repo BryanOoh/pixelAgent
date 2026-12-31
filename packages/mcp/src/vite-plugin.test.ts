@@ -3,8 +3,9 @@ import { createServer, request, type IncomingMessage, type Server, type ServerRe
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ViteDevServer } from 'vite';
+import { POST } from './next-route.js';
 import { PIXELAGENT_APPLY_PATH, pixelagentVitePlugin } from './vite-plugin.js';
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
@@ -33,6 +34,7 @@ function payload(sourceFile: string) {
 }
 
 function post(headers: Record<string, string>, body = payload('App.tsx')) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new Promise<{ status: number; json: any }>((resolvePromise, reject) => {
     const [hostname, port] = host.split(':');
     const req = request({ hostname, port, path: PIXELAGENT_APPLY_PATH, method: 'POST', headers }, (res) => {
@@ -137,5 +139,41 @@ describe('/__pixelagent/apply request checks', () => {
     expect(res.status).toBe(200);
     expect(res.json.success).toBe(true);
     expect(await readFile(join(projectRoot, 'App.tsx'), 'utf-8')).toContain('blue');
+  });
+});
+
+describe('Next.js apply route', () => {
+  const send = (headers: Record<string, string> = {}) =>
+    POST(
+      new Request('http://localhost:3000/api/pixelagent', {
+        method: 'POST',
+        headers: { host: 'localhost:3000', 'content-type': 'application/json', ...headers },
+        body: payload('Next.tsx'),
+      })
+    );
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('writes the change into the project next dev runs in', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    await writeFile(join(projectRoot, 'Next.tsx'), SOURCE);
+
+    const res = await send({ origin: 'http://localhost:3000' });
+
+    expect((await res.json()).success).toBe(true);
+    expect(await readFile(join(projectRoot, 'Next.tsx'), 'utf-8')).toContain('blue');
+  });
+
+  it('refuses another origin, another host, and anything outside next dev', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    expect((await send({ origin: 'https://evil.example' })).status).toBe(403);
+    expect((await send({ host: 'rebind.evil.example:3000' })).status).toBe(403);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect((await send()).status).toBe(404);
   });
 });

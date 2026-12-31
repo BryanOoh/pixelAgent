@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from 'vitest';
-import { detectOverflow, newFindings } from './detectOverflow';
+import { detectOverflow, groupFindings, newFindings } from './detectOverflow';
 
 type Box = { scrollWidth?: number; clientWidth?: number; scrollHeight?: number; clientHeight?: number };
 
@@ -58,6 +58,27 @@ describe('newFindings', () => {
     expect(summary(newFindings(detectOverflow(document.body), baseline))).toEqual(['new:clipped']);
   });
 
+  it('reports a box that ran over downwards at the baseline and now runs over sideways too', () => {
+    document.body.innerHTML = '<div id="tile" style="overflow-x: hidden; overflow-y: hidden"></div>';
+    const tile = document.getElementById('tile')!;
+    size(tile, { scrollWidth: 100, clientWidth: 100, scrollHeight: 367, clientHeight: 300 });
+    const baseline = detectOverflow(document.body);
+
+    size(tile, { scrollWidth: 140 });
+    const [found] = newFindings(detectOverflow(document.body), baseline);
+    expect([found.element, found.kind, found.px]).toEqual([tile, 'clipped', 40]);
+  });
+
+  it('lists a text once when a copy hidden from assistive technology overflows by the same amount', () => {
+    document.body.innerHTML =
+      '<h1 id="title">Pixels</h1><span aria-hidden="true"><span id="copy">Pixels</span></span>' +
+      '<span aria-hidden="true"><span id="art">Mock</span></span>';
+    for (const id of ['title', 'copy', 'art']) {
+      size(document.getElementById(id)!, { scrollWidth: 179, clientWidth: 100 });
+    }
+    expect(summary(newFindings(detectOverflow(document.body), []))).toEqual(['title:spill', 'art:spill']);
+  });
+
   it('keeps the innermost new box, not every ancestor it pushes out', () => {
     document.body.innerHTML = '<div id="card"><button id="btn"></button></div>';
     size(document.getElementById('card')!, { scrollWidth: 320, clientWidth: 300 });
@@ -79,8 +100,32 @@ describe('newFindings', () => {
     expect(summary(found)).toEqual(['nav:spill', 'other:spill', 'contained:spill']);
     expect(found.map((f) => !!f.scrollsPage)).toEqual([true, false, false]);
 
-    const pageAlreadyScrolled = [{ element: document.documentElement, kind: 'page-scroll' as const, px: 120 }];
+    const pageAlreadyScrolled = [{ element: document.documentElement, kind: 'page-scroll' as const, px: 120, x: 120, y: 0 }];
     const later = newFindings(detectOverflow(document.body), pageAlreadyScrolled);
     expect(later.some((f) => f.scrollsPage)).toBe(false);
+  });
+});
+
+describe('groupFindings', () => {
+  it('puts boxes of one name that overflow the same way in one row with the range, and leaves page scroll alone', () => {
+    document.body.innerHTML =
+      '<span class="n" id="a"></span><span class="n" id="b"></span><span class="n" id="c"></span><h1 id="title"></h1>';
+    const at = (id: string) => document.getElementById(id)!;
+    const groups = groupFindings(
+      [
+        { element: at('a'), kind: 'spill', px: 2 },
+        { element: at('title'), kind: 'spill', px: 79 },
+        { element: at('b'), kind: 'spill', px: 3, scrollsPage: true },
+        { element: at('c'), kind: 'clipped', px: 3 },
+        { element: document.documentElement, kind: 'page-scroll', px: 40 },
+      ],
+      (element) => element.className || element.tagName.toLowerCase()
+    );
+    expect(groups.map((g) => [g.name, g.kind, g.elements.map((e) => e.id), g.min, g.max, g.scrollsPage])).toEqual([
+      ['n', 'spill', ['a', 'b'], 2, 3, true],
+      ['h1', 'spill', ['title'], 79, 79, false],
+      ['n', 'clipped', ['c'], 3, 3, false],
+      ['Page', 'page-scroll', [''], 40, 40, false],
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyTailwindStatePreview,
   captureTextSnapshot,
@@ -301,6 +301,17 @@ describe('readElementVariables', () => {
       { name: '--gap', value: '8px', owner: document.documentElement, ruleSelector: ':root' },
       { name: '--angle', value: '35deg', owner: document.documentElement, ruleSelector: null },
     ]);
+  });
+
+  it('reads the value in effect at the current width', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(min-width: 900px)' }));
+    document.head.innerHTML =
+      '<style>:root { --gap: 8px; } @media (min-width: 900px) { :root { --gap: 20px; } }' +
+      '@media (min-width: 1200px) { :root { --gap: 32px; } } .card { padding: var(--gap); }</style>';
+    document.body.innerHTML = '<div class="card"></div>';
+
+    expect(readElementVariables(document.querySelector('.card')!)[0].value).toBe('20px');
+    vi.unstubAllGlobals();
   });
 });
 

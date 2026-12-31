@@ -57,6 +57,15 @@ function matchRules(css: string, selectorRegex: RegExp, className: string): Rule
   return rules;
 }
 
+/** The innermost `@media` or `@container` a position is inside, without whitespace. */
+export function conditionAt(css: string, index: number): string | undefined {
+  return matchRules(css, /@(?:media|container)[^{]*\{/g, '')
+    .filter((block) => block.start < index && index < block.end)
+    .at(-1)
+    ?.body.split('{')[0]
+    .replace(/\s+/g, '');
+}
+
 export function applyChangeToRuleBody(
   body: string,
   change: StyleChange
@@ -89,7 +98,8 @@ export function applyChangeToRuleBody(
   const indentMatch = body.match(/\n([ \t]+)[\w-]+\s*:/);
   const indent = indentMatch ? indentMatch[1] : '  ';
   const before = body.slice(0, closeBraceIdx).replace(/\s*$/, '');
-  const newBody = `${before}\n${indent}${property}: ${newValue};\n}`;
+  const closing = body.slice(0, closeBraceIdx).match(/\n([ \t]*)$/)?.[1] ?? '';
+  const newBody = `${before}\n${indent}${property}: ${newValue};\n${closing}}`;
   return { body: newBody, changed: true };
 }
 

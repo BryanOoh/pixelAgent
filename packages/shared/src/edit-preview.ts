@@ -295,7 +295,10 @@ function collectDefinitions(
   wrap: (css: string) => string
 ): void {
   // Note: Tailwind's own variables (--tw-*, everything in its theme layer) are left out because Apply has no source rule to write them to; tokens a project adds through @theme are hidden with them.
-  const theme = wrap('').includes('@layer theme');
+  const within = wrap('');
+  const media = [...within.matchAll(/@media([^{]*)\{/g)];
+  if (media.some(([, condition]) => !window.matchMedia(condition.trim()).matches)) return;
+  const theme = within.includes('@layer theme');
   for (const prop of Array.from(rule.style)) {
     if (!prop.startsWith('--') || prop.startsWith('--tw-') || theme) continue;
     const list = definitions.get(prop) ?? [];

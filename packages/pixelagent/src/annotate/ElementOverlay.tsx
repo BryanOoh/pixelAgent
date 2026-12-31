@@ -10,10 +10,14 @@ interface ElementOverlayProps {
   primarySelected?: Element | null;
   /** Appended to the tooltip, e.g. what a check found on these elements. */
   caption?: ReactNode;
+  /** What several selected elements are called in the label. */
+  countNoun?: string;
   /** Rendered inside the primary outline, e.g. a drag handle. */
   primaryAction?: ReactNode;
   /** Ring only on selected elements, so their own colours show untinted. */
   outlineOnly?: boolean;
+  /** Names an element in the label; its React component's name by default. */
+  labelOf?: (element: Element) => string;
 }
 
 const NO_ELEMENTS: Element[] = [];
@@ -37,8 +41,10 @@ export function ElementOverlay({
   multiSelected = NO_ELEMENTS,
   primarySelected = null,
   caption,
+  countNoun = 'instances',
   primaryAction,
   outlineOnly = false,
+  labelOf = getElementDisplayLabel,
 }: ElementOverlayProps) {
   const [highlights, setHighlights] = useState<
     Array<{ rect: DOMRect; label: string; isSelected: boolean; isPrimary: boolean }>
@@ -79,7 +85,7 @@ export function ElementOverlay({
         setHighlights(
           shown.map(([el, isSelected], i) => ({
             rect: rects[i],
-            label: getElementDisplayLabel(el),
+            label: labelOf(el),
             isSelected,
             isPrimary: primary !== null && el === primary,
           }))
@@ -90,7 +96,7 @@ export function ElementOverlay({
     tick();
 
     return () => cancelAnimationFrame(frame);
-  }, [element, selected, multiSelected, primary]);
+  }, [element, selected, multiSelected, primary, labelOf]);
 
   if (highlights.length === 0) return null;
 
@@ -133,7 +139,7 @@ export function ElementOverlay({
         }}
       >
         {selectedCount > 1
-          ? `${selectedCount} instances · `
+          ? `${selectedCount} ${countNoun} · `
           : null}
         <ElementLabel label={tooltipAnchor.label} />
         {caption && <span className="pa-tooltip-caption">{caption}</span>}

@@ -69,6 +69,8 @@ describe('runSetup', () => {
     const next = await printed({ next: '^15.0.0' });
     expect(next).toContain("'use client'");
     expect(next).toContain("process.env.NODE_ENV !== 'production'");
+    expect(next).toContain('@pixelagent/mcp/next-loader');
+    expect(next).toContain('@pixelagent/mcp/next-route');
     expect(next).not.toContain('source-plugin');
   });
 });

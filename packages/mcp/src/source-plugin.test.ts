@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import {
   pixelagentSourcePlugin,
@@ -163,5 +164,36 @@ export const Rows = () => (
     expect(run('<html></html>', {})).toEqual([
       { tag: 'meta', attrs: { name: 'pixelagent-commit', content: 'a1b2c3d' }, injectTo: 'head' },
     ]);
+  });
+});
+
+describe('plain three.js objects', () => {
+  it('stamps what `new` makes from three with its variable and line, and nothing else', () => {
+    const { code } = runTransform(
+      pixelagentSourcePlugin({ projectRoot: '/project' }),
+      `import * as THREE from 'three';
+import { Group as G } from 'three';
+import { Mesh } from './other';
+const wall = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial()
+);
+let shelf; shelf = new G();
+const v = new THREE.Vector3(); const m = new Mesh();`,
+      '/project/src/Room.tsx'
+    )!;
+    expect(code.match(/paMade: "[^"]*"/g)).toEqual([
+      'paMade: "MeshBasicMaterial@src/Room.tsx:6"',
+      'paMade: "wall@src/Room.tsx:4"',
+      'paMade: "shelf@src/Room.tsx:8"',
+    ]);
+  });
+});
+
+describe('Next.js loader', () => {
+  it('leaves the file as it is outside next dev', () => {
+    const loader = createRequire(import.meta.url)('../next-loader.cjs');
+    const code = 'export const A = () => <div />;';
+    expect(loader.call({ resourcePath: '/project/app/A.tsx' }, code)).toBe(code);
   });
 });

@@ -7,27 +7,32 @@ export interface OverflowFinding {
   kind: OverflowKind;
   /** How far the content runs past the box (or the page past the viewport). */
   px: number;
+  /** The same, sideways and downwards, each 0 where the box fits or scrolls. */
+  x: number;
+  y: number;
   /** This box runs past the page edge, so it is what makes the page scroll. */
   scrollsPage?: boolean;
 }
 
 const HIDING = new Set(['hidden', 'clip']);
 
-function measure(element: Element): Pick<OverflowFinding, 'kind' | 'px'> | null {
+function measure(element: Element): Pick<OverflowFinding, 'kind' | 'px' | 'x' | 'y'> | null {
   const dx = element.scrollWidth - element.clientWidth;
   const dy = element.scrollHeight - element.clientHeight;
   if (dx <= 0 && dy <= 0) return null;
 
   const style = getComputedStyle(element);
   const axes = [
-    { over: dx, mode: style.overflowX || 'visible' },
-    { over: dy, mode: style.overflowY || 'visible' },
+    { axis: 'x', over: dx, mode: style.overflowX || 'visible' },
+    { axis: 'y', over: dy, mode: style.overflowY || 'visible' },
   ].filter((axis) => axis.over > 0 && (axis.mode === 'visible' || HIDING.has(axis.mode)));
   if (axes.length === 0) return null;
 
   return {
     kind: axes.some((axis) => HIDING.has(axis.mode)) ? 'clipped' : 'spill',
     px: Math.max(...axes.map((axis) => axis.over)),
+    x: axes.find(({ axis }) => axis === 'x')?.over ?? 0,
+    y: axes.find(({ axis }) => axis === 'y')?.over ?? 0,
   };
 }
 
@@ -65,24 +70,43 @@ export function detectOverflow(root: Element): OverflowFinding[] {
   }
 
   if (pageOver > 0) {
-    findings.push({ element: page, kind: 'page-scroll', px: pageOver });
+    findings.push({ element: page, kind: 'page-scroll', px: pageOver, x: pageOver, y: 0 });
   }
   return findings;
 }
 
+const UNREAD = '[aria-hidden="true"]';
+
+/** A box hidden from assistive technology that repeats the text of another finding and overflows as it does. */
+function copies(finding: OverflowFinding, findings: OverflowFinding[]): boolean {
+  return (
+    finding.element.closest(UNREAD) !== null &&
+    findings.some(
+      (other) =>
+        other.element.closest(UNREAD) === null &&
+        other.kind === finding.kind &&
+        other.px === finding.px &&
+        other.element.textContent === finding.element.textContent
+    )
+  );
+}
+
 /**
- * Findings in `current` that were not already present in `baseline`, reduced
+ * Findings in `current` that were not already present in `baseline`, sideways
+ * and downwards told apart (a box may cut its art off below by design), reduced
  * to the innermost box of each chain. New page scroll is folded into the box
- * that causes it when one is found, and listed on its own otherwise.
+ * that causes it when one is found, and listed on its own otherwise. A text
+ * shown twice, once as a copy hidden from assistive technology, is listed once.
  */
 export function newFindings(
   current: OverflowFinding[],
   baseline: OverflowFinding[]
 ): OverflowFinding[] {
-  const fresh = current.filter(
-    (finding) =>
-      !baseline.some((b) => b.element === finding.element && b.kind === finding.kind)
-  );
+  const fresh = current.flatMap((finding) => {
+    const before = baseline.find((b) => b.element === finding.element && b.kind === finding.kind);
+    const px = Math.max(before?.x ? 0 : finding.x, before?.y ? 0 : finding.y);
+    return px > 0 ? [{ ...finding, px }] : [];
+  });
   const pageIsNew = fresh.some((finding) => finding.kind === 'page-scroll');
   // Note: overflow propagates to every visible-overflow ancestor, so keep
   // only the innermost new box (O(findings²)); group by cause if this hides
@@ -98,5 +122,42 @@ export function newFindings(
     .map((finding) => ({ ...finding, scrollsPage: pageIsNew && !!finding.scrollsPage }));
 
   const pageExplained = innermost.some((finding) => finding.scrollsPage);
-  return innermost.filter((finding) => !(finding.kind === 'page-scroll' && pageExplained));
+  return innermost.filter(
+    (finding) => !(finding.kind === 'page-scroll' && pageExplained) && !copies(finding, innermost)
+  );
+}
+
+export interface OverflowGroup {
+  name: string;
+  kind: OverflowKind;
+  elements: Element[];
+  /** The least and the most any of them runs over. */
+  min: number;
+  max: number;
+  scrollsPage: boolean;
+}
+
+/**
+ * One row for the boxes that share a name and overflow the same way, however
+ * far each runs over, in the order the first of each was found. Page scroll
+ * stays a row of its own.
+ */
+export function groupFindings(
+  findings: Omit<OverflowFinding, 'x' | 'y'>[],
+  nameOf: (element: Element) => string
+): OverflowGroup[] {
+  const groups = new Map<string, OverflowGroup>();
+  for (const { element, kind, px, scrollsPage } of findings) {
+    const name = kind === 'page-scroll' ? 'Page' : nameOf(element);
+    const group = groups.get(`${kind}|${name}`);
+    if (group) {
+      group.elements.push(element);
+      group.min = Math.min(group.min, px);
+      group.max = Math.max(group.max, px);
+      group.scrollsPage ||= !!scrollsPage;
+    } else {
+      groups.set(`${kind}|${name}`, { name, kind, elements: [element], min: px, max: px, scrollsPage: !!scrollsPage });
+    }
+  }
+  return Array.from(groups.values());
 }

@@ -5,6 +5,7 @@ import {
   anchorRectKey,
   getAnnotationAnchorRect,
 } from './annotationAnchor';
+import { ElementLabel } from '../ui/ElementLabel';
 
 export interface AnnotationBadgePin {
   id: string;
@@ -20,9 +21,11 @@ interface AnnotationBadgesOverlayProps {
   annotations: AnnotationEntry[];
   activeId: string | null;
   onActiveChange: (id: string | null) => void;
+  /** Show the session panel again after it was closed. */
+  onOpen: () => void;
 }
 
-const STACK_OFFSET_PX = 20;
+const STACK_OFFSET_PX = 24;
 
 /** Below this viewport-top the preview flips under the element to stay on-screen. */
 const PREVIEW_FLIP_THRESHOLD_PX = 96;
@@ -31,6 +34,7 @@ export function AnnotationBadgesOverlay({
   annotations,
   activeId,
   onActiveChange,
+  onOpen,
 }: AnnotationBadgesOverlayProps) {
   const [pins, setPins] = useState<AnnotationBadgePin[]>([]);
 
@@ -127,6 +131,7 @@ export function AnnotationBadgesOverlay({
           }
           style={{ top: pin.top, left: pin.left }}
           aria-label={`Annotation ${pin.index}: ${pin.note}`}
+          onClick={onOpen}
           onMouseEnter={() => onActiveChange(pin.id)}
           onMouseLeave={() => onActiveChange(null)}
           onFocus={() => onActiveChange(pin.id)}
@@ -151,7 +156,10 @@ export function AnnotationBadgesOverlay({
           }}
           aria-hidden="true"
         >
-          <span className="pa-annotation-preview-target">{activePin.target}</span>
+          <span className="pa-annotation-preview-target">
+            <span className="pa-toolbar-tab-count">{activePin.index}</span>
+            <ElementLabel label={activePin.target} />
+          </span>
           <span className="pa-annotation-preview-note">{activePin.note}</span>
         </div>
       )}

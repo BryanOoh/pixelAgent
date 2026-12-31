@@ -5,10 +5,10 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-function sourceLabel(at: { sourceFile: string | null; lineNumber: number | null }): string {
+function sourceLabel(at: Pick<ApplyPayload, 'sourceFile' | 'lineNumber' | 'madeAt'>): string {
   return at.sourceFile
     ? `${at.sourceFile}${at.lineNumber != null ? `:${at.lineNumber}` : ''}`
-    : 'source unknown';
+    : (at.madeAt ?? 'source unknown');
 }
 
 function editHeading(edit: Omit<ApplyPayload, 'changes'>, index: number): string {

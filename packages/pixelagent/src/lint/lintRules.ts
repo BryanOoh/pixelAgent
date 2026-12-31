@@ -51,6 +51,7 @@ export interface SiblingFinding<E> {
 
 const COLOR_TOLERANCE = 6;
 const LENGTH_TOLERANCE = 2;
+const LENGTH_SHARE = 0.2;
 const SAME_LENGTH = 0.05;
 
 export function alphaOf(color: string): number {
@@ -67,10 +68,14 @@ export function displayValue(value: string): string {
 
 /**
  * The token `color` was probably meant to be: the nearest one with the same
- * alpha and every RGB channel within 6. Null when the colour equals a token or
- * is near none.
+ * alpha and every RGB channel within 6, among those `fits` lets through. Null
+ * when the colour equals any token or is near none.
  */
-export function nearColorToken(color: string, tokens: LintToken[]): LintToken | null {
+export function nearColorToken(
+  color: string,
+  tokens: LintToken[],
+  fits: (token: LintToken) => boolean = () => true
+): LintToken | null {
   const rgb = parseCssColor(color);
   if (!rgb) return null;
   const alpha = alphaOf(color);
@@ -83,7 +88,7 @@ export function nearColorToken(color: string, tokens: LintToken[]): LintToken | 
     const diffs = [rgb.r - other.r, rgb.g - other.g, rgb.b - other.b].map(Math.abs);
     const distance = diffs[0] + diffs[1] + diffs[2];
     if (distance === 0) return null;
-    if (Math.max(...diffs) <= COLOR_TOLERANCE && distance < bestDistance) {
+    if (Math.max(...diffs) <= COLOR_TOLERANCE && distance < bestDistance && fits(token)) {
       best = token;
       bestDistance = distance;
     }
@@ -93,7 +98,9 @@ export function nearColorToken(color: string, tokens: LintToken[]): LintToken | 
 
 /**
  * The token a px `length` was probably meant to be: the nearest one within
- * 2px. Null when the length is 0, equals a token or is near none.
+ * 2px and never further than a fifth of the token, so 6px is its own step
+ * beside 4px. Null when the length is 0, equals a token, is near none or sits
+ * midway between its two nearest.
  */
 export function nearLengthToken(length: string, tokens: LintToken[]): LintToken | null {
   const parsed = parseLength(length);
@@ -101,17 +108,21 @@ export function nearLengthToken(length: string, tokens: LintToken[]): LintToken 
 
   let best: LintToken | null = null;
   let bestDistance = Infinity;
+  let nearestDistance = Infinity;
+  let midway = false;
   for (const token of tokens) {
     const other = parseLength(token.value);
     if (!other) continue;
     const distance = Math.abs(parsed.num - other.num);
     if (distance < SAME_LENGTH) return null;
-    if (distance <= LENGTH_TOLERANCE && distance < bestDistance) {
+    midway = Math.abs(distance - nearestDistance) < SAME_LENGTH || (midway && distance > nearestDistance);
+    nearestDistance = Math.min(nearestDistance, distance);
+    if (distance <= Math.min(LENGTH_TOLERANCE, other.num * LENGTH_SHARE) && distance < bestDistance) {
       best = token;
       bestDistance = distance;
     }
   }
-  return best;
+  return midway ? null : best;
 }
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -137,12 +148,26 @@ function collapse(changes: StyleChange[]): StyleChange[] {
   return changes;
 }
 
+const TOKEN_ROLES: Array<[label: string, name: RegExp]> = [
+  ['border-color', /border|stroke|outline|divider/i],
+  ['background-color', /bg|background|surface/i],
+  ['color', /fg|text|ink|foreground/i],
+];
+
+/** Where a colour token's name says one thing it paints (a border, a background, text), only that property is held to it. */
+function paints(token: LintToken, label: string): boolean {
+  const roles = TOKEN_ROLES.filter(([, name]) => name.test(token.varName));
+  return roles.length !== 1 || roles[0][0] === label;
+}
+
 /** Near-misses grouped by (label, value, suggested token), largest group first. */
 export function lintTokens<E>(samples: StyleSample<E>[], tokens: LintTokens): TokenFinding<E>[] {
   const groups = new Map<string, TokenFinding<E>>();
   for (const sample of samples) {
-    const near = sample.kind === 'color' ? nearColorToken : nearLengthToken;
-    const token = near(sample.value, tokens[sample.kind]);
+    const token =
+      sample.kind === 'color'
+        ? nearColorToken(sample.value, tokens.color, (candidate) => paints(candidate, sample.label))
+        : nearLengthToken(sample.value, tokens[sample.kind]);
     if (!token) continue;
     const value = displayValue(sample.value);
     const key = `${sample.label}|${value}|${token.varName}`;

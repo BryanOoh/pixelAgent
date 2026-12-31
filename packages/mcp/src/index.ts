@@ -18,11 +18,12 @@ const ApplyPayloadSchema = z.object({
   elementSelector: z.string(),
   sourceFile: z.string().nullable(),
   lineNumber: z.number().nullable(),
+  madeAt: z.string().optional(),
   targetScope: z.enum(['this-instance', 'all-instances']),
   state: z.enum(['normal', 'hover', 'focus', 'active', 'disabled']),
   media: z.string().optional(),
   container: z.string().optional(),
-  stylingSystem: z.enum(['tailwind', 'css-modules', 'global-css', 'inline']),
+  stylingSystem: z.enum(['tailwind', 'css-modules', 'global-css', 'inline', 'jsx-props']),
   changes: z.array(
     z.object({
       property: z.string(),

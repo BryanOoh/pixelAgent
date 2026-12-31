@@ -10,6 +10,10 @@ export interface SubmitApplyOptions {
   onApply?: (payload: ApplyPayload) => Promise<ApplyVisualDiffResult | null>;
 }
 
+/** A 3D object the page builds without JSX: no patcher can write it, so it only goes to the agent. */
+const copyOnly = (payload: ApplyPayload) =>
+  payload.stylingSystem === 'jsx-props' && !payload.sourceFile;
+
 export async function submitApply(
   payload: ApplyPayload,
   options: SubmitApplyOptions = {}
@@ -25,7 +29,7 @@ export async function submitApply(
   }
 
   const endpoint = options.applyEndpoint;
-  if (endpoint) {
+  if (endpoint && !copyOnly(payload)) {
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -63,6 +67,8 @@ export interface ApplyAttempt {
 }
 
 export interface ApplySummary {
+  /** False when no change had anywhere to be written, so copying them was the whole job. */
+  connected: boolean;
   written: number;
   unwritten: UnwrittenEdit[];
   /** What the patcher said about changes it did write, such as a width-specific change written for every width. */
@@ -76,7 +82,11 @@ export function summarizeApply(attempts: ApplyAttempt[]): ApplySummary {
   for (const { payload, transport } of attempts) {
     const reasonFor = (property: string): string | undefined => {
       if (transport.mode === 'error') return transport.message;
-      if (transport.mode === 'clipboard') return 'No apply endpoint is connected';
+      if (transport.mode === 'clipboard') {
+        return copyOnly(payload)
+          ? "It isn't written in JSX, so there is no prop to change"
+          : 'No apply endpoint is connected';
+      }
       const skipped = transport.result.unwritten ?? [];
       if (skipped.length === 0 && !transport.result.success) return 'Nothing changed in the source';
       return skipped.find((change) => change.property === property)?.reason;
@@ -96,16 +106,24 @@ export function summarizeApply(attempts: ApplyAttempt[]): ApplySummary {
       );
     }
   }
-  return { written, unwritten, notes };
+  const connected = attempts.some(({ transport }) => transport.mode !== 'clipboard');
+  return { connected, written, unwritten, notes };
 }
 
-export function applyStatus(written: number, unwritten: number, copied = true): string {
+export function applyStatus(
+  written: number,
+  unwritten: number,
+  copied = true,
+  connected = true
+): string {
   if (unwritten === 0) return 'Change applied';
-  const rest = copied ? `Copied ${unwritten} for your agent` : `${unwritten} not applied`;
+  const copy = `Copied ${unwritten} for your agent`;
+  if (!connected) return copied ? copy : `${unwritten} ready to copy for your agent`;
+  const rest = copied ? copy : `${unwritten} not applied`;
   return `${written > 0 ? `Applied ${written}` : 'Apply failed'}. ${rest}`;
 }
 
 export function applyStatusTone(status: string): 'success' | 'warning' | 'error' {
   if (/fail|not match/i.test(status)) return 'error';
-  return /^Applied \d/.test(status) ? 'warning' : 'success';
+  return /^Applied \d|ready to copy/.test(status) ? 'warning' : 'success';
 }

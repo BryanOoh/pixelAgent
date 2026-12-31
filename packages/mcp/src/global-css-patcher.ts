@@ -5,6 +5,7 @@ import { assertWithinProject } from './path-utils.js';
 import {
   applyChangeToRuleBody,
   computeChangedLines,
+  conditionAt,
   failAll,
   escapeRegex,
   extractPrimaryClass,
@@ -142,12 +143,17 @@ export async function patchGlobalCssFile(
 /**
  * Patch each change into the rule its `ruleSelector` names. A style change
  * whose rule does not exist yet gets a new rule after the base class rule; a
- * variable is only ever rewritten where it is already defined.
+ * variable needs a rule that is already there. A theme's rule
+ * (`html.dark .btn`) is looked for and made inside `scope`, the `@media` or
+ * `@container` the edit is limited to, or outside any without one, and so is a
+ * variable's when there is a `scope`; every other named rule is on the page
+ * already and is patched where it stands.
  */
 export async function patchCssRulesBySelector(
   projectRoot: string,
   changes: StyleChange[],
-  sourceFile: string | null = null
+  sourceFile: string | null = null,
+  scope?: string
 ): Promise<GlobalCssPatchResult> {
   const result: GlobalCssPatchResult = {
     patchedFile: '',
@@ -158,7 +164,9 @@ export async function patchCssRulesBySelector(
 
   for (const change of changes) {
     const selector = change.ruleSelector ?? '';
-    const baseClass = change.property.startsWith('--') ? null : extractPrimaryClass(selector);
+    const variable = change.property.startsWith('--');
+    const baseClass = variable ? null : extractPrimaryClass(selector);
+    const scoped = variable ? Boolean(scope) : /^html[.[]/.test(selector);
     const declares = new RegExp(`[;{\\s]${escapeRegex(change.property)}\\s*:`);
     const cssRelPath =
       (await findStylesheet(projectRoot, sourceFile, (css) =>
@@ -181,7 +189,10 @@ export async function patchCssRulesBySelector(
 
     const cssAbsPath = assertWithinProject(projectRoot, cssRelPath);
     const css = await readFile(cssAbsPath, 'utf-8');
-    const rules = findCssRulesBySelector(css, selector);
+    const named = findCssRulesBySelector(css, selector);
+    const rules = scoped
+      ? named.filter((r) => conditionAt(css, r.start) === scope?.replace(/\s+/g, ''))
+      : named;
     const rule = rules.find((r) => declares.test(r.body)) ?? rules[0];
 
     let next = css;
@@ -193,8 +204,13 @@ export async function patchCssRulesBySelector(
       }
       next = css.slice(0, rule.start) + updated.body + css.slice(rule.end);
     } else {
-      const end = findCssRule(css, baseClass ?? '')?.end ?? css.length;
-      next = `${css.slice(0, end)}\n\n${selector} {\n  ${change.property}: ${change.newValue};\n}${css.slice(end)}`;
+      const everyWidth = named.filter((r) => !conditionAt(css, r.start)).at(-1);
+      const end = (everyWidth ?? findCssRule(css, baseClass ?? ''))?.end ?? css.length;
+      const block =
+        scoped && scope
+          ? `${scope} {\n  ${selector} {\n    ${change.property}: ${change.newValue};\n  }\n}`
+          : `${selector} {\n  ${change.property}: ${change.newValue};\n}`;
+      next = `${css.slice(0, end)}\n\n${block}${css.slice(end)}`;
     }
     if (next === css) continue;
 

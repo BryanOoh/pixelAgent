@@ -291,7 +291,7 @@ it('swaps two adjacent sections, the comment above one travelling with it', asyn
   ]);
   expect(await readFile(landingPath(), 'utf-8')).toBe(
     LANDING.replace(
-      /      <section className="hero">[^]*?Features<\/p>\n      <\/section>\n/,
+      / {6}<section className="hero">[^]*?Features<\/p>\n {6}<\/section>\n/,
       `      {/* Features */}
       <section className="features">
         <p>Features</p>

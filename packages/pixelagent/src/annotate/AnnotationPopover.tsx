@@ -6,7 +6,6 @@ import {
 } from '@pixelagent/shared';
 import { GlassButton, GlassPanel } from '../glass';
 import { useElementRect } from '../hooks/useElementRect';
-import { INTERACT_KEY_LABEL } from '../hooks/useInteractKey';
 import { computeAnnotationPopoverPosition } from './popoverPosition';
 import { ElementLabel } from '../ui/ElementLabel';
 import { boxRect, objectBox, type SceneObject } from '../edit/threeObject';
@@ -16,7 +15,7 @@ interface AnnotationPopoverProps {
   areaBbox?: { x: number; y: number; width: number; height: number };
   /** A three.js object on the canvas in `elements`; the popover sits by it and names it. */
   object?: SceneObject;
-  onSubmit: (note: string, continuous: boolean) => void;
+  onSubmit: (note: string) => void;
   onCancel: () => void;
 }
 
@@ -45,9 +44,10 @@ export function AnnotationPopover({
   const textInfo = primary ? getEditableTextInfo(primary) : { kind: 'none' as const, value: '' };
   const elementText = textInfo.kind !== 'none' ? textInfo.value : undefined;
 
+  const placed = rect !== null;
   useEffect(() => {
     inputRef.current?.focus();
-  }, [elements]);
+  }, [elements, placed]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -62,91 +62,82 @@ export function AnnotationPopover({
   const pos = computeAnnotationPopoverPosition(rect);
   const selectorLabel =
     elements.length > 1
-      ? `${elements.length} selected`
+      ? `${elements.length} elements`
       : primary
         ? getElementDisplayLabel(primary)
         : 'Area selection';
 
-  const handleSubmit = (continuous: boolean) => {
-    if (note.trim()) onSubmit(note, continuous);
+  const handleSubmit = () => {
+    if (note.trim()) onSubmit(note);
   };
 
   return (
-    <GlassPanel
-      variant="popover"
-      style={{ top: pos.top, left: pos.left }}
-    >
+    <GlassPanel variant="popover" className="pa-note-popover" style={{ top: pos.top, left: pos.left }}>
       <div
         ref={panelRef}
         role="dialog"
-        aria-modal="true"
         aria-label="Add annotation"
         className="pa-popover-body"
       >
-        <div className="pa-popover-header">
-          <span className="pa-popover-selector">
-            {object ? (
-              <ElementLabel tag={object.object.type} label={object.object.name || object.object.type} />
-            ) : (
-              <ElementLabel label={selectorLabel} />
-            )}
-          </span>
+        <div className="pa-edit-meta-row">
+          {object ? (
+            <ElementLabel tag={object.object.type} label={object.object.name || object.object.type} />
+          ) : (
+            <ElementLabel label={selectorLabel} />
+          )}
         </div>
 
-        {(selectedText || elementText) && (
-          <div className="pa-popover-context">
+        {(selectedText || (elements.length === 1 && elementText)) && (
+          <ul className="pa-changes-list">
             {selectedText && (
-              <p className="pa-popover-context-line">
-                <span className="pa-popover-context-label">Selected</span>
-                {selectedText}
-              </p>
+              <li className="pa-changes-row pa-popover-context-row">
+                <span className="pa-changes-prop">Selected</span>
+                <span className="pa-popover-context-text" title={selectedText}>
+                  {selectedText}
+                </span>
+              </li>
             )}
-            {elementText && elementText !== selectedText && (
-              <p className="pa-popover-context-line">
-                <span className="pa-popover-context-label">Element</span>
-                {elementText}
-              </p>
+            {elements.length === 1 && elementText && elementText !== selectedText && (
+              <li className="pa-changes-row pa-popover-context-row">
+                <span className="pa-changes-prop">Element</span>
+                <span className="pa-popover-context-text" title={elementText}>
+                  {elementText}
+                </span>
+              </li>
             )}
-          </div>
+          </ul>
         )}
 
-        <label className="pa-label">
-          Note
+        <label className="pa-field-stack">
+          <span className="pa-edit-field-label">Note</span>
           <textarea
             ref={inputRef}
             className="pa-textarea"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Describe the change..."
+            placeholder="Describe the change…"
             rows={3}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
-                handleSubmit(e.shiftKey);
+                handleSubmit();
               }
-              if (e.key === 'Escape') onCancel();
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onCancel();
+              }
             }}
           />
         </label>
 
-        <p className="pa-popover-hint">
-          ⌘↵ Add · ⇧⌘↵ Add &amp; next · Esc Cancel · Hold {INTERACT_KEY_LABEL} to click the page
-        </p>
-
         <div className="pa-popover-actions">
-          <GlassButton variant="ghost" onClick={onCancel}>
+          <GlassButton variant="ghost" title="Esc" onClick={onCancel}>
             Cancel
           </GlassButton>
           <GlassButton
-            variant="ghost"
-            onClick={() => handleSubmit(true)}
-            disabled={!note.trim()}
-          >
-            Add &amp; next
-          </GlassButton>
-          <GlassButton
             variant="glass-primary"
-            onClick={() => handleSubmit(false)}
+            title="⌘↵"
+            onClick={handleSubmit}
             disabled={!note.trim()}
           >
             Add

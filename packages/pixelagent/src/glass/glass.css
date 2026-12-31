@@ -785,16 +785,14 @@
   border-radius: 999px;
 }
 
-.pa-toolbar-inner .pa-toolbar-capture-select {
-  width: auto;
-  min-width: 76px;
-  padding: 6px 28px 6px 10px;
+.pa-toolbar-segment--capture .pa-toolbar-tab {
+  height: 34px;
+  padding: 0 12px;
   font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  border-radius: 999px;
-  cursor: pointer;
+}
+
+.pa-toolbar-segment--capture .pa-toolbar-tab[aria-pressed='true'] {
+  cursor: default;
 }
 
 .pa-toolbar-status {
@@ -817,8 +815,16 @@
     padding: 0 10px;
   }
 
-  .pa-toolbar-inner .pa-toolbar-capture-select {
-    min-width: 62px;
+  .pa-toolbar-float--active .pa-toolbar-segment--capture .pa-toolbar-tab:not([aria-pressed='true']) {
+    display: inline-flex;
+  }
+
+  .pa-toolbar-float--active .pa-toolbar-segment--capture .pa-toolbar-thumb {
+    display: block;
+  }
+
+  .pa-toolbar-segment--capture .pa-toolbar-tab {
+    padding: 0 8px;
   }
 
   .pa-toolbar-inner .pa-glass-btn--glass-primary {
@@ -1159,18 +1165,6 @@ p.pa-settings-section {
 .pa-copy-feedback-slot--toolbar {
   padding: 8px 16px;
   min-height: 34px;
-}
-
-.pa-copy-feedback-slot--session {
-  padding: 8px 14px;
-  min-height: 34px;
-}
-
-.pa-copy-feedback-slot--item {
-  padding: 6px 10px;
-  min-width: 44px;
-  min-height: 28px;
-  font-size: 11px;
 }
 
 @keyframes pa-status-in {

@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { IconApply, IconNote } from '../edit/EditActionIcons';
-import { GlassButton } from '../glass';
 
 export interface FindingRow {
   /** Rendered as a heading above the first row that carries a new value. */
   section?: string;
-  /** A small picture of the difference, shown before the text. */
+  /** A small picture of the finding, shown before the text. */
   lead?: ReactNode;
   /** The finding is already fixed on the page. */
   done?: boolean;
@@ -26,11 +25,13 @@ export const NO_ELEMENTS: Element[] = [];
 interface FindingListProps {
   rows: FindingRow[];
   ariaLabel: string;
-  empty: string;
+  empty: ReactNode;
   /** The empty list means the check ran and found nothing. */
   allClear?: boolean;
   /** Receives the elements and caption of the hovered row, else of the last clicked one. */
   onHighlight: (elements: Element[], caption?: ReactNode) => void;
+  /** Receives how many rows the list has. */
+  onCount: (count: number) => void;
   onAdd: (row: FindingRow) => void;
 }
 
@@ -41,6 +42,7 @@ export function FindingList({
   empty,
   allClear,
   onHighlight,
+  onCount,
   onAdd,
 }: FindingListProps) {
   const [added, setAdded] = useState<ReadonlySet<number>>(new Set());
@@ -56,79 +58,88 @@ export function FindingList({
     return () => onHighlight(NO_ELEMENTS);
   }, [activeElements, activeCaption, onHighlight]);
 
+  useEffect(() => onCount(rows.length), [rows.length, onCount]);
+
   return (
-    <ul className="pa-session-list pa-check-list" aria-label={ariaLabel}>
-      {rows.length === 0 && (
-        <li className="pa-session-empty pa-check-empty">
-          {allClear && (
-            <span className="pa-check-lead pa-check-lead--clear" aria-hidden="true">
-              <IconApply />
-            </span>
-          )}
-          {empty}
-        </li>
-      )}
-      {rows.flatMap((row, index) => {
-        const noted = row.added || added.has(index);
-        return [
-        row.section && row.section !== rows[index - 1]?.section && (
-          <li key={row.section} className="pa-check-section">
-            {row.section}
-            <span>{rows.filter((other) => other.section === row.section).length}</span>
-          </li>
-        ),
-        (
-          <li
-            key={index}
-            className={[
-              'pa-check-row',
-              active === index && 'pa-check-row--active',
-              row.done && 'pa-check-row--done',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            onMouseEnter={() => setHovered(index)}
-            onMouseLeave={() => setHovered(null)}
-            onFocus={() => setHovered(index)}
-            onBlur={() => setHovered(null)}
-            onClick={() => {
-              setPinned(index);
-              row.elements[0].scrollIntoView({ block: 'nearest' });
-            }}
-          >
-            {row.lead && (
-              <span className="pa-check-lead" aria-hidden="true">
-                {row.done ? <IconApply /> : row.lead}
+    <div className="pa-edit-panel-scroll">
+      <ul className="pa-changes-list pa-notes" aria-label={ariaLabel}>
+        {rows.length === 0 && (
+          <li className="pa-session-empty pa-check-empty">
+            {allClear && (
+              <span className="pa-check-lead pa-check-lead--clear" aria-hidden="true">
+                <IconApply />
               </span>
             )}
-            <div className="pa-check-main">
-              <span className="pa-check-target">
-                {row.target}
-                {row.elements.length > 1 && (
-                  <span className="pa-check-count" title={`${row.elements.length} elements`}>
-                    ×{row.elements.length}
-                  </span>
-                )}
+            {empty}
+          </li>
+        )}
+        {rows.flatMap((row, index) => {
+          const noted = row.added || added.has(index);
+          return [
+          row.section && row.section !== rows[index - 1]?.section && (
+            <li key={row.section} className="pa-check-section">
+              <span className="pa-edit-field-label">{row.section}</span>
+              <span className="pa-edit-meta-badge">
+                {rows.filter((other) => other.section === row.section).length}
               </span>
-              <span className="pa-check-detail">{row.detail}</span>
-            </div>
-            {row.action}
-            <GlassButton
-              className="pa-check-icon-btn"
-              title={noted ? 'Note added' : 'Add note'}
-              aria-label={noted ? 'Note added' : 'Add note'}
-              disabled={noted}
+            </li>
+          ),
+          (
+            <li
+              key={index}
+              className={`pa-notes-item pa-check-row ${row.done ? 'pa-check-row--done' : ''}`}
+              data-active={active === index || undefined}
+              onMouseEnter={() => setHovered(index)}
+              onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered(index)}
+              onBlur={() => setHovered(null)}
               onClick={() => {
-                onAdd(row);
-                setAdded((prev) => new Set(prev).add(index));
+                setPinned(index);
+                row.elements[0].scrollIntoView({ block: 'nearest' });
               }}
             >
-              {noted ? <IconApply /> : <IconNote />}
-            </GlassButton>
-          </li>
-        ),
-        ];
-      })}
-    </ul>
+              {row.lead && (
+                <span className="pa-check-lead" aria-hidden="true">
+                  {row.done ? <IconApply /> : row.lead}
+                </span>
+              )}
+              <div className="pa-check-main">
+                <span className="pa-check-target">
+                  {row.target}
+                  {row.elements.length > 1 && (
+                    <span className="pa-edit-meta-badge" title={`${row.elements.length} elements`}>
+                      ×{row.elements.length}
+                    </span>
+                  )}
+                </span>
+                <span className="pa-notes-actions">
+                  {row.action}
+                  <button
+                    type="button"
+                    className="pa-edit-section-action"
+                    title={noted ? 'Note added' : 'Add note'}
+                    aria-label={noted ? 'Note added' : 'Add note'}
+                    aria-disabled={noted}
+                    onClick={() => {
+                      if (noted) return;
+                      onAdd(row);
+                      setAdded((prev) => new Set(prev).add(index));
+                    }}
+                  >
+                    {noted ? (
+                      <IconApply className="pa-edit-section-action-icon" />
+                    ) : (
+                      <IconNote className="pa-edit-section-action-icon" />
+                    )}
+                  </button>
+                </span>
+                <span className="pa-check-detail">{row.detail}</span>
+              </div>
+            </li>
+          ),
+          ];
+        })}
+      </ul>
+    </div>
   );
 }

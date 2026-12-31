@@ -1,6 +1,6 @@
 {
   "name": "@pixelagent/mcp",
-  "version": "0.1.42",
+  "version": "0.1.43",
   "description": "Local MCP server for PixelAgent — apply diffs, resolve elements, read design tokens",
   "license": "MIT",
   "publishConfig": {
@@ -39,6 +39,11 @@
     "./source-plugin": {
       "types": "./dist/source-plugin.d.ts",
       "import": "./dist/source-plugin.js"
+    },
+    "./next-loader": "./next-loader.cjs",
+    "./next-route": {
+      "types": "./dist/next-route.d.ts",
+      "import": "./dist/next-route.js"
     }
   },
   "peerDependencies": {
@@ -50,7 +55,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "next-loader.cjs"
   ],
   "scripts": {
     "prepublishOnly": "npm run build",
@@ -66,7 +72,7 @@
     "@babel/traverse": "^7.29.7",
     "@babel/types": "^7.29.7",
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "@pixelagent/shared": "0.1.42",
+    "@pixelagent/shared": "0.1.43",
     "zod": "^3.25.56"
   },
   "devDependencies": {

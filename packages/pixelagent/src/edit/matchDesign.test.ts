@@ -158,9 +158,10 @@ describe('diffDeclarations', () => {
 
   it('normalises font-weight names and line-height units', () => {
     const current = { 'font-weight': '700', 'line-height': '21px', 'font-size': '14px' };
-    const status = (css: string) =>
-      byProperty(diffDeclarations(parseDeclarations(css), context({ current, fontSizePx: 14 })))
-        [css.split(':')[0]].status;
+    const status = (css: string) => {
+      const rows = byProperty(diffDeclarations(parseDeclarations(css), context({ current, fontSizePx: 14 })));
+      return rows[css.split(':')[0]].status;
+    };
 
     expect(status('font-weight: bold')).toBe('matches');
     expect(status('font-weight: normal')).toBe('differs');

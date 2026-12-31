@@ -3,23 +3,24 @@ import type { ApplyPayload } from '@pixelagent/shared';
 import { isPixelAgentElement, pickObjectAt } from '../annotate/pickElement';
 import {
   alongAxis,
-  dragAxes,
+  dragPath,
   lookPayload,
   lookTargets,
   objectPayload,
   pickOnPath,
   objectBox,
-  pagePlaces,
+  pagePlacedCount,
   pickedFromHit,
   pickThreeObject,
   readLook,
   readTransform,
   rememberLook,
+  previewLook,
+  releaseLook,
   releaseTransform,
   rememberTransform,
   sameTransform,
   sceneObjectsAt,
-  writeLook,
   writeTransform,
   type Look,
   type LookTarget,
@@ -63,7 +64,7 @@ const lookIn = (edits: Edits, target: LookTarget) =>
 
 const write = (edit: AnyEdit) => {
   if (!('target' in edit)) return writeTransform(edit.picked, edit.current);
-  writeLook(edit.target.object, edit.current);
+  previewLook(edit.target.object, edit.base, edit.current);
   edit.picked.redraw();
 };
 
@@ -150,7 +151,7 @@ export function useThreeObject(
   const editsRef = useRef(edits);
   editsRef.current = edits;
   /** Counts the objects the page was seen to place in code, so their payloads are built again. */
-  const [, setPlacedSeen] = useState(false);
+  const [, setPlacedSeen] = useState(0);
   const lastChange = useRef(0);
   const lastLook = useRef({ at: 0, field: '' });
 
@@ -160,13 +161,14 @@ export function useThreeObject(
   const current = picked
     ? (transformIn(edits, picked.object)?.current ?? readTransform(picked.object))
     : null;
-  const targets = useMemo(() => (picked ? lookTargets(picked.object) : null), [picked]);
+  const targets = useMemo(() => (picked ? lookTargets(picked.object, picked.mesh) : null), [picked]);
   const [lightId, setLightId] = useState('');
   const [isolated, setIsolated] = useState(false);
   const [view, setView] = useState<ThreeView>('object');
   const lights = targets?.lights ?? [];
   const light =
     lights.find((t) => t.object.uuid === lightId) ??
+    lights.find((t) => !t.object.isAmbientLight && t.object.type !== 'HemisphereLight') ??
     lights.find((t) => !t.object.isAmbientLight) ??
     lights[0] ??
     null;
@@ -396,7 +398,7 @@ export function useThreeObject(
     let frame = requestAnimationFrame(function track() {
       const next = objectBox(picked);
       setBox((prev) => (sameBox(prev, next) ? prev : next));
-      setPlacedSeen(pagePlaces(picked.object));
+      setPlacedSeen(pagePlacedCount());
       frame = requestAnimationFrame(track);
     });
     return () => cancelAnimationFrame(frame);
@@ -416,7 +418,7 @@ export function useThreeObject(
       e.preventDefault();
       e.stopPropagation();
       const start = { x: e.clientX, y: e.clientY, ...currentOf(picked) };
-      const axes = dragAxes(picked);
+      const path = dragPath(picked);
       const turning = !(e.metaKey || e.ctrlKey);
       let moved = false;
       const onMove = (m: PointerEvent) => {
@@ -428,7 +430,7 @@ export function useThreeObject(
           document.documentElement.style.cursor = 'grabbing';
         }
         moved = true;
-        if (turning || !axes) {
+        if (turning || !path) {
           show(picked, {
             ...currentOf(picked),
             rotation: [
@@ -441,10 +443,11 @@ export function useThreeObject(
         }
         const across = m.shiftKey && Math.abs(dx) < Math.abs(dy) ? 0 : dx;
         const down = m.shiftKey && across !== 0 ? 0 : dy;
+        const way = path(across, down);
         show(picked, {
           ...currentOf(picked),
           position: start.position.map((v, i) =>
-            Number((v + across * axes.right[i] + down * axes.down[i]).toFixed(PLACES.position))
+            Number((v + way[i]).toFixed(PLACES.position))
           ) as Triple,
         });
       };
@@ -562,7 +565,8 @@ export function useThreeObject(
         }
       }
       if (left) kept.set(key, { ...edit, base } as AnyEdit);
-      else if (!('target' in edit)) releaseTransform(edit.picked.object);
+      else if ('target' in edit) releaseLook(edit.target.object);
+      else releaseTransform(edit.picked.object);
     }
     editsRef.current = kept;
     setEdits(kept);

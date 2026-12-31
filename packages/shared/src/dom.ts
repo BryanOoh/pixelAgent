@@ -289,9 +289,11 @@ function getDirectTextPreview(element: Element): string | null {
  * Full selectors remain in copy payloads via getCssSelector.
  */
 export function getElementDisplayLabel(element: Element): string {
-  const component = getNearestReactComponentName(element);
-  if (component) return component;
+  return getNearestReactComponentName(element) ?? describeElement(element);
+}
 
+/** The element's own name: its id, its tag and class, its label or its text. */
+export function describeElement(element: Element): string {
   const tag = element.tagName.toLowerCase();
   const id = element.id?.trim();
   if (id && id.length <= 48 && !/\s/.test(id)) {
@@ -926,7 +928,8 @@ export interface RuleCondition {
 export function activeCondition(
   element: Element,
   property: string,
-  state: ElementState
+  state: ElementState,
+  ruleSelector?: string
 ): RuleCondition | undefined {
   let found: RuleCondition | undefined;
   const shorthand = property
@@ -957,7 +960,9 @@ export function activeCondition(
       if (selectorText) {
         // A nested rule's selector is relative to its parent rule (`& .tile`).
         selector = parentSelector ? selectorText.replace(/&/g, `:is(${parentSelector})`) : selectorText;
-        hit = selectorTargets(element, selector, state);
+        hit = ruleSelector
+          ? selectorText === ruleSelector
+          : selectorTargets(element, selector, state);
       }
       if (hit && inside && (style?.getPropertyValue(property) || style?.getPropertyValue(shorthand))) {
         found = inside;
@@ -1029,6 +1034,9 @@ export function widthMedia(doc: Document = document): string {
  * A grid item's span belongs to the rule that gives its grid the current
  * columns, before the rule that set the old span: the span was chosen for that
  * many columns and breaks a layout with fewer.
+ *
+ * A variable belongs to the rule its `ruleSelector` names, and a new one is
+ * defined at every width: it would have no value at the others.
  */
 // Note: read when the payload is built, so resizing across a breakpoint between the edit and Apply moves the edit; record it on the change if that bites.
 export function splitByMedia(
@@ -1041,10 +1049,12 @@ export function splitByMedia(
   for (const change of changes) {
     const grid =
       (change.property === 'grid-column' || change.property === 'grid-row') && element.parentElement;
+    const variable = change.property.startsWith('--');
+    const fallback = variable && !change.oldValue ? undefined : fallbackMedia;
     const condition =
       (grid ? activeCondition(grid, 'grid-template-columns', 'normal') : undefined) ??
-      activeCondition(element, change.property, state) ??
-      (fallbackMedia ? { media: fallbackMedia } : {});
+      activeCondition(element, change.property, state, variable ? change.ruleSelector : undefined) ??
+      (fallback ? { media: fallback } : {});
     const key = condition.container ? `container ${condition.container}` : (condition.media ?? '');
     const group = groups.get(key) ?? { ...condition, changes: [] };
     group.changes.push(change);

@@ -36,6 +36,8 @@ export interface ThreeObject {
   material?: ThreeMaterial | ThreeMaterial[];
   /** `tag@file:line` of the JSX tag, stamped by the source plugin. */
   paSrc?: string;
+  /** `variable@file:line` of the `new` that made it, stamped by the source plugin in plain three.js code. */
+  paMade?: string;
 }
 
 type ThreeMaterial = LookObject & { colorWrite?: boolean; depthWrite?: boolean };
@@ -96,6 +98,10 @@ export interface PickedObject extends SceneObject {
   lineNumber: number | null;
   /** The mesh of the object that was pointed at, when the pick was by box. */
   part?: string;
+  /** The mesh that was pointed at, whose material is listed first. */
+  mesh?: ThreeObject;
+  /** Where plain three.js code made it, or, when `around` is set, the closest object around it. */
+  made?: Made & { around: boolean };
   /** Asks a scene that only draws on demand to draw again. */
   redraw: () => void;
 }
@@ -141,7 +147,7 @@ function drawAgain(canvas: HTMLCanvasElement): void {
  * `__THREE_DEVTOOLS__`, so this has to run before the app creates its renderer
  * and needs nothing declared in the app. A frame is the passes drawn before
  * the running task ends; a scene drawn twice in it keeps its last camera.
- * Every draw first puts the transforms being previewed back on their objects.
+ * Every draw first puts what is being previewed back on its objects.
  * Note: a pass drawn into a render target counts like one drawn to the
  * canvas; skip those by `renderer.getRenderTarget()` if a mirror or portal
  * scene ever gets picked.
@@ -167,7 +173,7 @@ export function watchThreeScenes(host: { __THREE_DEVTOOLS__?: EventTarget }): vo
         }
         views.get(renderer.domElement)!.set(scene, camera);
       }
-      holdTransforms();
+      holdPreviews();
       return render.call(this, scene, camera);
     };
   });
@@ -230,10 +236,15 @@ export function pickedFromHit({ at: _at, mesh, ...target }: ObjectHit): PickedOb
     root = node;
   }
   const { object } = target;
+  const own = readMade(object);
+  let maker = own;
+  for (let node = object.parent; node && !maker; node = node.parent) maker = readMade(node);
   return {
     ...target,
+    mesh,
     path: [object],
-    label: object.name || object.type,
+    label: object.name || own?.name || object.type,
+    made: maker ? { ...maker, around: !own } : undefined,
     tagName: object.type,
     sourceFile: null,
     lineNumber: null,
@@ -243,6 +254,18 @@ export function pickedFromHit({ at: _at, mesh, ...target }: ObjectHit): PickedOb
       drawAgain(target.canvas);
     },
   };
+}
+
+interface Made {
+  /** The variable it was assigned to, or its class. */
+  name: string;
+  /** `file:line` */
+  at: string;
+}
+
+function readMade(object: Pick<ThreeObject, 'paMade'>): Made | null {
+  const [name, at] = object.paMade?.split('@') ?? [];
+  return at ? { name, at } : null;
 }
 
 export function readSource(
@@ -298,7 +321,7 @@ export function objectBox(target: SceneObject): Point[] | null {
 function projectBox({ canvas, camera, object }: SceneObject): { corners: Point[]; depths: number[] } | null {
   const { matrixWorldInverse, projectionMatrix } = camera;
   if (!matrixWorldInverse || !projectionMatrix) return null;
-  holdTransforms();
+  holdPreviews();
   object.updateWorldMatrix?.(true, true);
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
@@ -530,7 +553,19 @@ function composeMatrix({ position, rotation, scale }: ObjectTransform): number[]
 
 /** The transforms being previewed: written again before every draw, since a page may place its objects in code each frame. */
 const held = new Map<ThreeObject, ObjectTransform>();
-const pagePlaced = new WeakSet<ThreeObject>();
+/** The same for materials and lights: only the values that were changed, so the page keeps the others. */
+const heldLooks = new Map<LookObject, Look>();
+const pagePlaced = new WeakSet<object>();
+let placedCount = 0;
+
+function notePlaced(object: object): void {
+  if (pagePlaced.has(object)) return;
+  pagePlaced.add(object);
+  placedCount++;
+}
+
+/** How many objects, materials and lights the page was seen to set in code: a payload names it, so it is built again when this grows. */
+export const pagePlacedCount = () => placedCount;
 
 /** Whether the object no longer has the transform that was written to it. */
 function pageWrote(object: ThreeObject, { position, rotation, scale }: ObjectTransform): boolean {
@@ -560,12 +595,19 @@ function place(object: ThreeObject, transform: ObjectTransform): void {
   object.scale.set(scale[0], scale[1], scale[2]);
 }
 
-/** Puts every previewed transform back on its object, and notes the objects the page had moved since. */
-function holdTransforms(): void {
+/** Puts every previewed value back on its object, and notes the objects the page had written to since. */
+function holdPreviews(): void {
   for (const [object, shown] of held) {
     if (!pageWrote(object, shown)) continue;
-    pagePlaced.add(object);
+    notePlaced(object);
     place(object, shown);
+  }
+  for (const [object, shown] of heldLooks) {
+    const now = readLook(object);
+    const keys = Object.keys(shown) as Array<keyof Look>;
+    if (keys.every((key) => String(now[key]) === String(shown[key]))) continue;
+    notePlaced(object);
+    writeLook(object, shown);
   }
 }
 
@@ -582,7 +624,7 @@ export function releaseTransform(object: ThreeObject): void {
 }
 
 /** Whether the page was seen to place the object in code while a change to it was previewed. */
-export function pagePlaces(object: ThreeObject): boolean {
+export function pagePlaces(object: ThreeObject | LookObject): boolean {
   return pagePlaced.has(object);
 }
 
@@ -622,8 +664,7 @@ function inParent(m: ArrayLike<number>, [x, y, z]: number[]): Triple {
 
 /**
  * How far the object's position goes for one pixel to the right and for one
- * pixel down on screen, staying at its distance from the camera: a drag moves
- * it in the plane that faces the camera.
+ * pixel down on screen, staying at its distance from the camera.
  */
 export function dragAxes({ canvas, camera, object }: SceneObject): { right: Triple; down: Triple } | null {
   const v = camera.matrixWorldInverse?.elements;
@@ -639,6 +680,136 @@ export function dragAxes({ canvas, camera, object }: SceneObject): { right: Trip
     right: inParent(parent, [v[0] * perX, v[4] * perX, v[8] * perX]),
     down: inParent(parent, [-v[1] * perY, -v[5] * perY, -v[9] * perY]),
   };
+}
+
+interface Box {
+  low: number[];
+  high: number[];
+}
+
+/** The box around what an object and its children draw, along the scene's axes. */
+function sceneBox(object: ThreeObject, own = false): Box | null {
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  const visit = (node: ThreeObject) => {
+    if (node.geometry) {
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+      const { min, max } = node.geometry.boundingBox!;
+      for (let i = 0; i < 8; i++) {
+        const corner = [i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z];
+        transformPoint(node.matrixWorld.elements, corner).forEach((v, axis) => {
+          low[axis] = Math.min(low[axis], v);
+          high[axis] = Math.max(high[axis], v);
+        });
+      }
+    }
+    if (!own) node.children.forEach(visit);
+  };
+  visit(object);
+  return Number.isFinite(low[0]) ? { low, high } : null;
+}
+
+/** How deep into an object, as a part of its size, the surface it rests on may be. */
+const REST_DEPTH = 0.25;
+/** How far from the object, as a part of its largest side, a surface still counts as touched. */
+const REST_GAP = 0.03;
+
+/** The axis of the surface each object was first dragged along: a shelf let down to the desk still hangs on its wall. */
+const restAxes = new WeakMap<ThreeObject, number>();
+
+/**
+ * The surface an object stands on, or else hangs on: the largest mesh whose
+ * face touches the object's and is at least as wide as it both ways.
+ * Note: boxes along the scene's axes, so a sloped floor or a turned wall
+ * is not found and the object is dragged facing the camera.
+ */
+function restsOn(object: ThreeObject, box: Box): { axis: number; surface: Box } | null {
+  let root = object;
+  while (root.parent) root = root.parent;
+  const surfaces: Box[] = [];
+  const visit = (node: ThreeObject) => {
+    if (node === object || node.visible === false) return;
+    const drawn = node.geometry && !(node.material && [node.material].flat().every(unseen));
+    const around = drawn && sceneBox(node, true);
+    if (around) surfaces.push(around);
+    node.children.forEach(visit);
+  };
+  visit(root);
+  const size = (of: Box, axis: number) => of.high[axis] - of.low[axis];
+  const gap = REST_GAP * Math.max(size(box, 0), size(box, 1), size(box, 2));
+  for (const axis of [restAxes.get(object) ?? 1, 1, 2, 0]) {
+    const [a, b] = [0, 1, 2].filter((other) => other !== axis);
+    const depth = REST_DEPTH * size(box, axis);
+    const touches = (s: Box) => {
+      const under = box.low[axis] - s.high[axis];
+      const over = s.low[axis] - box.high[axis];
+      return (under <= gap && under >= -depth) || (over <= gap && over >= -depth);
+    };
+    const wide = (s: Box, along: number) => {
+      const middle = (box.low[along] + box.high[along]) / 2;
+      return size(s, along) >= size(box, along) && s.low[along] <= middle && s.high[along] >= middle;
+    };
+    const area = (s: Box) => size(s, a) * size(s, b);
+    const [surface] = surfaces
+      .filter((s) => touches(s) && wide(s, a) && wide(s, b))
+      .sort((s, t) => area(t) - area(s));
+    if (surface) {
+      if (!restAxes.has(object)) restAxes.set(object, axis);
+      return { axis, surface };
+    }
+  }
+  return null;
+}
+
+/** The least slope a surface is dragged along as: seen edge-on, one pixel would be a very long way. */
+const MIN_SLOPE = 0.15;
+
+/**
+ * How far the object's position goes for a drag of so many pixels to the right
+ * and down. An object that rests on a surface slides along it and stays within
+ * its edges; any other moves in the plane that faces the camera.
+ * Note: into the distance the way per pixel stays the one at the start of
+ * the drag, so the object runs a little off the pointer instead of racing off
+ * at the horizon; toward the camera it is exact.
+ */
+export function dragPath({
+  canvas,
+  camera,
+  object,
+}: SceneObject): ((right: number, down: number) => Triple) | null {
+  const v = camera.matrixWorldInverse?.elements;
+  const p = camera.projectionMatrix?.elements;
+  if (!v || !p || !object.parent) return null;
+  holdPreviews();
+  object.updateWorldMatrix?.(true, true);
+  const { width, height } = canvas.getBoundingClientRect();
+  const at = transformPoint(v, Array.from(object.matrixWorld.elements).slice(12, 15));
+  const flat = p[15] === 1;
+  const depth = flat ? 1 : -at[2];
+  const ray = flat ? [0, 0, -1] : [at[0] / depth, at[1] / depth, -1];
+  const box = sceneBox(object);
+  const rest = box && restsOn(object, box);
+  const normal = rest ? [v[rest.axis * 4], v[rest.axis * 4 + 1], v[rest.axis * 4 + 2]] : [0, 0, 1];
+  const facing = normal[0] * ray[0] + normal[1] * ray[1] + normal[2] * ray[2];
+  const slope = Math.sign(facing || 1) * Math.max(Math.abs(facing), MIN_SLOPE);
+  const wayFor = (x: number, y: number) => {
+    const turn = normal[0] * x + normal[1] * y;
+    const nearer = flat ? 1 : facing / (facing + turn);
+    const scale = depth * (nearer > 0 && nearer < 1 ? nearer : 1);
+    const [a, b, c] = [x, y, 0].map((n, i) => (n - (ray[i] * turn) / slope) * scale);
+    return [0, 1, 2].map((i) => (i === rest?.axis ? 0 : v[i * 4] * a + v[i * 4 + 1] * b + v[i * 4 + 2] * c));
+  };
+  const parent = object.parent.matrixWorld.elements;
+  return (right, down) =>
+    inParent(
+      parent,
+      wayFor((2 * right) / (width * p[0]), (-2 * down) / (height * p[5])).map((way, i) => {
+        if (!rest || !box || i === rest.axis) return way;
+        const least = Math.min(0, rest.surface.low[i] - box.low[i]);
+        const most = Math.max(0, rest.surface.high[i] - box.high[i]);
+        return Math.min(most, Math.max(least, way));
+      })
+    );
 }
 
 /** A JSX prop value: one number when `uniform` and all three agree, otherwise an array. */
@@ -694,11 +865,14 @@ export function objectPayload(
   const canvas = getCssSelector(picked.canvas);
   const part = picked.part ? ` (mesh "${picked.part}")` : '';
   const placed = pagePlaces(picked.object) ? ', which the page places in code every frame' : '';
+  const { made } = picked;
+  const maker = made ? `, ${made.around ? 'inside' : 'made as'} \`${made.name}\`` : '';
   return {
     schemaVersion: 1,
-    elementSelector: picked.sourceFile ? canvas : `${canvas} object "${picked.label}"${part}${placed}`,
+    elementSelector: picked.sourceFile ? canvas : `${canvas} object "${picked.label}"${part}${maker}${placed}`,
     sourceFile: picked.sourceFile,
     lineNumber: picked.lineNumber,
+    ...(made && !picked.sourceFile ? { madeAt: made.at } : {}),
     targetScope: 'this-instance',
     state: 'normal',
     stylingSystem: 'jsx-props',
@@ -721,8 +895,13 @@ interface ThreeColor {
 const LOOK_COLOURS = ['color', 'emissive'] as const;
 const LOOK_NUMBERS = ['roughness', 'metalness', 'opacity', 'emissiveIntensity', 'intensity'] as const;
 
+interface NamedParent {
+  name: string;
+  parent?: NamedParent | null;
+}
+
 /** The parts of a three.js material or light this file reads. */
-export type LookObject = Pick<ThreeObject, 'uuid' | 'name' | 'type' | 'paSrc'> &
+export type LookObject = Pick<ThreeObject, 'uuid' | 'name' | 'type' | 'paSrc' | 'paMade'> &
   Partial<Record<(typeof LOOK_COLOURS)[number], ThreeColor>> &
   Partial<Record<(typeof LOOK_NUMBERS)[number], number>> & {
     transparent?: boolean;
@@ -731,6 +910,7 @@ export type LookObject = Pick<ThreeObject, 'uuid' | 'name' | 'type' | 'paSrc'> &
     position?: Vec3;
     isLight?: boolean;
     isAmbientLight?: boolean;
+    parent?: NamedParent | null;
     /** A directional light shines from its position toward this. */
     target?: { position: Vec3 };
   };
@@ -765,7 +945,7 @@ function lookTarget(kind: LookTarget['kind'], object: LookObject): LookTarget {
   return {
     kind,
     object,
-    label: object.name || object.type,
+    label: object.name || readMade(object)?.name || object.type,
     tagName: source?.[1] ?? object.type,
     sourceFile: source?.[2] ?? null,
     lineNumber: source ? Number(source[3]) : null,
@@ -775,12 +955,12 @@ function lookTarget(kind: LookTarget['kind'], object: LookObject): LookTarget {
 type SceneNode = ThreeObject & LookObject;
 
 /** The materials the object is drawn with and the lights of the scene it is in. */
-export function lookTargets(object: ThreeObject): { materials: LookTarget[]; lights: LookTarget[] } {
+export function lookTargets(object: ThreeObject, mesh = object): { materials: LookTarget[]; lights: LookTarget[] } {
   const walk = (node: SceneNode, visit: (node: SceneNode) => void) => {
     visit(node);
     node.children.forEach((child) => walk(child, visit));
   };
-  const materials = new Set<LookObject>();
+  const materials = new Set<LookObject>([mesh.material ?? []].flat());
   walk(object, (node) => [node.material ?? []].flat().forEach((m) => materials.add(m)));
   let root = object;
   while (root.parent) root = root.parent;
@@ -841,7 +1021,22 @@ export function writeLook(object: LookObject, look: Look): void {
   if (look.visible !== undefined && look.visible !== shown.visible) object.visible = look.visible;
 }
 
-/** Remembers the exact look and returns a function that puts it back. */
+/** Shows the look and keeps what differs from `base` there, whatever the page writes, until it is released. */
+export function previewLook(object: LookObject, base: Look, next: Look): void {
+  const changed = Object.entries(next).filter(
+    ([key, value]) => String(value) !== String(base[key as keyof Look])
+  );
+  if (changed.length > 0) heldLooks.set(object, Object.fromEntries(changed));
+  else heldLooks.delete(object);
+  writeLook(object, next);
+}
+
+/** Stops keeping a previewed look on the object, leaving the object as it is. */
+export function releaseLook(object: LookObject): void {
+  heldLooks.delete(object);
+}
+
+/** Remembers the exact look and returns a function that puts it back and lets the page have it again. */
 export function rememberLook(object: LookObject, redraw: () => void): () => void {
   const colours = LOOK_COLOURS.flatMap((key) => {
     const colour = object[key];
@@ -851,6 +1046,7 @@ export function rememberLook(object: LookObject, redraw: () => void): () => void
   const { transparent, position, visible } = object;
   const place = position && ([position.x, position.y, position.z] as Triple);
   return () => {
+    heldLooks.delete(object);
     if (place) position.set(...place);
     if (object.isLight) object.visible = visible;
     for (const { colour, r, g, b } of colours) Object.assign(colour, { r, g, b });
@@ -868,7 +1064,10 @@ export function rememberLook(object: LookObject, redraw: () => void): () => void
 /**
  * The Apply payload that writes `next` onto the material's or light's JSX tag;
  * only what differs from `base`. Without a JSX line there is no source to
- * name, so the selector says which material or light it is for the agent.
+ * name, so the selector says which material or light it is for the agent. A
+ * light with no name of its own also gets where the source put it and the
+ * nearest parent that has a name: "PointLight 2" is not in the source, and
+ * one line of a loop can make several lights.
  */
 export function lookPayload(
   picked: PickedObject,
@@ -878,6 +1077,11 @@ export function lookPayload(
 ): ApplyPayload {
   const keys = [...LOOK_COLOURS, ...LOOK_NUMBERS, 'transparent', 'visible'] as const;
   const canvas = getCssSelector(picked.canvas);
+  const made = readMade(target.object);
+  const around = target.kind === 'material' ? picked.made : undefined;
+  const from = made ?? around;
+  const maker = from ? `, ${made ? 'made as' : 'inside'} \`${from.name}\`` : '';
+  const placed = pagePlaces(target.object) ? ', which the page sets in code every frame' : '';
   const changes: StyleChange[] = keys
     .filter((key) => next[key] !== base[key])
     .map((key) => ({ property: key, oldValue: String(base[key]), newValue: String(next[key]) }));
@@ -888,13 +1092,22 @@ export function lookPayload(
       newValue: propLiteral(next.position, false),
     });
   }
+  let parent = target.object.parent;
+  while (parent && !parent.name) parent = parent.parent;
+  const where =
+    target.kind === 'material'
+      ? ` in "${picked.label}"`
+      : target.object.name
+        ? ''
+        : `${base.position ? ` at ${propLiteral(base.position, false)}` : ''}${parent ? ` in "${parent.name}"` : ''}`;
   return {
     schemaVersion: 1,
     elementSelector: target.sourceFile
       ? canvas
-      : `${canvas} ${target.kind} "${target.label}"${target.kind === 'material' ? ` in "${picked.label}"` : ''}`,
+      : `${canvas} ${target.kind} "${target.label}"${where}${maker}${placed}`,
     sourceFile: target.sourceFile,
     lineNumber: target.lineNumber,
+    ...(from && !target.sourceFile ? { madeAt: from.at } : {}),
     targetScope: 'this-instance',
     state: 'normal',
     stylingSystem: 'jsx-props',

@@ -53,6 +53,26 @@ describe('submitApply', () => {
     expect(await submitApply(PAYLOAD)).toEqual({ mode: 'clipboard' });
   });
 
+  it('copies a 3D object that is not written in JSX instead of posting it', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const payload: ApplyPayload = {
+      ...PAYLOAD,
+      sourceFile: null,
+      lineNumber: null,
+      stylingSystem: 'jsx-props',
+    };
+
+    const transport = await submitApply(payload, { applyEndpoint: '/__pixelagent/apply' });
+    const { connected, unwritten } = summarizeApply([{ payload, transport }]);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(connected).toBe(false);
+    expect(unwritten[0].changes[0].reason).toBe(
+      "It isn't written in JSX, so there is no prop to change"
+    );
+  });
+
   it('reports error when endpoint fetch fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('boom')));
     const transport = await submitApply(PAYLOAD, { applyEndpoint: '/__pixelagent/apply' });
@@ -76,7 +96,7 @@ const ok = (extra: Partial<ApplyVisualDiffResult> = {}) => ({
 describe('summarizeApply', () => {
   it('counts every change as written when the patcher skipped none', () => {
     const summary = summarizeApply([{ payload: TWO, transport: ok() }]);
-    expect(summary).toEqual({ written: 2, unwritten: [], notes: [] });
+    expect(summary).toEqual({ connected: true, written: 2, unwritten: [], notes: [] });
     expect(applyStatus(summary.written, 0)).toBe('Change applied');
   });
 
@@ -137,5 +157,17 @@ describe('summarizeApply', () => {
     ]);
     expect(applyStatus(written, 3)).toBe('Apply failed. Copied 3 for your agent');
     expect(applyStatusTone(applyStatus(written, 3))).toBe('error');
+  });
+
+  it('does not call it a failure when there is no endpoint to write through', () => {
+    const { connected, written } = summarizeApply([
+      { payload: PAYLOAD, transport: { mode: 'clipboard' } },
+    ]);
+    const status = (copied: boolean) => applyStatus(written, 1, copied, connected);
+
+    expect(status(true)).toBe('Copied 1 for your agent');
+    expect(applyStatusTone(status(true))).toBe('success');
+    expect(status(false)).toBe('1 ready to copy for your agent');
+    expect(applyStatusTone(status(false))).toBe('warning');
   });
 });

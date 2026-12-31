@@ -22,6 +22,8 @@ export interface ApplyPayload {
   elementSelector: string;
   sourceFile: string | null;
   lineNumber: number | null;
+  /** `file:line` of the code that makes a 3D object no patcher can write, for the agent. */
+  madeAt?: string;
   targetScope: TargetScope;
   state: ElementState;
   /** Condition of the `@media` rule the changes belong to, as the browser prints it: `(min-width: 900px)`. Absent for the rule outside any `@media`. */

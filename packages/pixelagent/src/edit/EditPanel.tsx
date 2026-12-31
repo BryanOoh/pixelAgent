@@ -1367,12 +1367,23 @@ export function EditPanel({
                             <span className="pa-edit-meta-badge">jsx props</span>
                           </>
                         ) : (
-                          <span
-                            className="pa-edit-meta-badge"
-                            title="Not written in JSX: Apply copies these changes for your agent"
-                          >
-                            copy only
-                          </span>
+                          <>
+                            {three.picked.made ? (
+                              <span
+                                className="pa-edit-source"
+                                title={`${three.picked.made.around ? 'Inside' : 'Made as'} ${three.picked.made.name} at ${three.picked.made.at}`}
+                              >
+                                <IconFile className="pa-edit-source-icon" />
+                                <code>{three.picked.made.at.split('/').pop()}</code>
+                              </span>
+                            ) : null}
+                            <span
+                              className="pa-edit-meta-badge"
+                              title="Not written in JSX: Apply copies these changes for your agent"
+                            >
+                              copy only
+                            </span>
+                          </>
                         )}
                       </div>
                     </div>

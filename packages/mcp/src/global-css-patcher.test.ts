@@ -207,6 +207,20 @@ describe('patchCssRulesBySelector', () => {
     );
   });
 
+  it('keeps a variable edit at one width inside that width, after the rule for every width', async () => {
+    const wide = '@media (min-width: 900px)';
+    const gap = (value: string) => ({ ...change('--gap', '8px', value), ruleSelector: ':root' });
+    await writeCss(':root {\n  --gap: 8px;\n}\n');
+
+    await patchCssRulesBySelector(dir, [gap('20px')], null, wide);
+    await patchCssRulesBySelector(dir, [gap('24px')], null, wide);
+    await patchCssRulesBySelector(dir, [gap('10px')]);
+
+    expect(await readCss()).toBe(
+      `:root {\n  --gap: 10px;\n}\n\n${wide} {\n  :root {\n    --gap: 24px;\n  }\n}\n`
+    );
+  });
+
   it('adds a new variable to the rule it names', async () => {
     await writeCss(':root {\n  --ink: #111;\n}\n');
 
@@ -227,6 +241,38 @@ describe('patchCssRulesBySelector', () => {
 
     expect(await readCss()).toBe(
       '.btn {\n  color: black;\n}\n\nhtml[data-theme="dark"] .btn:hover {\n  color: white;\n}\n\n.card {\n  color: black;\n}\n'
+    );
+  });
+
+  it('keeps a theme edit at one width inside that width, and one for every width out of it', async () => {
+    const dark = 'html[data-theme="dark"] .btn';
+    const wide = '@media (min-width: 900px)';
+    const size = (value: string) => ({ ...change('font-size', '16px', value), ruleSelector: dark });
+    await writeCss('.btn {\n  color: black;\n}\n');
+
+    await patchCssRulesBySelector(dir, [size('20px'), { ...size('1px'), property: 'gap' }], null, wide);
+    const atWidth = `${wide} {\n  ${dark} {\n    font-size: 20px;\n    gap: 1px;\n  }\n}`;
+    expect(await readCss()).toBe(`.btn {\n  color: black;\n}\n\n${atWidth}\n`);
+
+    await patchCssRulesBySelector(dir, [size('18px')]);
+    const css = await readCss();
+    expect(css.indexOf(`${dark} {\n  font-size: 18px;`)).toBeLessThan(css.indexOf(wide));
+    expect(css).toContain('font-size: 20px;');
+  });
+
+  it('puts a width of a theme after its rule for every width, which would win otherwise', async () => {
+    const dark = 'html.dark .btn';
+    await writeCss(`.btn {\n  color: black;\n}\n\n${dark} {\n  color: white;\n}\n`);
+
+    await patchCssRulesBySelector(
+      dir,
+      [{ ...change('color', 'white', 'red'), ruleSelector: dark }],
+      null,
+      '@media (min-width: 900px)'
+    );
+
+    expect(await readCss()).toBe(
+      `.btn {\n  color: black;\n}\n\n${dark} {\n  color: white;\n}\n\n@media (min-width: 900px) {\n  ${dark} {\n    color: red;\n  }\n}\n`
     );
   });
 

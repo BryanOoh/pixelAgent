@@ -27,6 +27,7 @@ npm run build              # builds shared → pixelagent → mcp → cli
 npm run dev                # demo app at http://localhost:5173
 npm test                   # vitest across all workspaces
 npm run typecheck          # tsc --noEmit across workspaces
+npm run lint               # ESLint
 npm run test:e2e:annotate  # Playwright annotate golden path
 ```
 

@@ -44,10 +44,45 @@ describe('nearLengthToken', () => {
     expect(nearLengthToken('15px', [SM, MD])).toBeNull();
     expect(nearLengthToken('0px', [{ ...SM, value: '2px' }])).toBeNull();
   });
+
+  it('is silent when the step is more than a fifth of the token, so 6px is not a near miss of 4px', () => {
+    const xs = { ...SM, value: '4px' };
+    expect(nearLengthToken('6px', [xs])).toBeNull();
+    expect(nearLengthToken('4.5px', [xs])).toBe(xs);
+    expect(nearLengthToken('10px', [SM])).toBeNull();
+    expect(nearLengthToken('14px', [MD])).toBe(MD);
+  });
+
+  it('is silent for a length midway between two tokens', () => {
+    expect(nearLengthToken('10px', [SM, MD])).toBeNull();
+    expect(nearLengthToken('10.4px', [SM, MD])).toBe(MD);
+  });
 });
 
 describe('lintTokens', () => {
   const tokens: LintTokens = { color: [INK], text: [], space: [SM, MD], radius: [] };
+
+  it('holds a colour to a token only where the token name fits what the property paints', () => {
+    const border = { name: 'Border', varName: '--border', value: '#212327' };
+    const surface = { name: 'Bg 3', varName: '--bg3', value: '#1a1c20' };
+    const accent = { name: 'Accent', varName: '--ac', value: '#ff7a17' };
+    const findings = lintTokens(
+      [
+        { element: 'panel', label: 'background-color', property: 'background-color', kind: 'color', value: 'rgb(36, 37, 40)' },
+        { element: 'rule', label: 'border-color', property: 'border-top-color', kind: 'color', value: 'rgb(36, 37, 40)' },
+        { element: 'text', label: 'color', property: 'color', kind: 'color', value: 'rgb(28, 29, 31)' },
+        { element: 'card', label: 'background-color', property: 'background-color', kind: 'color', value: 'rgb(28, 29, 31)' },
+        { element: 'cta', label: 'background-color', property: 'background-color', kind: 'color', value: 'rgb(255, 125, 28)' },
+        { element: 'same', label: 'background-color', property: 'background-color', kind: 'color', value: 'rgb(33, 35, 39)' },
+      ],
+      { color: [border, surface, accent], text: [], space: [], radius: [] }
+    );
+    expect(findings.map((f) => [f.label, f.token.varName, f.elements])).toEqual([
+      ['border-color', '--border', ['rule']],
+      ['background-color', '--bg3', ['card']],
+      ['background-color', '--ac', ['cta']],
+    ]);
+  });
 
   it('groups by property, value and token, counts each element once, largest group first', () => {
     const findings = lintTokens(

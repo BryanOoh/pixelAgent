@@ -359,7 +359,12 @@ export function TransformSection({ three }: { three: ThreeObjectApi }) {
       <div className="pa-field-grid">
         {ROWS.map(({ key, name, step, unit }) => (
           <div key={key} className="pa-field-stack pa-field-wide">
-            <span className="pa-edit-field-label">{name}</span>
+            <span
+              className="pa-edit-field-label"
+              title={key === 'position' ? 'Hold ⌘ or Ctrl and drag the object to move it. It slides along the surface it rests on' : undefined}
+            >
+              {name}
+            </span>
             <div className="pa-three-cells">
               {AXES.map((axis, i) => (
                 <NumberCell
@@ -790,7 +795,7 @@ function LightMap({ three }: { three: ThreeObjectApi }) {
 function LightPosition({ three, light }: { three: ThreeObjectApi; light: LookTarget }) {
   const { picked } = three;
   const position = three.lookOf(light).position;
-  if (!picked || !position) return null;
+  if (!picked || !position || light.object.type === 'HemisphereLight') return null;
   const centre = lightCentre(picked, light.object);
   const orbit = readOrbit(centre, position);
   return (
@@ -826,7 +831,15 @@ function LightPosition({ three, light }: { three: ThreeObjectApi; light: LookTar
 export function LookSections({ three }: { three: ThreeObjectApi }) {
   const { light, isolated, view } = three;
   if (view === 'material') {
-    return <LookSection title="Material" caption="Material" list={three.targets?.materials ?? []} three={three} />;
+    return (
+      <LookSection
+        key={three.targets?.materials[0]?.object.uuid}
+        title="Material"
+        caption="Material"
+        list={three.targets?.materials ?? []}
+        three={three}
+      />
+    );
   }
   return (
     <LookSection
@@ -977,7 +990,9 @@ function LightName({ three, light }: { three: ThreeObjectApi; light: LookTarget 
  * panel shows the lights; the others show a name under the pointer, and the
  * ball is drawn while a handle is under the pointer or being dragged.
  * Dragging out past the rim and back in takes it round to the other side. A
- * name that would cover another on the same side is moved down. A light with
+ * name that would cover another on the same side is moved down. The chosen
+ * handle is drawn over the others; where handles sit on one spot, pressing it
+ * again chooses the next one there in place of switching it off. A light with
  * no direction waits in the canvas's corner, to be chosen only.
  */
 function LightTags({ three }: { three: ThreeObjectApi }) {
@@ -1051,7 +1066,7 @@ function LightTags({ three }: { three: ThreeObjectApi }) {
           data-behind={at.behind}
           data-off={isDark(look)}
           data-side={at.x < ball.centre.x ? 'left' : 'right'}
-          title="Drag to move the light around the object. Click it again to switch it off or on"
+          title="Drag to move the light around the object. Click it again to switch it off or on, or to reach a light under it"
           style={{ left: at.x, top: at.y }}
           onPointerEnter={() => setNear(true)}
           onPointerLeave={() => {
@@ -1095,7 +1110,12 @@ function LightTags({ three }: { three: ThreeObjectApi }) {
             d.moved = true;
           }}
           onPointerUp={(e) => {
-            if (drag.current?.onMark && !drag.current.moved) switchLight(light);
+            if (drag.current?.onMark && !drag.current.moved) {
+              const stack = tags.filter((tag) => Math.hypot(tag.at.x - at.x, tag.at.y - at.y) < 14);
+              const next = stack[(stack.findIndex((tag) => tag.light === light) + 1) % stack.length];
+              if (next.light === light) switchLight(light);
+              else three.setLightId(next.light.object.uuid);
+            }
             drag.current = null;
             setNear(e.currentTarget.matches(':hover'));
           }}

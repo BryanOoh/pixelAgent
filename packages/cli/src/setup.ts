@@ -185,16 +185,23 @@ const VITE_STEPS = `1. Run: npm install pixelagent
 5. Tell the user: start the dev server, the PixelAgent toolbar appears on the page. Click Edit, click an element, change a value, click Apply.`;
 
 const NEXT_STEPS = `1. Run: npm install pixelagent
+   Run: npm install -D @pixelagent/mcp
 2. PixelAgent is a client component. Create a file next to the root layout (app/pixelagent-dev.tsx) containing:
      'use client';
      import { PixelAgent } from 'pixelagent';
      export function PixelAgentDev() {
-       return process.env.NODE_ENV !== 'production' ? <PixelAgent /> : null;
+       return process.env.NODE_ENV !== 'production' ? <PixelAgent applyEndpoint="/api/pixelagent" /> : null;
      }
    and render <PixelAgentDev /> as the last child of <body> in app/layout.tsx.
    Pages Router: render it after <Component /> in pages/_app.tsx instead.
-3. Run the project's build to check nothing broke.
-4. Tell the user: start the dev server, the PixelAgent toolbar appears on the page. Click Annotate or Edit, click an element. Apply copies the change to the clipboard to paste into the agent chat; writing to source files directly needs Vite for now.`;
+3. In the Next.js config add the source loader (Turbopack, the default bundler since Next.js 16):
+     turbopack: { rules: { '*.{tsx,jsx}': { loaders: ['@pixelagent/mcp/next-loader'] } } }
+   It only changes files in next dev; it gives every element its source file and line.
+4. Create app/api/pixelagent/route.ts containing:
+     export { POST } from '@pixelagent/mcp/next-route';
+   It only answers in next dev, on localhost; it lets Apply write changes to the source files.
+5. Run the project's build to check nothing broke.
+6. Tell the user: start the dev server, the PixelAgent toolbar appears on the page. Click Edit, click an element, change a value, click Apply.`;
 
 const OTHER_STEPS = `1. Run: npm install pixelagent
 2. Render <PixelAgent /> (import { PixelAgent } from 'pixelagent') once in the root layout, in development only:

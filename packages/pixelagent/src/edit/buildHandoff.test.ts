@@ -82,6 +82,46 @@ it('splits an element\'s changes by the @media rule that sets each one right now
   expect(widthMedia()).toBe(`(max-width: ${window.innerWidth}px)`);
 });
 
+it('puts a variable at the chosen width or in the rule it names, and defines a new one at every width', () => {
+  document.head.innerHTML =
+    '<style>:root { --gap: 8px; --pad: 4px; }' +
+    '@media (min-width: 900px) { :root { --pad: 6px; } }' +
+    '@media (prefers-color-scheme: dark) { :root { --ink: white; } }' +
+    '[data-theme="dark"] { --ink: white; }</style>';
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  const pending = new Map<Element, Map<ElementState, StyleChange[]>>([
+    [
+      document.documentElement,
+      new Map<ElementState, StyleChange[]>([
+        [
+          'normal',
+          [
+            { ...change('--gap')[0], ruleSelector: ':root' },
+            { ...change('--pad')[0], ruleSelector: ':root' },
+            { ...change('--ink')[0], ruleSelector: '[data-theme="dark"]' },
+            { ...change('--new')[0], oldValue: '', ruleSelector: ':root' },
+          ],
+        ],
+      ]),
+    ],
+  ]);
+  const split = (onlyMedia?: string) =>
+    buildHandoff(pending, [], 'this-instance', [], onlyMedia)!.edits.map((e) => [
+      e.media,
+      e.changes.map((c) => c.property),
+    ]);
+
+  expect(split()).toEqual([
+    [undefined, ['--gap', '--ink', '--new']],
+    ['(min-width: 900px)', ['--pad']],
+  ]);
+  expect(split('(min-width: 1200px)')).toEqual([
+    [undefined, ['--new']],
+    ['(min-width: 1200px)', ['--gap', '--ink']],
+    ['(min-width: 900px)', ['--pad']],
+  ]);
+});
+
 it('returns null with nothing pending and no notes, and leaves commit off without the meta tag', () => {
   document.head.innerHTML = '';
   expect(buildHandoff(new Map(), [], 'all-instances')).toBeNull();

@@ -34,7 +34,8 @@ export async function applyVisualDiff(
     const patched = await patchCssRulesBySelector(
       projectRoot,
       ruleChanges,
-      payload.sourceFile
+      payload.sourceFile,
+      atRule(payload)
     );
     const others = payload.changes.filter((c) => !inStylesheet(c));
     const rest =
@@ -49,6 +50,10 @@ export async function applyVisualDiff(
       warnings: warnings.length > 0 ? warnings : undefined,
       unwritten: unwritten.length > 0 ? unwritten : undefined,
     };
+  }
+
+  if (!payload.sourceFile && payload.stylingSystem === 'jsx-props') {
+    throw new Error("Set in code, not in JSX, so it's a change for your agent");
   }
 
   if (!payload.sourceFile) {
@@ -197,6 +202,10 @@ export async function applyVisualDiff(
       warnings.push(
         `targetScope this-instance: no inline style on line ${payload.lineNumber} — ${inline.warning}`
       );
+      if (/\sstyle=/.test(line)) {
+        unwritten.push({ property, reason: inline.warning });
+        continue;
+      }
     }
 
     if (payload.stylingSystem === 'tailwind') {
@@ -463,22 +472,29 @@ export function patchInlineStyle(
   newValue: string
 ): { line: string; warning?: string } {
   const camel = property.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-  const styleRegex = /style=\{\{([^}]*)\}\}/;
+  const styleRegex =
+    /style=\{\{((?:[^{}'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)*)\}\}/;
+  const valueRegex = new RegExp(`${camel}:\\s*['"][^'"]*['"]`);
 
   // Existing style block: update or append the property in place.
-  if (styleRegex.test(line)) {
+  const block = line.match(styleRegex)?.[1];
+  if (block !== undefined) {
+    if (block.includes(`${camel}:`) && !valueRegex.test(block)) {
+      return { line, warning: `${property} is not a plain string in the style attribute` };
+    }
     const updated = line.replace(styleRegex, (_match, inner) => {
       const trimmed = inner.trim();
       if (trimmed.includes(`${camel}:`)) {
-        return `style={{${trimmed.replace(
-          new RegExp(`${camel}:\\s*['"][^'"]*['"]`),
-          `${camel}: '${newValue}'`
-        )}}}`;
+        return `style={{${trimmed.replace(valueRegex, `${camel}: '${newValue}'`)}}}`;
       }
       const separator = trimmed ? `${trimmed}, ` : '';
       return `style={{${separator}${camel}: '${newValue}'}}`;
     });
     return { line: updated };
+  }
+
+  if (/\sstyle=/.test(line)) {
+    return { line, warning: `Could not edit the style attribute for ${property}` };
   }
 
   // No style block — inject one into the JSX opening tag on this line.

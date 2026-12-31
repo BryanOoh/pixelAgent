@@ -8,6 +8,7 @@ import {
   formatAllAnnotations,
   elementFromDomPath,
   getAllInstancesSelector,
+  describeElement,
   getElementDisplayLabel,
   getAnnotationSessionDisplay,
   PIXELAGENT_SOURCE_ATTR,
@@ -90,6 +91,13 @@ describe('getAllInstancesSelector / countElementInstances', () => {
     expect(links.length).toBe(3);
     expect(countElementInstances(links[0])).toBe(3);
     expect(getAllInstancesSelector(links[0])).toBe('a.site-nav-link');
+  });
+});
+
+describe('describeElement', () => {
+  it('names the element itself where its component is the same for every row', () => {
+    document.body.innerHTML = '<h1 class="oc-title">Pixels</h1><p>Install it</p>';
+    expect(Array.from(document.body.children, describeElement)).toEqual(['h1.oc-title', 'p · Install it']);
   });
 });
 

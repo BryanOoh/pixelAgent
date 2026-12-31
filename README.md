@@ -95,15 +95,15 @@ In a react-three-fiber canvas, Edit selects an object in the scene. Drag it to t
 
 ![Three floppy disks in a 3D scene. The middle one is selected and has been turned, and the panel shows its position, rotation and scale](docs/readme/3d.webp)
 
-### Check
+### Check (beta)
 
-**Lint** lists colours and lengths that sit close to one of the page's tokens without using it, with a Fix button on each. **Stress** makes the page's text 40% longer, or double, and lists what overflows.
+**Lint** lists colours and lengths that sit close to one of the page's tokens without using it, with a Fix button on each. **Stress** makes the text of the page, or of one component you click, 40% longer or double, and lists what overflows.
 
 ![Check mode listing values that are close to a design token, each with a Fix button](docs/readme/lint.webp)
 
 ## How Apply works
 
-Edits are previews on the live DOM until you apply them. The count on the Apply button opens the list of pending changes, each with its old and new value.
+Edits are previews on the live DOM until you apply them. The count at the bottom of the Edit panel's icon bar opens the list of pending changes, each with its old and new value.
 
 ![The Changes list showing font-size 18px to 22px and font-weight 400 to 500, above an Apply 2 changes button](docs/readme/changes.webp)
 
@@ -130,8 +130,8 @@ Before applying anything, the agent is told to read `DESIGN.md` at the project r
 
 ## What it supports
 
-- React 17 or later. On React 19, file and line come from the Vite source plugin.
-- Vite gets everything. In Next.js the toolbar, Annotate and Edit work, but there's no Next.js source plugin yet, so elements show no file and line and Apply copies to the clipboard.
+- React 17 or later. On React 19, file and line come from the Vite source plugin or the Next.js source loader.
+- Vite gets everything. Next.js (App Router, checked on 16 with Turbopack) gets file and line and Apply to source through a loader and a route handler that `npx pixelagent setup` prints; there, Apply was checked with inline styles, global CSS and react-three-fiber props, not Tailwind or CSS Modules.
 - Tailwind, CSS Modules, global CSS and inline styles.
 - The toolbar and the on-page handles haven't been checked in Safari itself or on a touch device.
 

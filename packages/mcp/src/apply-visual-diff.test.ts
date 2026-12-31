@@ -1,5 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ApplyPayload } from '@pixelagent/shared';
@@ -77,3 +78,28 @@ describe('applyVisualDiff (demo global-css)', () => {
   });
 
 });
+
+it.each(['inline', 'tailwind'] as const)(
+  'reports a change to style={expression} as unwritten (%s)',
+  async (stylingSystem) => {
+    const root = await mkdtemp(join(tmpdir(), 'pa-style-expression-'));
+    const source = '<p className="text-sm" style={someObject}>Hi</p>';
+    try {
+      await writeFile(join(root, 'App.tsx'), source, 'utf-8');
+      const result = await applyVisualDiff(root, {
+        elementSelector: 'p',
+        sourceFile: 'App.tsx',
+        lineNumber: 1,
+        targetScope: 'this-instance',
+        state: 'normal',
+        stylingSystem,
+        changes: [{ property: 'font-size', oldValue: '14px', newValue: '16px' }],
+      });
+      expect(result.success).toBe(false);
+      expect(result.unwritten).toHaveLength(1);
+      expect(await readFile(join(root, 'App.tsx'), 'utf-8')).toBe(source);
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  }
+);

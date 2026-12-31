@@ -29,3 +29,8 @@ playwright-report/
 
 # PixelAgent local state (if any)
 .pixelagent/
+
+# Next.js fixture
+.next/
+next-env.d.ts
+packages/pixelagent/fixtures/*/AGENTS.md
