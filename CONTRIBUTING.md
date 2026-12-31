@@ -5,6 +5,10 @@ Bug reports, ideas, and framework-support requests are all welcome — please
 open an [issue](https://github.com/BryanOoh/pixelAgent/issues) first so we can
 align before you invest in a PR.
 
+Development happens in a private repository, and this one is updated with each
+release. Issues are read here. A pull request against the latest release is
+welcome too: it is carried over by hand and credited in the changelog.
+
 ## Project layout
 
 PixelAgent is an npm-workspaces monorepo. Every published package versions in lockstep.
